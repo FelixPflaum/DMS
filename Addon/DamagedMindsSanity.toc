@@ -60,6 +60,11 @@ Modules/LootSession/LootSessionHost.lua
 Modules/LootSession/Autopass.lua
 Modules/LootSession/LootSessionClient.lua
 Modules/LootSession/LootList.lua
+Modules/LootSession/UI/SessionWindowMoreInfo.lua
+Modules/LootSession/UI/SessionWindow.lua
+Modules/LootSession/UI/LootWindow.lua
+Modules/LootSession/UI/ResponseWindow.lua
+Modules/LootSession/UI/TradeWindow.lua
 
 Modules/Meow.lua
 
@@ -69,12 +74,7 @@ UI/Components/ButtonWindow.lua
 UI/Components/Dropdown.lua
 UI/Components/DatePicker.lua
 UI/SettingsTab.lua
-UI/SessionWindowMoreInfo.lua
-UI/SessionWindow.lua
-UI/LootWindow.lua
-UI/ResponseWindow.lua
 UI/DatabaseWindow.lua
-UI/TradeWindow.lua
 
 Modules/Sync/Sync.lua
 Modules/Sync/SyncWindow.lua

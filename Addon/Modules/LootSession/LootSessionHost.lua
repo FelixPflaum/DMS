@@ -223,7 +223,7 @@ function Host:UpdateCandidateList()
     end
 
     if prefix == "" or prefix == "party" then
-        local myName = UnitName("player")
+        local myName = UnitName("player") ---@type string -- This can't fail for player.
         local dbEntry = Env.Database:GetPlayer(myName)
         newList[myName] = {
             name = myName,

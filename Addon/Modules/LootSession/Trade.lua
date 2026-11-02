@@ -22,7 +22,7 @@ local itemList = {}
 Trade.OnItemsChanged = Env:NewEventEmitter()
 
 Env:OnAddonLoaded(function()
-    local charName = UnitName("player")
+    local charName = UnitName("player") ---@type string -- This can't fail for player.
     if DMS_Trades == nil then
         ---@type table<string,AwardedItem[]>
         DMS_Trades = {}
