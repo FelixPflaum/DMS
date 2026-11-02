@@ -81,7 +81,7 @@ type ApiUserListRes = ApiResponse & {
     list: ApiUserEntry[];
 };
 
-type PointChangeType = "ITEM_AWARD" | "ITEM_AWARD_REVERTED" | "PLAYER_ADDED" | "CUSTOM" | "READY" | "RAID" | "DECAY";
+type PointChangeType = "ITEM_AWARD" | "ITEM_AWARD_REVERTED" | "CUSTOM" | "RAID_READY" | "RAID_COMPLETE" | "DECAY";
 
 type ApiPointChangeRequest = {
     playerName: string;

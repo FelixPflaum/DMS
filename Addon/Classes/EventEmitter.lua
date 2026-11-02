@@ -19,13 +19,16 @@ end
 
 --[[
 Create an EventEmitter that provides callback registration and trigger functions.
-The following template can be copy&pasted to use luals type support.
 
----@class EventEmitter
----@field RegisterCallback fun(self:EventEmitter, cb:fun(arg:any))
----@field Trigger fun(self:EventEmitter, arg:any)
+Luals type support for payload data can be added like this:
+
+```Lua
+---@class TypeEventEmitter
+---@field RegisterCallback fun(self:TypeEventEmitter, cb:fun(arg:any))
+---@field Trigger fun(self:TypeEventEmitter, arg:any)
+local emitter = Env:NewEventEmitter()
+```
 ]]
-
 function Env:NewEventEmitter()
     return setmetatable({ _callbacks = {} }, EventEmitter)
 end

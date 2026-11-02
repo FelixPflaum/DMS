@@ -530,7 +530,7 @@ function Host:AwardItem(itemGuid, candidateName)
                 candidate.currentPoints = candidate.currentPoints - pointsUsed
                 if not candidate.isFake and pointsUsed > 0 then
                     if not Env.Database:GetPlayer(candidate.name) then
-                        Env.Database:AddPlayer(candidate.name, candidate.classId, candidate.currentPoints + pointsUsed)
+                        Env.Database:AddPlayer(candidate.name, candidate.classId)
                     end
                     Env.Database:UpdatePlayerPoints(candidate.name, candidate.currentPoints, "ITEM_AWARD", item.guid)
                 end
@@ -553,7 +553,7 @@ function Host:AwardItem(itemGuid, candidateName)
     if not itemResponse.candidate.isFake then
         Env.Database:RemoveLootHistoryEntry(item.guid)
         if not Env.Database:GetPlayer(candidateName) then
-            Env.Database:AddPlayer(candidateName, itemResponse.candidate.classId, 0)
+            Env.Database:AddPlayer(candidateName, itemResponse.candidate.classId)
         end
         Env.Database:AddLootHistoryEntry(item.guid, candidateName, item.itemId, responseUsed)
     end
@@ -600,7 +600,7 @@ function Host:RevokeAwardItem(itemGuid, candidateName)
         candidate.currentPoints = candidate.currentPoints + pointsReturned
         if not candidate.isFake and pointsReturned > 0 then
             if not Env.Database:GetPlayer(candidate.name) then
-                Env.Database:AddPlayer(candidate.name, candidate.classId, candidate.currentPoints - pointsReturned)
+                Env.Database:AddPlayer(candidate.name, candidate.classId)
             end
             Env.Database:UpdatePlayerPoints(candidate.name, candidate.currentPoints, "ITEM_AWARD_REVERTED", item.guid)
         end

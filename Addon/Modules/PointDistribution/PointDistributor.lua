@@ -98,7 +98,7 @@ function PointDistributor.AwardReadyPointsToInRange(ignoreRangeCheck)
     for _, entry in ipairs(list) do
         if not Env.Database:GetPlayer(entry.name) then
             local classId = select(3, UnitClass(entry.name))
-            Env.Database:AddPlayer(entry.name, classId, 0)
+            Env.Database:AddPlayer(entry.name, classId)
         end
 
         local points = basePoints + entry.wbPoints
@@ -108,7 +108,7 @@ function PointDistributor.AwardReadyPointsToInRange(ignoreRangeCheck)
 
         if points > 0 then
             local reason = GetReadyPointReason(entry.inRange, entry.wbCount)
-            Env.Database:AddPointsToPlayer(entry.name, points, "READY", reason)
+            Env.Database:AddPointsToPlayer(entry.name, points, "RAID_READY", reason)
         else
             table.insert(listNotPresent, entry.name)
         end
@@ -145,7 +145,7 @@ local function AwardToRaid(amount, reasonType, reason, includeOffline)
         if entry.isOnline or includeOffline then
             if not Env.Database:GetPlayer(entry.name) then
                 local classId = select(3, UnitClass(entry.name))
-                Env.Database:AddPlayer(entry.name, classId, 0)
+                Env.Database:AddPlayer(entry.name, classId)
             end
             Env.Database:AddPointsToPlayer(entry.name, amount, reasonType, reason)
         else
@@ -160,7 +160,7 @@ end
 ---@param raidName string
 ---@param includeOffline boolean
 function PointDistributor.AwardRaidCompletePoints(amount, raidName, includeOffline)
-    local playerCount, noPointsList = AwardToRaid(amount, "RAID", raidName, includeOffline)
+    local playerCount, noPointsList = AwardToRaid(amount, "RAID_COMPLETE", raidName, includeOffline)
     local msg
     if #noPointsList > 0 then
         local str = L

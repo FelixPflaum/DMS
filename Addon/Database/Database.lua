@@ -7,7 +7,7 @@ end
 
 Env.Database = {}
 
----@alias PointChangeType "ITEM_AWARD"|"ITEM_AWARD_REVERTED"|"PLAYER_ADDED"|"CUSTOM"|"READY"|"RAID"
+---@alias PointChangeType "ITEM_AWARD"|"ITEM_AWARD_REVERTED"|"CUSTOM"|"RAID_READY"|"RAID_COMPLETE"
 
 ---@class (exact) PointHistoryEntry
 ---@field guid string Unique identifier for this entry.
@@ -101,20 +101,16 @@ end
 ---Add or update a player entry.
 ---@param playerName string
 ---@param classId integer
----@param points integer
-function Env.Database:AddPlayer(playerName, classId, points)
+function Env.Database:AddPlayer(playerName, classId)
     if self.db.players[playerName] then
         error("Tried to create already existing player entry in database! " .. playerName)
     end
     self.db.players[playerName] = {
         playerName = playerName,
         classId = classId,
-        points = points,
+        points = 0,
     }
-    if points ~= 0 then
-        Env.Database:AddPlayerPointHistory(playerName, points, points, "PLAYER_ADDED")
-    end
-    LogDebug("Added player to db", playerName, classId, points)
+    LogDebug("Added player to db", playerName, classId)
     self.OnPlayerChanged:Trigger(playerName)
 end
 

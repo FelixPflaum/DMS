@@ -523,7 +523,7 @@ local function AddNewPlayer(name, classId)
         Env:PrintError(L["Player with that name already exist in the database!"])
         return
     end
-    Env.Database:AddPlayer(name, classId, 0)
+    Env.Database:AddPlayer(name, classId)
 end
 
 ---@param rankIndex integer
@@ -531,7 +531,7 @@ local function AddPlayersFromRankIndex(rankIndex)
     local addCount = 0
     for _, memberData in ipairs(Env.Guild.memberCache) do
         if memberData.rankIndex == rankIndex and not Env.Database:GetPlayer(memberData.name) then
-            Env.Database:AddPlayer(memberData.name, memberData.classId, 0)
+            Env.Database:AddPlayer(memberData.name, memberData.classId)
             addCount = addCount + 1
         end
     end

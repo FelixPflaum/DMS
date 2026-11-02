@@ -4,7 +4,7 @@ import { creationSqlQueries } from "./createSql";
 import { getConfig } from "../config";
 import { Logger } from "../Logger";
 import { checkAndUpdateItemDb } from "./dbcLoader/itemDataLoader";
-import type { SettingsRow } from "./types";
+import { updateDatabase } from "./updateSql";
 
 const logger = new Logger("DB");
 const pool = mysql.createPool({
@@ -298,34 +298,10 @@ export const checkDb = async (): Promise<boolean> => {
     const conn = await pool.getConnection();
     try {
         const [existsRes] = await conn.query<RowDataPacket[]>("SHOW TABLES LIKE 'settings'");
-        let currentVersion = existsRes.length;
-
-        if (currentVersion > 0) {
-            const [res] = await conn.query<RowDataPacket[]>("SELECT * FROM settings WHERE skey='dbVersion'");
-            currentVersion = res.length == 1 ? parseInt((res[0] as SettingsRow).svalue) : 0;
+        if (existsRes.length === 0) {
+            await conn.query(creationSqlQueries);
         }
-
-        const targetVersion = creationSqlQueries.length;
-
-        if (currentVersion < targetVersion) {
-            logger.log(`Updating database. Current ver ${currentVersion}, target ver ${targetVersion}`);
-
-            await conn.beginTransaction();
-            for (let i = currentVersion; i < targetVersion; i++) {
-                logger.log("Applying sql update: " + (i + 1));
-                await conn.query(creationSqlQueries[i]);
-            }
-            if (currentVersion == 0) {
-                await conn.query(`INSERT INTO settings (skey, svalue) VALUES ('dbVersion', ?);`, [targetVersion.toString()]);
-            } else {
-                await conn.query(`UPDATE settings SET svalue=? WHERE skey='dbVersion';`, [targetVersion.toString()]);
-            }
-            await conn.commit();
-            logger.log("Database updated!");
-        } else {
-            logger.log("Database up to date.");
-        }
-
+        await updateDatabase(conn);
         await checkAndUpdateItemDb();
     } catch (error) {
         await conn.rollback();
@@ -334,6 +310,5 @@ export const checkDb = async (): Promise<boolean> => {
     } finally {
         pool.releaseConnection(conn);
     }
-
     return true;
 };
