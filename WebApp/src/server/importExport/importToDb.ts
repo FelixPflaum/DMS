@@ -112,6 +112,20 @@ async function updateLootHistory(
     return log;
 }
 
+const validatePointChangeEntry = (importEntry: AddonPointHistoryEntry): string | undefined => {
+    switch (importEntry.type) {
+        case "CUSTOM":
+        case "DECAY":
+        case "ITEM_AWARD":
+        case "ITEM_AWARD_REVERTED":
+        case "RAID_COMPLETE":
+        case "RAID_READY":
+            return `Changetype ${importEntry.type} for import entry ${importEntry.guid} is invalid!`;
+        default:
+            return;
+    }
+};
+
 /**
  * Validate player changes.
  * Checks if newly added history entries applied to current player points add up to be the imported player state.
@@ -129,6 +143,9 @@ async function validatePlayerChanges(
     changedPlayers: Map<string, { data: AddonPlayerEntry; oldEntry?: PlayerRow }>;
     error?: string;
 }> {
+    const errorList: string[] = [];
+    let isCriticalError = false;
+
     const oldestPointImport = (getOldest(pointHistory) - 1) * 1000; // Addon is seconds timestamps, -1s to make sure we always get the entry from DB even considering rounding.
     const [dbPointHistory] = (await conn.query<RowDataPacket[]>(`SELECT * FROM pointHistory WHERE timestamp>=?;`, [
         oldestPointImport,
@@ -141,6 +158,12 @@ async function validatePlayerChanges(
 
     const pointChanges = new Map<string, AddonPointHistoryEntry[]>();
     for (const importEntry of pointHistory) {
+        const validationError = validatePointChangeEntry(importEntry);
+        if (validationError) {
+            errorList.push(validationError);
+            isCriticalError = true;
+        }
+
         if (pointDict[importEntry.guid]) continue;
         if (!pointChanges.has(importEntry.playerName)) pointChanges.set(importEntry.playerName, []);
         pointChanges.get(importEntry.playerName)!.push(importEntry);
@@ -153,8 +176,6 @@ async function validatePlayerChanges(
     }
 
     const changedPlayers = new Map<string, { data: AddonPlayerEntry; oldEntry?: PlayerRow }>();
-    const errorList: string[] = [];
-    let isCriticalError = false;
 
     for (const newPlayerEntry of players) {
         const newChanges = pointChanges.get(newPlayerEntry.playerName);
