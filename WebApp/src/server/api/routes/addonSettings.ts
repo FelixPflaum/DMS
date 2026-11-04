@@ -6,7 +6,7 @@ import { AccPermissions } from "@/shared/permissions";
 import type { AddonSettings, ApiAddonSettingRes, ApiSetAddonSettingReq } from "@/shared/types";
 import { addAuditEntry } from "@/server/database/tableFunctions/audit";
 import { getConnection } from "@/server/database/database";
-import { classData, InventorySlot } from "@/shared/wow";
+import { classData, InventoryType } from "@/shared/wow";
 import {
     getAddonItemOverrides,
     getAddonRollCategories,
@@ -44,6 +44,7 @@ const getCurrentSettings = async (res: Response) => {
     for (const cat of cats.rows) {
         as.rollCats.push({
             name: cat.name,
+            ordernum: cat.ordernum,
             color: cat.color,
             costBaseFixed: cat.cost_fixed,
             costBasePercent: cat.cost_percent,
@@ -79,7 +80,7 @@ const getCurrentSettings = async (res: Response) => {
     for (const ior of itemOverrides.rows) {
         as.itemOverrides.push({
             itemId: ior.item_id,
-            disabledCats: ior.disable_cats.split(","),
+            disabledCats: ior.disable_cats ? ior.disable_cats.split(",") : [],
             weightMult: ior.multiplier,
         });
     }
@@ -101,28 +102,43 @@ addonSettingsRouter.get("/", async (req: Request, res: Response): Promise<void> 
     sendApiResponse<ApiAddonSettingRes>(res, { settings: as });
 });
 
-const isValidInvSlot = (slot: number): slot is InventorySlot => {
-    switch (slot) {
-        case InventorySlot.AMMO:
-        case InventorySlot.HEAD:
-        case InventorySlot.NECK:
-        case InventorySlot.SHOULDER:
-        case InventorySlot.BODY:
-        case InventorySlot.CHEST:
-        case InventorySlot.WAIST:
-        case InventorySlot.LEGS:
-        case InventorySlot.FEET:
-        case InventorySlot.WRIST:
-        case InventorySlot.HAND:
-        case InventorySlot.FINGER1:
-        case InventorySlot.FINGER2:
-        case InventorySlot.TRINKET1:
-        case InventorySlot.TRINKET2:
-        case InventorySlot.BACK:
-        case InventorySlot.MAINHAND:
-        case InventorySlot.OFFHAND:
-        case InventorySlot.RANGED:
-        case InventorySlot.TABARD:
+const isValidInvType = (invType: number): invType is InventoryType => {
+    switch (invType) {
+        case InventoryType.NonEquip:
+        case InventoryType.Head:
+        case InventoryType.Neck:
+        case InventoryType.Shoulder:
+        case InventoryType.Body:
+        case InventoryType.Chest:
+        case InventoryType.Waist:
+        case InventoryType.Legs:
+        case InventoryType.Feet:
+        case InventoryType.Wrist:
+        case InventoryType.Hand:
+        case InventoryType.Finger:
+        case InventoryType.Trinket:
+        case InventoryType.Weapon:
+        case InventoryType.Shield:
+        case InventoryType.Ranged:
+        case InventoryType.Cloak:
+        case InventoryType.Weapon2H:
+        case InventoryType.Bag:
+        case InventoryType.Tabard:
+        case InventoryType.Robe:
+        case InventoryType.Weaponmainhand:
+        case InventoryType.Weaponoffhand:
+        case InventoryType.Holdable:
+        case InventoryType.Ammo:
+        case InventoryType.Thrown:
+        case InventoryType.Rangedright:
+        case InventoryType.Quiver:
+        case InventoryType.Relic:
+        case InventoryType.ProfessionTool:
+        case InventoryType.ProfessionGear:
+        case InventoryType.EquipablespellOffensive:
+        case InventoryType.EquipablespellUtility:
+        case InventoryType.EquipablespellDefensive:
+        case InventoryType.EquipablespellWeapon:
             return true;
         default:
             return false;
@@ -137,7 +153,6 @@ const validateAddonSettings = (res: Response, setReq: Partial<ApiSetAddonSetting
     const isObject = (value: unknown): value is Record<string, unknown> =>
         typeof value === "object" && value !== null && !Array.isArray(value);
     const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
-    const isNumericKey = (key: string): boolean => key.trim() !== "" && Number.isFinite(Number(key));
 
     if (!isObject(setReq)) return invalid("request body must be an object");
 
@@ -161,36 +176,34 @@ const validateAddonSettings = (res: Response, setReq: Partial<ApiSetAddonSetting
     }
 
     if (setReq.slotWeights !== undefined) {
-        if (!isObject(setReq.slotWeights)) return invalid("slotWeights");
-        for (const [key, weight] of Object.entries(setReq.slotWeights)) {
-            if (!isNumericKey(key)) return invalid(`slotWeights[${key}] key`);
-            // Partial<Record<...>> allows an entry to be undefined.
-            if (weight === undefined) continue;
+        if (!Array.isArray(setReq.slotWeights)) return invalid("slotWeights");
+        for (const [key, weight] of setReq.slotWeights.entries()) {
             if (
                 !isObject(weight) ||
                 !isNumber(weight.slot) ||
-                !isValidInvSlot(weight.slot) ||
+                !isValidInvType(weight.slot) ||
                 !isNumber(weight.default) ||
-                !isObject(weight.classOverrides)
+                !Array.isArray(weight.classOverrides)
             ) {
                 return invalid(`slotWeights[${key}]`);
             }
-            for (const [classId, multiplier] of Object.entries(weight.classOverrides)) {
+            for (const override of weight.classOverrides) {
                 if (
-                    !Object.prototype.hasOwnProperty.call(classData, classId) ||
-                    (multiplier !== undefined && !isNumber(multiplier))
+                    !isObject(override) ||
+                    !isNumber(override.classId) ||
+                    !Object.prototype.hasOwnProperty.call(classData, override.classId) ||
+                    !isNumber(override.mult)
                 ) {
-                    return invalid(`slotWeights[${key}].classOverrides[${classId}]`);
+                    return invalid(`slotWeights[${key}].classOverrides`);
                 }
             }
         }
     }
 
     if (setReq.itemOverrides !== undefined) {
-        if (!isObject(setReq.itemOverrides)) return invalid("itemOverrides");
-        for (const [key, item] of Object.entries(setReq.itemOverrides)) {
+        if (!Array.isArray(setReq.itemOverrides)) return invalid("itemOverrides");
+        for (const [key, item] of setReq.itemOverrides.entries()) {
             if (
-                !isNumericKey(key) ||
                 !isObject(item) ||
                 !isNumber(item.itemId) ||
                 !isNumber(item.weightMult) ||
@@ -220,7 +233,7 @@ addonSettingsRouter.post("/", async (req: Request, res: Response): Promise<void>
     const conn = await getConnection();
 
     try {
-        conn.beginTransaction();
+        await conn.beginTransaction();
 
         if (typeof data.startPoints === "number") {
             const uptRes = await setSimpleAddonSetting(KEY_START_POINTS, data.startPoints.toString(), conn);
@@ -253,11 +266,11 @@ addonSettingsRouter.post("/", async (req: Request, res: Response): Promise<void>
             }
         }
 
-        conn.commit();
+        await conn.commit();
     } catch (error) {
         logger.logError("Error while updating addon settings.", error);
-        send500Db(res);
-        conn.rollback();
+        await conn.rollback();
+        return send500Db(res);
     } finally {
         conn.release();
     }

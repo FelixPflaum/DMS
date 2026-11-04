@@ -72,7 +72,7 @@ CREATE TABLE importLogs (
 );
 CREATE TABLE addon_roll_cats (
     name VARCHAR(20),
-    order INT UNSIGNED NOT NULL,
+    ordernum INT UNSIGNED NOT NULL,
     color VARCHAR(6),
     cost_fixed SMALLINT UNSIGNED NOT NULL,
     cost_percent TINYINT UNSIGNED NOT NULL,

@@ -65,7 +65,7 @@ type ImportLogsRow = {
 };
 
 type AddonRollCatRow = {
-    order: number;
+    ordernum: number;
     name: string;
     color: string;
     cost_fixed: number;

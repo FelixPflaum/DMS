@@ -1,6 +1,6 @@
 import type { PoolConnection } from "mysql2/promise";
 import type { DbRowResult, DbRowsResult, DbUpdateResult } from "../database";
-import { queryDbNoThrow, queryInsert, querySelect, querySelectSingle, queryUpdateOrInsert } from "../database";
+import { queryInsert, querySelect, querySelectSingle, queryUpdateOrInsert } from "../database";
 import type { AddonItemOverrideRow, AddonRollCatRow, AddonRollWeightsRow, SettingsRow } from "../types";
 import type { AddonCostWeight, AddonItemOverride, AddonRollCategory } from "@/shared/types";
 
@@ -11,28 +11,28 @@ export const getSimpleAddonSetting = (key: string): Promise<DbRowResult<Settings
 };
 
 export const setSimpleAddonSetting = (key: string, val: string, conn?: PoolConnection): Promise<DbUpdateResult> => {
-    return queryUpdateOrInsert<SettingsRow>("settings", { skey: key }, { svalue: val }, conn);
+    return queryUpdateOrInsert<SettingsRow>("settings", { skey: SET_DB_PFX + key }, { svalue: val }, conn);
 };
 
 export const getAddonRollCategories = (): Promise<DbRowsResult<AddonRollCatRow>> => {
-    // order overrides after default entries so consumers automatically process default entries first.
-    return querySelect<AddonRollCatRow>("SELECT * FROM addon_roll_cats ORDER BY is_class_override ASC;");
+    return querySelect<AddonRollCatRow>("SELECT * FROM addon_roll_cats;");
 };
 
 export const setAddonRollCategory = (cat: AddonRollCategory, conn?: PoolConnection): Promise<DbUpdateResult> => {
     return queryUpdateOrInsert<AddonRollCatRow>(
         "addon_roll_cats",
         { name: cat.name },
-        { color: cat.color, cost_fixed: cat.costBaseFixed, cost_percent: cat.costBasePercent },
+        { color: cat.color, cost_fixed: cat.costBaseFixed, cost_percent: cat.costBasePercent, ordernum: cat.ordernum },
         conn
     );
 };
 
 export const getAddonRollWeights = (): Promise<DbRowsResult<AddonRollWeightsRow>> => {
-    return querySelect<AddonRollWeightsRow>("SELECT * FROM addon_roll_weights;");
+    // Defaults must precede class overrides when assembling the API response.
+    return querySelect<AddonRollWeightsRow>("SELECT * FROM addon_slot_weights ORDER BY is_class_override ASC;");
 };
 
-export const setAddonRollWeight = async (weight: AddonCostWeight, conn?: PoolConnection): Promise<boolean> => {
+export const setAddonRollWeight = async (weight: AddonCostWeight, conn: PoolConnection): Promise<boolean> => {
     const defRes = await queryUpdateOrInsert<AddonRollWeightsRow>(
         "addon_slot_weights",
         { slot_id: weight.slot, is_class_override: 0 },
@@ -44,12 +44,9 @@ export const setAddonRollWeight = async (weight: AddonCostWeight, conn?: PoolCon
         return false;
     }
 
-    const delRes = await queryDbNoThrow("DELETE FROM addon_slot_weights WHERE slot_id=? AND is_class_override!=?", [
-        weight.slot,
-        0,
-    ]);
-
-    if (delRes.isError) {
+    try {
+        await conn.query("DELETE FROM addon_slot_weights WHERE slot_id=? AND is_class_override!=?", [weight.slot, 0]);
+    } catch {
         return false;
     }
 

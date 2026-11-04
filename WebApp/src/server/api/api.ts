@@ -10,6 +10,7 @@ import { lootHistoryRouter } from "./routes/lootHistory";
 import { itemRouter } from "./routes/items";
 import { importExportRouter } from "./routes/importExport";
 import { settingsRouter } from "./routes/settings";
+import { addonSettingsRouter } from "./routes/addonSettings";
 import { backupRouter } from "./routes/backup";
 import { getConfig } from "../config";
 import { Logger } from "../Logger";
@@ -35,6 +36,7 @@ apiRouter.use("/loothistory", lootHistoryRouter);
 apiRouter.use("/items", itemRouter);
 apiRouter.use("/io", importExportRouter);
 apiRouter.use("/settings", settingsRouter);
+apiRouter.use("/addonsettings", addonSettingsRouter);
 apiRouter.use("/backup", backupRouter);
 
 app.use("/api", apiRouter);

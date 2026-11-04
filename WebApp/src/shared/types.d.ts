@@ -169,6 +169,7 @@ type AddonLootHistoryEntry = {
 type AddonRollCategory = {
     name: string;
     color: string;
+    ordernum: number;
     costBaseFixed: number;
     costBasePercent: number;
 };
