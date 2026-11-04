@@ -70,5 +70,25 @@ CREATE TABLE importLogs (
     PRIMARY KEY (id),
     FOREIGN KEY (user) REFERENCES users(loginId) ON UPDATE CASCADE ON DELETE SET NULL
 );
+CREATE TABLE addon_roll_cats (
+    name VARCHAR(20),
+    order INT UNSIGNED NOT NULL,
+    color VARCHAR(6),
+    cost_fixed SMALLINT UNSIGNED NOT NULL,
+    cost_percent TINYINT UNSIGNED NOT NULL,
+    PRIMARY KEY (name)
+);
+CREATE TABLE addon_slot_weights (
+    slot_id INT UNSIGNED NOT NULL,
+    multiplier TINYINT UNSIGNED NOT NULL,
+    is_class_override TINYINT UNSIGNED NOT NULL,
+    PRIMARY KEY (slot_id, is_class_override)
+);
+CREATE TABLE addon_item_overrides (
+    item_id INT UNSIGNED NOT NULL,
+    disable_cats VARCHAR(100) NOT NULL,
+    multiplier TINYINT UNSIGNED NOT NULL,
+    PRIMARY KEY (item_id)
+);
 INSERT INTO settings (skey, svalue) VALUES ('database_version', 1)
 `;

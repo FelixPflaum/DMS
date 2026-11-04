@@ -7,6 +7,8 @@ export const enum AccPermissions {
     DATA_MANAGE = 0x40,
     DATA_DELETE = 0x80,
     DATA_IMPORT = 0x1000,
+    ADDON_SETTINGS_VIEW = 0x4000,
+    ADDON_SETTINGS_EDIT = 0x8000,
     SETTINGS_VIEW = 0x10000000,
     SETTINGS_EDIT = 0x20000000,
     ADMIN = 0x40000000, // bit 31
@@ -21,6 +23,8 @@ export const permissionData: Record<AccPermissions, { name: string; value: AccPe
     [AccPermissions.DATA_MANAGE]: { name: "Data-manage", value: AccPermissions.DATA_MANAGE },
     [AccPermissions.DATA_DELETE]: { name: "Data-delete", value: AccPermissions.DATA_DELETE },
     [AccPermissions.DATA_IMPORT]: { name: "Data-import", value: AccPermissions.DATA_IMPORT },
+    [AccPermissions.ADDON_SETTINGS_VIEW]: { name: "Addonsettings-view", value: AccPermissions.ADDON_SETTINGS_VIEW },
+    [AccPermissions.ADDON_SETTINGS_EDIT]: { name: "Addonsettings-edit", value: AccPermissions.ADDON_SETTINGS_EDIT },
     [AccPermissions.SETTINGS_VIEW]: { name: "Settings-view", value: AccPermissions.SETTINGS_VIEW },
     [AccPermissions.SETTINGS_EDIT]: { name: "Settings-edit", value: AccPermissions.SETTINGS_EDIT },
     [AccPermissions.ADMIN]: { name: "Admin", value: AccPermissions.ADMIN },

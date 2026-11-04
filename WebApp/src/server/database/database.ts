@@ -49,6 +49,19 @@ export type DbRowsResult<T> = DbResult & {
     rows: T[];
 };
 
+export const queryDbNoThrow = async <T extends mysql.QueryResult>(
+    sql: string,
+    values?: DbDataValue[]
+): Promise<{ isError?: boolean; res?: T }> => {
+    try {
+        const [res] = await pool.query<T>(sql, values);
+        return { res };
+    } catch (error) {
+        logger.logError(`DB error for query "${sql}"`, error);
+        return { isError: true };
+    }
+};
+
 /**
  * Convenience function for SELECTing single rows.
  * @param sql
@@ -138,10 +151,10 @@ export const queryUpdate = async (
  * @param fields The remaining fields and their values, without fields already provided in idFields.
  * @returns
  */
-export const queryUpdateOrInsert = async (
+export const queryUpdateOrInsert = async <T>(
     table: string,
-    idFields: Record<string, DbDataValue>,
-    fields: Record<string, DbDataValue>,
+    idFields: Partial<Record<keyof T, DbDataValue>>,
+    fields: Partial<Record<keyof T, DbDataValue>>,
     conn?: PoolConnection
 ): Promise<DbUpdateResult> => {
     const db = conn ?? pool;
@@ -151,14 +164,14 @@ export const queryUpdateOrInsert = async (
     const idValues: DbDataValue[] = [];
     for (const key in idFields) {
         idKeys.push(key);
-        idValues.push(idFields[key]);
+        idValues.push(idFields[key]!);
     }
 
     const setKeys: string[] = [];
     const setValues: DbDataValue[] = [];
     for (const key in fields) {
         setKeys.push(key);
-        setValues.push(fields[key]);
+        setValues.push(fields[key]!);
     }
 
     try {
@@ -189,7 +202,12 @@ export const queryUpdateOrInsert = async (
  * @param fields The fields and their values.
  * @returns insert id if auto increment table, 1 as fallback, 0 on error
  */
-export const queryInsert = async (table: string, fields: Record<string, DbDataValue>): Promise<number> => {
+export const queryInsert = async <T>(
+    table: string,
+    fields: Partial<Record<keyof T, DbDataValue>>,
+    conn?: PoolConnection
+): Promise<number> => {
+    const db = conn ?? pool;
     let sqlQuery: string | undefined;
     try {
         const keys: string[] = [];
@@ -197,12 +215,12 @@ export const queryInsert = async (table: string, fields: Record<string, DbDataVa
         const valphs: "?"[] = [];
         for (const key in fields) {
             keys.push(key);
-            values.push(fields[key]);
+            values.push(fields[key]!);
             valphs.push("?");
         }
 
         sqlQuery = `INSERT INTO ${table} (${keys.join(",")}) VALUES (${valphs.join(",")});`;
-        const [resHeader, _fd] = await pool.query<ResultSetHeader>(sqlQuery, values);
+        const [resHeader, _fd] = await db.query<ResultSetHeader>(sqlQuery, values);
         return resHeader.insertId || 1;
     } catch (error) {
         logger.logError(`DB error for query "${sqlQuery || "--"}"`, error);

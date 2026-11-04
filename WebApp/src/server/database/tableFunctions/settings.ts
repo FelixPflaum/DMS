@@ -18,5 +18,5 @@ export const getSetting = (key: string): Promise<DbRowResult<SettingsRow>> => {
  * @returns
  */
 export const setSetting = (key: string, value: string, conn?: PoolConnection): Promise<DbUpdateResult> => {
-    return queryUpdateOrInsert("settings", { skey: key }, { svalue: value }, conn);
+    return queryUpdateOrInsert<SettingsRow>("settings", { skey: key }, { svalue: value }, conn);
 };

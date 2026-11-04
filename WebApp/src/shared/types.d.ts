@@ -166,13 +166,47 @@ type AddonLootHistoryEntry = {
     response: string; // The response / award reason in the format {id,rgb_hexcolor}displayString
 };
 
+type AddonRollCategory = {
+    name: string;
+    color: string;
+    costBaseFixed: number;
+    costBasePercent: number;
+};
+
+type AddonCostWeight = {
+    slot: number;
+    default: number;
+    classOverrides: { classId: number; mult: number }[];
+};
+
+type AddonItemOverride = {
+    itemId: number;
+    disabledCats: string[];
+    weightMult: number;
+};
+
+type AddonSettings = {
+    startPoints: number;
+    endPoints: number;
+    rollCats: AddonRollCategory[];
+    slotWeights: AddonCostWeight[];
+    itemOverrides: AddonItemOverride[];
+};
+
 type AddonExport = {
     time: number;
     minTimestamp: number;
     players: AddonPlayerEntry[];
     pointHistory: AddonPointHistoryEntry[];
     lootHistory: AddonLootHistoryEntry[];
+    settings?: AddonSettings;
 };
+
+type ApiAddonSettingRes = ApiResponse & {
+    settings: AddonSettings;
+};
+
+type ApiSetAddonSettingReq = Partial<AddonSettings>;
 
 type ImportLog = {
     players: {

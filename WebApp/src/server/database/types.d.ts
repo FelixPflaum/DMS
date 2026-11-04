@@ -63,3 +63,29 @@ type ImportLogsRow = {
     user: string;
     logData: string;
 };
+
+type AddonRollCatRow = {
+    order: number;
+    name: string;
+    color: string;
+    cost_fixed: number;
+    cost_percent: number;
+};
+
+type AddonRollWeightsRow = {
+    slot_id: number;
+    multiplier: number;
+    is_class_override: number;
+};
+
+type AddonRollWeightsRow = {
+    slot_id: number;
+    multiplier: number;
+    is_class_override: number;
+};
+
+type AddonItemOverrideRow = {
+    item_id: number;
+    disable_cats: string;
+    multiplier: number;
+};
