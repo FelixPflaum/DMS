@@ -7,11 +7,29 @@ import type {
     ApiProfessionRecipeEntry,
 } from "@/shared/types";
 import { Logger } from "@/server/Logger";
-import { getConnection, querySelect, querySelectSingle } from "../database";
-import type { DbRowResult, DbRowsResult } from "../database";
+import { getConnection, queryDb, querySelect, querySelectSingle } from "../database";
+import type { DbDeleteResult, DbRowResult, DbRowsResult } from "../database";
 import type { ProfessionDataRow, ProfessionRecipeDataRow, ProfessionRecipeNameRow, UserProfessionRow } from "../types";
 
 const logger = new Logger("Professions DB");
+
+export async function deleteUserProfession(
+    userId: string,
+    characterName: string,
+    skillLineId: number
+): Promise<DbDeleteResult> {
+    try {
+        // The recipe foreign key cascades the deletion in the same statement.
+        const result = await queryDb<ResultSetHeader>(
+            "DELETE FROM user_professions WHERE user_id=? AND character_name=? AND skill_line_id=?",
+            [userId, characterName, skillLineId]
+        );
+        return { affectedRows: result.affectedRows };
+    } catch (error) {
+        logger.logError("Could not delete user profession.", error);
+        return { isError: true, affectedRows: 0 };
+    }
+}
 
 export async function updateUserProfession(
     userId: string,

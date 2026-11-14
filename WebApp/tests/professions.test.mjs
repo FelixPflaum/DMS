@@ -26,7 +26,7 @@ const quietLogger = {
         logError() {}
     },
 };
-const encode = (text, deflate = deflateRawSync) => deflate(Buffer.from(text)).toString("base64");
+const encode = (text, deflate = deflateRawSync) => "DMSPE" + deflate(Buffer.from(text)).toString("base64");
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
 test("profession exports accept raw/zlib DEFLATE, Unicode names, and deduplicate spell IDs", async () => {
@@ -80,7 +80,7 @@ test("malformed export fields, IDs, base64, and compressed data are rejected", a
         assert.ok(result.error, `Expected invalid export: ${String(input)}`);
         assert.equal(result.data, undefined);
     }
-    const invalidUtf8 = deflateRawSync(Buffer.from([0xff])).toString("base64");
+    const invalidUtf8 = "DMSPE" + deflateRawSync(Buffer.from([0xff])).toString("base64");
     assert.ok((await parser.parseProfessionExport(invalidUtf8)).error);
 });
 
@@ -102,6 +102,10 @@ const routeFixture = (options = {}) => {
         "@/server/Logger": quietLogger,
         "@/server/importExport/parseProfessionData": parser,
         "@/server/database/tableFunctions/professions": {
+            deleteUserProfession: async (...args) => {
+                calls.push(["delete", ...args]);
+                return options.deleteResult ?? { affectedRows: 1 };
+            },
             updateUserProfession: async (...args) => {
                 calls.push(["update", ...args]);
                 return options.updateResult ?? { professionId: 7 };
@@ -150,6 +154,7 @@ test("all profession endpoints require login and propagate auth database failure
         const routes = routeFixture({ auth });
         for (const [method, path] of [
             ["post", "/update"],
+            ["post", "/delete"],
             ["get", "/list"],
             ["get", "/profession"],
         ]) {
@@ -196,13 +201,103 @@ test("profession lookup rejects malformed IDs and returns 404 for unknown profes
 test("database errors return 500 for every profession endpoint", async () => {
     const routes = routeFixture({
         updateResult: { isError: true },
+        deleteResult: { isError: true },
         listResult: { isError: true },
         detailResult: { isError: true },
     });
     assert.equal((await routes.request("post", "/update", { body: { input: encode("Alice:171:300:") } })).status, 500);
+    assert.equal(
+        (await routes.request("post", "/delete", { body: { characterName: "Alice", skillLineId: 171 } })).status,
+        500
+    );
     assert.equal((await routes.request("get", "/list")).status, 500);
     assert.equal((await routes.request("get", "/profession", { query: { skillLineId: "171" } })).status, 500);
     assert.equal((await routeFixture({ throwDb: true }).request("get", "/list")).status, 500);
+});
+
+test("profession deletion uses the logged-in account even when another user ID is supplied", async () => {
+    const routes = routeFixture();
+    const result = await routes.request("post", "/delete", {
+        body: { characterName: "Alice", skillLineId: 171, userId: "victim" },
+    });
+    assert.equal(result.status, 200);
+    assert.deepEqual(plain(routes.calls), [["delete", "user1", "Alice", 171]]);
+    assert.equal(routes.audits.length, 1);
+    assert.equal(routes.audits[0][0], "user1");
+});
+
+test("invalid delete requests fail before database changes or audit entries", async () => {
+    const valid = { characterName: "Alice", skillLineId: 171 };
+    const bodies = [
+        null,
+        [],
+        {},
+        ...[undefined, null, 1, "", " Alice", "A\nB", "A:B", "A".repeat(31)].map((characterName) => ({
+            ...valid,
+            characterName,
+        })),
+        ...[undefined, null, "171", 0, -1, 1.5, NaN, Infinity, 0x100000000].map((skillLineId) => ({
+            ...valid,
+            skillLineId,
+        })),
+    ];
+    for (const body of bodies) {
+        const routes = routeFixture();
+        assert.equal((await routes.request("post", "/delete", { body })).status, 400);
+        assert.equal(routes.calls.length, 0);
+        assert.equal(routes.audits.length, 0);
+    }
+});
+
+test("missing or unowned profession entries return 404 without auditing a deletion", async () => {
+    const routes = routeFixture({ deleteResult: { affectedRows: 0 } });
+    assert.equal(
+        (await routes.request("post", "/delete", { body: { characterName: "Alice", skillLineId: 171 } })).status,
+        404
+    );
+    assert.equal(routes.audits.length, 0);
+});
+
+test("database deletion is scoped to account, character, and profession", async () => {
+    const professions = [
+        { userId: "user1", characterName: "Alice", skillLineId: 171 },
+        { userId: "user2", characterName: "Alice", skillLineId: 171 },
+        { userId: "user1", characterName: "Alt", skillLineId: 171 },
+        { userId: "user1", characterName: "Alice", skillLineId: 185 },
+    ];
+    const db = loadSource("server/database/tableFunctions/professions.ts", {
+        "@/server/Logger": quietLogger,
+        "../database": {
+            queryDb: async (sql, [userId, characterName, skillLineId]) => {
+                assert.match(sql, /WHERE user_id=\? AND character_name=\? AND skill_line_id=\?/);
+                const index = professions.findIndex(
+                    (row) => row.userId === userId && row.characterName === characterName && row.skillLineId === skillLineId
+                );
+                if (index < 0) return { affectedRows: 0 };
+                professions.splice(index, 1);
+                return { affectedRows: 1 };
+            },
+        },
+    });
+    assert.equal((await db.deleteUserProfession("user1", "Alice", 171)).affectedRows, 1);
+    assert.equal((await db.deleteUserProfession("user1", "Alice", 171)).affectedRows, 0);
+    assert.deepEqual(professions, [
+        { userId: "user2", characterName: "Alice", skillLineId: 171 },
+        { userId: "user1", characterName: "Alt", skillLineId: 171 },
+        { userId: "user1", characterName: "Alice", skillLineId: 185 },
+    ]);
+});
+
+test("database deletion failures are reported instead of returning success", async () => {
+    const db = loadSource("server/database/tableFunctions/professions.ts", {
+        "@/server/Logger": quietLogger,
+        "../database": {
+            queryDb: async () => {
+                throw new Error("Delete failed");
+            },
+        },
+    });
+    assert.deepEqual(plain(await db.deleteUserProfession("user1", "Alice", 171)), { isError: true, affectedRows: 0 });
 });
 
 const dbFixture = (options = {}) => {

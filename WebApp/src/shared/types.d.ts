@@ -292,6 +292,11 @@ type ApiProfessionUpdateReq = {
     input: string;
 };
 
+type ApiProfessionDeleteReq = {
+    characterName: string;
+    skillLineId: number;
+};
+
 type ApiProfessionUpdateRes = ApiResponse & {
     professionId: number;
     characterName: string;

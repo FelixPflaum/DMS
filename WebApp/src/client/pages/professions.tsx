@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { FormEventHandler } from "react";
-import type { ApiProfessionListEntry, ApiProfessionListRes, ApiProfessionUpdateRes } from "@/shared/types";
+import type {
+    ApiProfessionDeleteReq,
+    ApiProfessionListEntry,
+    ApiProfessionListRes,
+    ApiProfessionUpdateRes,
+    ApiResponse,
+} from "@/shared/types";
 import { useAuthContext } from "../AuthProvider";
 import { useLoadOverlayCtx } from "../LoadOverlayProvider";
 import type { ColumnDef } from "../components/table/Tablel";
@@ -42,6 +48,7 @@ const ProfessionsPage = (): JSX.Element => {
     const [professions, setProfessions] = useState<ApiProfessionListEntry[] | null>(null);
     const [exportString, setExportString] = useState("");
     const [isSending, setIsSending] = useState(false);
+    const [isDeleting, setIsDeleting] = useState(false);
     const [refreshKey, setRefreshKey] = useState(0);
     const { user } = useAuthContext();
     const loadctx = useLoadOverlayCtx();
@@ -75,10 +82,40 @@ const ProfessionsPage = (): JSX.Element => {
         };
     }, [refreshKey]);
 
+    const deleteProfession = async (entry: CharacterProfession, button: HTMLButtonElement): Promise<void> => {
+        if (isDeleting || isSending) return;
+        if (!confirm(`Delete ${entry.skillLineName} for ${entry.characterName}, including all imported recipes?`)) return;
+
+        button.disabled = true;
+        setIsDeleting(true);
+        loadctx.setLoading("deleteProfession", "Deleting profession entry...");
+        try {
+            const request: ApiProfessionDeleteReq = { characterName: entry.characterName, skillLineId: entry.skillLineId };
+            const result = await apiPost<ApiResponse>("/api/professions/delete", request);
+            if (result.error) return toaster.addToast("Deleting Profession Failed", result.error, "error");
+            toaster.addToast(
+                "Profession Deleted",
+                `${entry.skillLineName} for ${entry.characterName} was deleted.`,
+                "success"
+            );
+            setRefreshKey((key) => key + 1);
+        } catch (error: unknown) {
+            toaster.addToast(
+                "Deleting Profession Failed",
+                error instanceof Error ? error.message : "Could not delete profession entry.",
+                "error"
+            );
+        } finally {
+            button.disabled = false;
+            setIsDeleting(false);
+            loadctx.removeLoading("deleteProfession");
+        }
+    };
+
     const onSubmit: FormEventHandler<HTMLFormElement> = async (event) => {
         event.preventDefault();
         const input = exportString.trim();
-        if (isSending || !input) return;
+        if (isSending || isDeleting || !input) return;
 
         setIsSending(true);
         loadctx.setLoading("updateProfessions", "Updating profession data...");
@@ -100,18 +137,23 @@ const ProfessionsPage = (): JSX.Element => {
         }
     };
 
-    const ownProfessions: CharacterProfession[] = (professions ?? [])
-        .flatMap((profession) =>
-            profession.characters
-                .filter((character) => user && character.userId === user.loginId)
-                .map((character) => ({
-                    characterName: character.characterName,
-                    skillLineId: profession.skillLineId,
-                    skillLineName: profession.skillLineName,
-                    skillLevel: character.skillLevel,
-                }))
-        )
-        .sort((a, b) => a.characterName.localeCompare(b.characterName) || a.skillLineName.localeCompare(b.skillLineName));
+    const ownProfessionsByEntry = new Map<string, CharacterProfession>();
+    for (const profession of professions ?? []) {
+        for (const character of profession.characters) {
+            if (character.userId !== user?.loginId) continue;
+            // Each character/skill-line pair is an independent row and delete target.
+            const key = JSON.stringify([character.characterName, profession.skillLineId]);
+            ownProfessionsByEntry.set(key, {
+                characterName: character.characterName,
+                skillLineId: profession.skillLineId,
+                skillLineName: profession.skillLineName,
+                skillLevel: character.skillLevel,
+            });
+        }
+    }
+    const ownProfessions = [...ownProfessionsByEntry.values()].sort(
+        (a, b) => a.characterName.localeCompare(b.characterName) || a.skillLineName.localeCompare(b.skillLineName)
+    );
 
     return (
         <div>
@@ -130,7 +172,13 @@ const ProfessionsPage = (): JSX.Element => {
                 {professions && ownProfessions.length === 0 ? (
                     <p>No professions imported for your characters yet.</p>
                 ) : (
-                    <Tablel columnDefs={characterColumns} data={ownProfessions} sortCol="characterName" sortDir="asc" />
+                    <Tablel
+                        columnDefs={characterColumns}
+                        data={ownProfessions}
+                        sortCol="characterName"
+                        sortDir="asc"
+                        actions={[{ name: "Delete", style: "red", onClick: deleteProfession }]}
+                    />
                 )}
                 <h3>Add or update</h3>
                 <form onSubmit={onSubmit}>
@@ -143,13 +191,13 @@ const ProfessionsPage = (): JSX.Element => {
                             className={formStyles.input}
                             value={exportString}
                             onChange={(event) => setExportString(event.currentTarget.value)}
-                            disabled={isSending}
+                            disabled={isSending || isDeleting}
                             required
                             autoComplete="off"
                             spellCheck={false}
                         />
                     </div>
-                    <button type="submit" className="button" disabled={isSending || !exportString.trim()}>
+                    <button type="submit" className="button" disabled={isSending || isDeleting || !exportString.trim()}>
                         Send
                     </button>
                 </form>
