@@ -31,10 +31,26 @@ export class Discordbot {
         });
 
         this.client.on("interactionCreate", async (interaction) => {
-            if (!interaction || !interaction.isChatInputCommand()) return;
+            if (!interaction || (!interaction.isChatInputCommand() && !interaction.isAutocomplete())) return;
             const cmdName = interaction.commandName;
             const command = this.commands.get(cmdName);
-            if (command) command.execute(interaction);
+            try {
+                if (interaction.isAutocomplete()) {
+                    if (command) await command.autocomplete(interaction);
+                    else await interaction.respond([]);
+                } else if (command) {
+                    await command.execute(interaction);
+                }
+            } catch (error) {
+                this.logger.logError(`Command ${cmdName} failed.`, error);
+                if (interaction.isAutocomplete() && !interaction.responded) {
+                    try {
+                        await interaction.respond([]);
+                    } catch (responseError) {
+                        this.logger.logError("Could not send empty autocomplete response.", responseError);
+                    }
+                }
+            }
         });
     }
 

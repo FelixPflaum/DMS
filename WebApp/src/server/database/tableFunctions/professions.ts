@@ -13,6 +13,88 @@ import type { ProfessionDataRow, ProfessionRecipeDataRow, ProfessionRecipeNameRo
 
 const logger = new Logger("Professions DB");
 
+export type ProfessionRecipeSearchName = ProfessionRecipeNameRow & { skill_line_id: number };
+
+export function getProfessionRecipeNames(skillLineIds: number[]): Promise<DbRowsResult<ProfessionRecipeSearchName>> {
+    if (!skillLineIds.length) return Promise.resolve({ rows: [] });
+    return querySelect<ProfessionRecipeSearchName>(
+        `SELECT recipes.skill_line_id, names.recipe_spell_id, names.recipe_spell_name
+         FROM profession_recipe_data recipes
+         JOIN profession_recipe_names names ON names.recipe_spell_id=recipes.recipe_spell_id
+         WHERE recipes.skill_line_id IN (?)
+         ORDER BY recipes.skill_line_id, names.recipe_spell_name, recipes.recipe_spell_id`,
+        [skillLineIds]
+    );
+}
+
+export async function searchProfessionRecipes(
+    skillLineId: number,
+    search: string
+): Promise<DbRowsResult<ApiProfessionRecipeEntry>> {
+    const text = search.trim();
+    if (!text) return { rows: [] };
+    const isSpellId = /^\d+$/.test(text) && Number(text) > 0 && Number(text) <= 0xffffffff;
+    // Treat user-entered SQL wildcard characters as literal recipe-name characters.
+    const pattern = "%" + text.toLowerCase().replace(/[!%_]/g, "!$&") + "%";
+    const recipes = await querySelect<ProfessionRecipeDataRow>(
+        `SELECT recipes.* FROM profession_recipe_data recipes
+         WHERE recipes.skill_line_id=? AND ${
+             isSpellId
+                 ? "recipes.recipe_spell_id=?"
+                 : `EXISTS (SELECT 1 FROM profession_recipe_names names
+                    WHERE names.recipe_spell_id=recipes.recipe_spell_id
+                    AND LOWER(names.recipe_spell_name) LIKE ? ESCAPE '!')`
+         }
+         ORDER BY (SELECT MIN(names.recipe_spell_name) FROM profession_recipe_names names
+                   WHERE names.recipe_spell_id=recipes.recipe_spell_id), recipes.recipe_spell_id
+         LIMIT 10`,
+        [skillLineId, isSpellId ? Number(text) : pattern]
+    );
+    if (recipes.isError) return { isError: true, rows: [] };
+    if (!recipes.rows.length) return { rows: [] };
+
+    const spellIds = recipes.rows.map((recipe) => recipe.recipe_spell_id);
+    const [names, characters] = await Promise.all([
+        querySelect<ProfessionRecipeNameRow>(
+            `SELECT recipe_spell_id, recipe_spell_name FROM profession_recipe_names
+             WHERE recipe_spell_id IN (?) ORDER BY recipe_spell_id, recipe_spell_name`,
+            [spellIds]
+        ),
+        querySelect<ApiRecipeLearnerRow>(
+            `SELECT upr.recipe_spell_id, up.user_id, up.character_name, up.skill_level
+             FROM user_professions up
+             JOIN user_profession_recipes upr ON upr.user_profession_id=up.id
+             WHERE up.skill_line_id=? AND upr.recipe_spell_id IN (?)
+             ORDER BY up.character_name, up.user_id`,
+            [skillLineId, spellIds]
+        ),
+    ]);
+    if (names.isError || characters.isError) return { isError: true, rows: [] };
+
+    const entries = new Map<number, ApiProfessionRecipeEntry>();
+    for (const recipe of recipes.rows) {
+        entries.set(recipe.recipe_spell_id, {
+            recipeSpellId: recipe.recipe_spell_id,
+            iconName: recipe.recipe_spell_icon_name,
+            names: [],
+            characters: [],
+        });
+    }
+    for (const name of names.rows) entries.get(name.recipe_spell_id)?.names.push(name.recipe_spell_name);
+    for (const character of characters.rows) {
+        entries.get(character.recipe_spell_id)?.characters.push({
+            userId: character.user_id,
+            characterName: character.character_name,
+            skillLevel: character.skill_level,
+        });
+    }
+    return { rows: [...entries.values()] };
+}
+
+type ApiRecipeLearnerRow = Pick<UserProfessionRow, "user_id" | "character_name" | "skill_level"> & {
+    recipe_spell_id: number;
+};
+
 export async function deleteUserProfession(
     userId: string,
     characterName: string,

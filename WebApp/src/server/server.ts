@@ -3,6 +3,8 @@ import apiApp from "./api/api.ts";
 import { Logger } from "./Logger.ts";
 import { checkDb } from "./database/database.ts";
 import { Discordbot } from "./discordBot/Discordbot.ts";
+import { ProfessionCommand } from "./discordBot/professionCommand.ts";
+import { RecipeCommand } from "./discordBot/recipeCommand.ts";
 import { getConfig } from "./config.ts";
 import { initSettings } from "./configDynamic.ts";
 import { startDecayCheck } from "./pointRules/decay.ts";
@@ -28,6 +30,13 @@ async function start() {
     startDecayCheck();
 
     const bot = new Discordbot(getConfig().discordBotToken);
+    const recipeCommand = new RecipeCommand();
+    if (!(await recipeCommand.init())) {
+        logger.logError("Recipe command initialization failed, exiting.");
+        process.exit(1);
+    }
+    bot.registerCommand(new ProfessionCommand());
+    bot.registerCommand(recipeCommand);
     bot.connect();
 
     if (localOnly) {

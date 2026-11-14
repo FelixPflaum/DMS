@@ -1,4 +1,5 @@
 import type {
+    AutocompleteInteraction,
     ChatInputCommandInteraction,
     Embed,
     EmbedBuilder,
@@ -119,6 +120,10 @@ export abstract class BotCommandBase {
         if (!guildMember) return null;
 
         return guildMember.voice.channel;
+    }
+
+    async autocomplete(interaction: AutocompleteInteraction): Promise<void> {
+        await interaction.respond([]);
     }
 
     abstract execute(interaction: ChatInputCommandInteraction): void | Promise<void>;
