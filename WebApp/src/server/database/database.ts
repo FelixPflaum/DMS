@@ -4,6 +4,7 @@ import { creationSqlQueries } from "./createSql";
 import { getConfig } from "../config";
 import { Logger } from "../Logger";
 import { checkAndUpdateItemDb } from "./dbcLoader/itemDataLoader";
+import { checkAndUpdateProfessionDb } from "./dbcLoader/professionDataLoader";
 import { updateDatabase } from "./updateSql";
 
 const logger = new Logger("DB");
@@ -325,6 +326,7 @@ export const checkDb = async (): Promise<boolean> => {
         }
         await updateDatabase(conn);
         await checkAndUpdateItemDb();
+        await checkAndUpdateProfessionDb();
     } catch (error) {
         await conn.rollback();
         logger.logError("DB check failed.", error);

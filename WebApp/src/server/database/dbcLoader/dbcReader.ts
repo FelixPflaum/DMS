@@ -41,7 +41,7 @@ function parseNextEntry(csvString: string, startPos: number): [string[], number]
 }
 
 function parseField(fieldStr: string) {
-    if (fieldStr.match(/\d\.\d/)) {
+    if (fieldStr.match(/^-?\d+\.\d+$/)) {
         const f = parseFloat(fieldStr);
         if (!isNaN(f)) return f;
     }
@@ -60,6 +60,7 @@ function parseField(fieldStr: string) {
  * @param index The index column.
  */
 export function readDBCSVtoMap<V extends object>(csvString: string, index: string): Map<number, V> {
+    csvString = csvString.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
     const [headers, headersEnd] = parseNextEntry(csvString, 0);
     const fieldCount = headers.length;
 
@@ -72,7 +73,7 @@ export function readDBCSVtoMap<V extends object>(csvString: string, index: strin
 
         const thisData: { [index: string]: number | string } = {};
         for (let i = 0; i < headers.length; i++) {
-            thisData[headers[i]] = parseField(fields[i]);
+            thisData[headers[i]] = headers[i].endsWith("_lang") ? fields[i] : parseField(fields[i]);
         }
 
         const key = thisData[index];

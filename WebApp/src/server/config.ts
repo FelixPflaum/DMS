@@ -15,6 +15,7 @@ type ConfigData = {
     httpOnlyLocal: boolean;
     hostClient: boolean;
     itemDataVersion: string;
+    professionDataLocales: string[];
 };
 
 const config: ConfigData = {
@@ -32,6 +33,7 @@ const config: ConfigData = {
     httpOnlyLocal: true,
     hostClient: false,
     itemDataVersion: "classic_era",
+    professionDataLocales: ["enUS"],
 };
 let loaded = false;
 

@@ -8,7 +8,44 @@ export const updateDatabase = async (conn: PoolConnection): Promise<number> => {
         throw new Error("database_version settings entry doesn't exist!");
     }
 
-    const dbVersion = parseInt((res[0] as SettingsRow).svalue);
+    let dbVersion = parseInt((res[0] as SettingsRow).svalue);
+
+    if (dbVersion < 2) {
+        // DDL is auto-committed in MySQL, so allow retrying a partially applied update.
+        await conn.query(`CREATE TABLE IF NOT EXISTS user_professions (
+            user_id VARCHAR(20) NOT NULL,
+            skill_line_id INT UNSIGNED NOT NULL,
+            skill_level INT UNSIGNED NOT NULL,
+            PRIMARY KEY (user_id, skill_line_id),
+            FOREIGN KEY (user_id) REFERENCES users(loginId) ON DELETE CASCADE ON UPDATE CASCADE
+        )`);
+        await conn.query(`CREATE TABLE IF NOT EXISTS user_profession_recipes (
+            user_id VARCHAR(20) NOT NULL,
+            skill_line_id INT UNSIGNED NOT NULL,
+            recipe_spell_id INT UNSIGNED NOT NULL,
+            PRIMARY KEY (user_id, skill_line_id, recipe_spell_id),
+            FOREIGN KEY (user_id, skill_line_id) REFERENCES user_professions(user_id, skill_line_id)
+                ON DELETE CASCADE ON UPDATE CASCADE
+        )`);
+        await conn.query(`CREATE TABLE IF NOT EXISTS profession_data (
+            skill_line_id INT UNSIGNED NOT NULL,
+            skill_line_name VARCHAR(100) CHARACTER SET utf8mb4 NOT NULL,
+            PRIMARY KEY (skill_line_id)
+        )`);
+        await conn.query(`CREATE TABLE IF NOT EXISTS profession_recipe_data (
+            skill_line_id INT UNSIGNED NOT NULL,
+            recipe_spell_id INT UNSIGNED NOT NULL,
+            recipe_spell_icon_name VARCHAR(64) NOT NULL,
+            PRIMARY KEY (skill_line_id, recipe_spell_id)
+        )`);
+        await conn.query(`CREATE TABLE IF NOT EXISTS profession_recipe_names (
+            recipe_spell_id INT UNSIGNED NOT NULL,
+            recipe_spell_name VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+            PRIMARY KEY (recipe_spell_id, recipe_spell_name)
+        )`);
+        await conn.query("UPDATE settings SET svalue='2' WHERE skey='database_version'");
+        dbVersion = 2;
+    }
 
     return dbVersion;
 };

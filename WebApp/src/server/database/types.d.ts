@@ -10,6 +10,34 @@ type UserRow = {
     lastActivity: number;
 };
 
+type UserProfessionRow = {
+    user_id: string;
+    skill_line_id: number;
+    skill_level: number;
+};
+
+type UserProfessionRecipeRow = {
+    user_id: string;
+    skill_line_id: number;
+    recipe_spell_id: number;
+};
+
+type ProfessionDataRow = {
+    skill_line_id: number;
+    skill_line_name: string;
+};
+
+type ProfessionRecipeDataRow = {
+    skill_line_id: number;
+    recipe_spell_id: number;
+    recipe_spell_icon_name: string;
+};
+
+type ProfessionRecipeNameRow = {
+    recipe_spell_id: number;
+    recipe_spell_name: string;
+};
+
 type AuditRow = {
     id: number;
     timestamp: number;

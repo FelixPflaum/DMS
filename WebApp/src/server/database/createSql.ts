@@ -56,7 +56,7 @@ CREATE TABLE itemData (
     itemId INT UNSIGNED NOT NULL,
     itemName VARCHAR(100) NOT NULL,
     qualityId TINYINT NOT NULL,
-    iconName VARCHAR(64) NOT NULL,
+    iconName VARCHAR(128) NOT NULL,
     iconId INT UNSIGNED NOT NULL,
     PRIMARY KEY (itemId),
     KEY (itemName),
