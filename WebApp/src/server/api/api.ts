@@ -12,6 +12,7 @@ import { importExportRouter } from "./routes/importExport";
 import { settingsRouter } from "./routes/settings";
 import { addonSettingsRouter } from "./routes/addonSettings";
 import { backupRouter } from "./routes/backup";
+import { professionsRouter } from "./routes/professions";
 import { getConfig } from "../config";
 import { Logger } from "../Logger";
 import { existsSync } from "fs";
@@ -38,6 +39,7 @@ apiRouter.use("/io", importExportRouter);
 apiRouter.use("/settings", settingsRouter);
 apiRouter.use("/addonsettings", addonSettingsRouter);
 apiRouter.use("/backup", backupRouter);
+apiRouter.use("/professions", professionsRouter);
 
 app.use("/api", apiRouter);
 

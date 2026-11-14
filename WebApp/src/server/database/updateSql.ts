@@ -13,18 +13,20 @@ export const updateDatabase = async (conn: PoolConnection): Promise<number> => {
     if (dbVersion < 2) {
         // DDL is auto-committed in MySQL, so allow retrying a partially applied update.
         await conn.query(`CREATE TABLE IF NOT EXISTS user_professions (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
             user_id VARCHAR(20) NOT NULL,
+            character_name VARCHAR(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
             skill_line_id INT UNSIGNED NOT NULL,
             skill_level INT UNSIGNED NOT NULL,
-            PRIMARY KEY (user_id, skill_line_id),
+            PRIMARY KEY (id),
+            UNIQUE KEY (user_id, character_name, skill_line_id),
             FOREIGN KEY (user_id) REFERENCES users(loginId) ON DELETE CASCADE ON UPDATE CASCADE
         )`);
         await conn.query(`CREATE TABLE IF NOT EXISTS user_profession_recipes (
-            user_id VARCHAR(20) NOT NULL,
-            skill_line_id INT UNSIGNED NOT NULL,
+            user_profession_id INT UNSIGNED NOT NULL,
             recipe_spell_id INT UNSIGNED NOT NULL,
-            PRIMARY KEY (user_id, skill_line_id, recipe_spell_id),
-            FOREIGN KEY (user_id, skill_line_id) REFERENCES user_professions(user_id, skill_line_id)
+            PRIMARY KEY (user_profession_id, recipe_spell_id),
+            FOREIGN KEY (user_profession_id) REFERENCES user_professions(id)
                 ON DELETE CASCADE ON UPDATE CASCADE
         )`);
         await conn.query(`CREATE TABLE IF NOT EXISTS profession_data (

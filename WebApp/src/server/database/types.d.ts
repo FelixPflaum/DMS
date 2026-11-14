@@ -11,14 +11,15 @@ type UserRow = {
 };
 
 type UserProfessionRow = {
+    id: number;
     user_id: string;
+    character_name: string;
     skill_line_id: number;
     skill_level: number;
 };
 
 type UserProfessionRecipeRow = {
-    user_id: string;
-    skill_line_id: number;
+    user_profession_id: number;
     recipe_spell_id: number;
 };
 

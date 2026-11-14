@@ -280,3 +280,58 @@ type ApiPlayerListRes = ApiResponse & {
 type ApiSelfPlayerRes = ApiResponse & {
     myChars: ApiPlayerEntry[];
 };
+
+type AddonProfessionExport = {
+    characterName: string;
+    skillLineId: number;
+    skillLevel: number;
+    recipeSpellIds: number[];
+};
+
+type ApiProfessionUpdateReq = {
+    input: string;
+};
+
+type ApiProfessionUpdateRes = ApiResponse & {
+    professionId: number;
+    characterName: string;
+    skillLineId: number;
+    skillLevel: number;
+    recipeCount: number;
+};
+
+type ApiProfessionListEntry = {
+    skillLineId: number;
+    skillLineName: string;
+    characterCount: number;
+    knownRecipeCount: number;
+    totalRecipeCount: number;
+};
+
+type ApiProfessionListRes = ApiResponse & {
+    list: ApiProfessionListEntry[];
+};
+
+type ApiProfessionCharacter = {
+    userId: string;
+    characterName: string;
+    skillLevel: number;
+};
+
+type ApiProfessionRecipeEntry = {
+    recipeSpellId: number;
+    iconName: string;
+    names: string[];
+    characters: ApiProfessionCharacter[];
+};
+
+type ApiProfessionEntry = {
+    skillLineId: number;
+    skillLineName: string;
+    characters: ApiProfessionCharacter[];
+    recipes: ApiProfessionRecipeEntry[];
+};
+
+type ApiProfessionRes = ApiResponse & {
+    profession: ApiProfessionEntry;
+};
