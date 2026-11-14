@@ -10,6 +10,7 @@ export type ConfigDataDynamic = {
     autoDecayDay: number;
     autoDecayHour: number;
     discordAllowedRoles: string[];
+    discordAllowedServer: string[];
     defaultPerms: number;
 };
 
@@ -21,6 +22,7 @@ const defaults: ConfigDataDynamic = {
     autoDecayDay: 3,
     autoDecayHour: 4,
     discordAllowedRoles: ["Admin", "Test123"],
+    discordAllowedServer: [],
     defaultPerms: 0,
 };
 
@@ -52,12 +54,7 @@ export const initSettings = async (): Promise<boolean> => {
  */
 export const checkValueType = <T extends keyof ConfigDataDynamic>(key: T, value: unknown): value is ConfigDataDynamic[T] => {
     if (Array.isArray(defaults[key])) {
-        if (!Array.isArray(value)) return false;
-        const elemType = typeof defaults[key][0];
-        for (const v of value) {
-            if (typeof v !== elemType) return false;
-        }
-        return true;
+        return Array.isArray(value) && value.every((v: unknown) => typeof v === "string");
     }
     return typeof value === typeof defaults[key];
 };

@@ -4,7 +4,6 @@ import { Logger } from "./Logger.ts";
 import { checkDb } from "./database/database.ts";
 import { Discordbot } from "./discordBot/Discordbot.ts";
 import { getConfig } from "./config.ts";
-import { RegisterCommand } from "./discordBot/registerCommand.ts";
 import { initSettings } from "./configDynamic.ts";
 import { startDecayCheck } from "./pointRules/decay.ts";
 
@@ -29,7 +28,6 @@ async function start() {
     startDecayCheck();
 
     const bot = new Discordbot(getConfig().discordBotToken);
-    bot.registerCommand(new RegisterCommand());
     bot.connect();
 
     if (localOnly) {

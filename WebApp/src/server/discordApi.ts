@@ -1,8 +1,44 @@
 import { getConfig } from "./config";
 import { Logger } from "./Logger";
+import type { APIGuildMember, APIRole } from "discord.js";
 
 const API_URL = "https://discord.com/api/v10";
 const logger = new Logger("Discord API");
+
+/** Check membership and role names in the same allowed guild using the bot token. */
+export const getAllowedDiscordMember = async (
+    userId: string,
+    serverIds: string[],
+    allowedRoles: string[]
+): Promise<{ allowed: boolean; userName?: string } | false> => {
+    if (!serverIds.length || !allowedRoles.length) return { allowed: false };
+    const headers = { Authorization: `Bot ${getConfig().discordBotToken}` };
+
+    try {
+        for (const serverId of serverIds) {
+            const memberRes = await fetch(`${API_URL}/guilds/${serverId}/members/${userId}`, { headers });
+            if (memberRes.status === 404) continue;
+            if (!memberRes.ok) throw new Error(`Discord member lookup failed with status ${memberRes.status}.`);
+            const member: APIGuildMember = await memberRes.json();
+
+            const rolesRes = await fetch(`${API_URL}/guilds/${serverId}/roles`, { headers });
+            if (!rolesRes.ok) throw new Error(`Discord role lookup failed with status ${rolesRes.status}.`);
+            const roles: APIRole[] = await rolesRes.json();
+            // Every member also has the guild's @everyone role, which is omitted from member.roles.
+            if (
+                roles.some(
+                    (role) => (role.id === serverId || member.roles.includes(role.id)) && allowedRoles.includes(role.name)
+                )
+            ) {
+                return { allowed: true, userName: member.nick ?? member.user.global_name ?? member.user.username };
+            }
+        }
+        return { allowed: false };
+    } catch (error) {
+        logger.logError("Failed to check Discord registration eligibility.", error);
+        return false;
+    }
+};
 
 /**
  * Do a discord oauth token request.
