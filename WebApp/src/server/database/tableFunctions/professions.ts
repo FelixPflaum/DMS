@@ -73,15 +73,14 @@ export async function updateUserProfession(
 }
 
 type ProfessionSummaryRow = ProfessionDataRow & {
-    character_count: number | string;
     known_recipe_count: number | string;
     total_recipe_count: number | string;
 };
 
 export async function getProfessionList(): Promise<DbRowsResult<ApiProfessionListEntry>> {
-    const result = await querySelect<ProfessionSummaryRow>(
-        `SELECT p.skill_line_id, p.skill_line_name,
-                COUNT(DISTINCT up.id) AS character_count,
+    const [result, characters] = await Promise.all([
+        querySelect<ProfessionSummaryRow>(
+            `SELECT p.skill_line_id, p.skill_line_name,
                 COUNT(DISTINCT known.recipe_spell_id) AS known_recipe_count,
                 (SELECT COUNT(*) FROM profession_recipe_data all_recipes
                  WHERE all_recipes.skill_line_id=p.skill_line_id) AS total_recipe_count
@@ -92,13 +91,27 @@ export async function getProfessionList(): Promise<DbRowsResult<ApiProfessionLis
              ON known.skill_line_id=p.skill_line_id AND known.recipe_spell_id=upr.recipe_spell_id
          GROUP BY p.skill_line_id, p.skill_line_name
          ORDER BY p.skill_line_name, p.skill_line_id`
-    );
-    if (result.isError) return { isError: true, rows: [] };
+        ),
+        querySelect<Pick<UserProfessionRow, "user_id" | "character_name" | "skill_line_id" | "skill_level">>(
+            `SELECT user_id, character_name, skill_line_id, skill_level FROM user_professions
+             ORDER BY character_name, user_id`
+        ),
+    ]);
+    if (result.isError || characters.isError) return { isError: true, rows: [] };
+    const charactersByProfession = new Map<number, ApiProfessionCharacter[]>();
+    for (const character of characters.rows) {
+        let list = charactersByProfession.get(character.skill_line_id);
+        if (!list) {
+            list = [];
+            charactersByProfession.set(character.skill_line_id, list);
+        }
+        list.push({ userId: character.user_id, characterName: character.character_name, skillLevel: character.skill_level });
+    }
     return {
         rows: result.rows.map((row) => ({
             skillLineId: row.skill_line_id,
             skillLineName: row.skill_line_name,
-            characterCount: Number(row.character_count),
+            characters: charactersByProfession.get(row.skill_line_id) ?? [],
             knownRecipeCount: Number(row.known_recipe_count),
             totalRecipeCount: Number(row.total_recipe_count),
         })),

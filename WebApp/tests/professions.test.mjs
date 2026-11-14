@@ -343,34 +343,66 @@ test("failed recipe inserts roll back both the skill level and old recipes", asy
     assert.equal((await unavailable.updateUserProfession("user1", exportData())).isError, true);
 });
 
-test("profession summaries expose numeric distinct counts, including professions with no characters", async () => {
+test("profession summaries include each character's account, name and skill level, and empty lists for unused professions", async () => {
     const db = loadSource("server/database/tableFunctions/professions.ts", {
         "@/server/Logger": quietLogger,
         "../database": {
-            querySelect: async () => ({
-                rows: [
-                    {
-                        skill_line_id: 171,
-                        skill_line_name: "Alchemy",
-                        character_count: "3",
-                        known_recipe_count: "2",
-                        total_recipe_count: "3",
-                    },
-                    {
-                        skill_line_id: 185,
-                        skill_line_name: "Cooking",
-                        character_count: "0",
-                        known_recipe_count: "0",
-                        total_recipe_count: "1",
-                    },
-                ],
-            }),
+            querySelect: async (sql) =>
+                sql.includes("FROM user_professions")
+                    ? {
+                          rows: [
+                              { user_id: "user1", character_name: "Alice", skill_line_id: 171, skill_level: 300 },
+                              { user_id: "user2", character_name: "Alice", skill_line_id: 171, skill_level: 200 },
+                              { user_id: "user1", character_name: "Alt", skill_line_id: 171, skill_level: 0 },
+                          ],
+                      }
+                    : {
+                          rows: [
+                              {
+                                  skill_line_id: 171,
+                                  skill_line_name: "Alchemy",
+                                  known_recipe_count: "2",
+                                  total_recipe_count: "3",
+                              },
+                              {
+                                  skill_line_id: 185,
+                                  skill_line_name: "Cooking",
+                                  known_recipe_count: "0",
+                                  total_recipe_count: "1",
+                              },
+                          ],
+                      },
         },
     });
     assert.deepEqual(plain((await db.getProfessionList()).rows), [
-        { skillLineId: 171, skillLineName: "Alchemy", characterCount: 3, knownRecipeCount: 2, totalRecipeCount: 3 },
-        { skillLineId: 185, skillLineName: "Cooking", characterCount: 0, knownRecipeCount: 0, totalRecipeCount: 1 },
+        {
+            skillLineId: 171,
+            skillLineName: "Alchemy",
+            characters: [
+                { userId: "user1", characterName: "Alice", skillLevel: 300 },
+                { userId: "user2", characterName: "Alice", skillLevel: 200 },
+                { userId: "user1", characterName: "Alt", skillLevel: 0 },
+            ],
+            knownRecipeCount: 2,
+            totalRecipeCount: 3,
+        },
+        { skillLineId: 185, skillLineName: "Cooking", characters: [], knownRecipeCount: 0, totalRecipeCount: 1 },
     ]);
+});
+
+test("profession list returns an error if either summary or character lookup fails", async () => {
+    for (const failCharacters of [false, true]) {
+        const db = loadSource("server/database/tableFunctions/professions.ts", {
+            "@/server/Logger": quietLogger,
+            "../database": {
+                querySelect: async (sql) => ({
+                    rows: [],
+                    isError: sql.includes("FROM user_professions") === failCharacters,
+                }),
+            },
+        });
+        assert.deepEqual(plain(await db.getProfessionList()), { isError: true, rows: [] });
+    }
 });
 
 test("profession details include all recipe aliases and learners, unknown recipes, and characters with no recipes", async () => {

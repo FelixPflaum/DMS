@@ -303,7 +303,7 @@ type ApiProfessionUpdateRes = ApiResponse & {
 type ApiProfessionListEntry = {
     skillLineId: number;
     skillLineName: string;
-    characterCount: number;
+    characters: ApiProfessionCharacter[];
     knownRecipeCount: number;
     totalRecipeCount: number;
 };
