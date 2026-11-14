@@ -13,7 +13,7 @@
 ## Category-zhTW: 戰利品
 ## IconTexture: Interface\AddOns\DamagedMindsSanity\UI\img\logo_trans.png
 ## Author: coolmodi
-## Version: 0.2.19
+## Version: 0.2.20
 ## Notes: 
 ## SavedVariables: DMS_Settings, DMS_Database, DMS_Backups, DMS_Logs, DMS_Trades, DMS_MData
 
@@ -91,5 +91,7 @@ Modules/Decider/Decider.lua
 Modules/Decider/StartUI.lua
 
 Modules/MRT/MRT.lua
+
+Modules/ProfExport.lua
 
 Modules/StupidFeature2.lua
