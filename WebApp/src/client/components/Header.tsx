@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { apiGet } from "../serverApi";
 import type { ApiPlayerEntry, ApiSelfPlayerRes } from "@/shared/types";
 import { useToaster } from "./toaster/Toaster";
+import { strings } from "@/shared/strings";
 
 const Header = (): JSX.Element => {
     const [ownChars, setOwnChars] = useState<ApiPlayerEntry[] | undefined>();
@@ -36,7 +37,7 @@ const Header = (): JSX.Element => {
         { link: { text: "Import-Logs", path: "/importlogs" }, permission: AccPermissions.DATA_MANAGE },
         { elem: <span key="spacer2" className={styles.headerSpacer}></span> },
         { link: { text: "Players", path: "/players" }, permission: AccPermissions.DATA_VIEW },
-        { link: { text: "Sanity History", path: "/pointhistory" }, permission: AccPermissions.DATA_VIEW },
+        { link: { text: strings.point + " History", path: "/pointhistory" }, permission: AccPermissions.DATA_VIEW },
         { link: { text: "Loot History", path: "/loothistory" }, permission: AccPermissions.DATA_VIEW },
         { elem: <span key="spacer3" className={styles.headerSpacer}></span> },
         { link: { text: "Professions", path: "/professions" } },

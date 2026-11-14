@@ -9,6 +9,7 @@ import PointChangeForm from "../components/PointChangeForm";
 import StaticFormRow from "../components/form/StaticFormRow";
 import { useToaster } from "../components/toaster/Toaster";
 import CharClassSelect from "../components/form/CharClassSelect";
+import { strings } from "@/shared/strings";
 
 const PlayerAddEditPage = (): JSX.Element => {
     const loadctx = useLoadOverlayCtx();
@@ -97,7 +98,9 @@ const PlayerAddEditPage = (): JSX.Element => {
                 <TextInput label="Name" inputRef={nameInputRef} required={true} minLen={2}></TextInput>
                 <CharClassSelect label="Class" inputRef={classInputRef}></CharClassSelect>
                 <TextInput label="Account" inputRef={accountInputRef} minLen={17}></TextInput>
-                {isEdit ? <StaticFormRow label="Sanity" value={player?.points.toString() ?? "0"}></StaticFormRow> : null}
+                {isEdit ? (
+                    <StaticFormRow label={strings.points} value={player?.points.toString() ?? "0"}></StaticFormRow>
+                ) : null}
                 <div>
                     <button className="button" ref={submitBtnRef}>
                         Save
@@ -107,7 +110,7 @@ const PlayerAddEditPage = (): JSX.Element => {
             {isEdit ? (
                 <div>
                     <h2>Actions</h2>
-                    <h3>Change Sanity</h3>
+                    <h3>Change {strings.points}</h3>
                     <PointChangeForm playerName={player?.playerName} onChange={onPointChange}></PointChangeForm>
                 </div>
             ) : (

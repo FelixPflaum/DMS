@@ -1,3 +1,4 @@
+import { strings } from "@/shared/strings";
 import styles from "./logview.module.css";
 import type { ApiImportLogEntry, ImportLog } from "@/shared/types";
 
@@ -88,7 +89,9 @@ const ImportLogViewer = ({ log }: { log: ApiImportLogEntry }): JSX.Element => {
                 </thead>
                 <tbody>{playersUpdated}</tbody>
             </form>
-            <h3>{pointHist.length} sanity history entries added:</h3>
+            <h3>
+                {pointHist.length} {strings.point.toLowerCase()} history entries added:
+            </h3>
             <form className={styles.importLogViewForm}>
                 <thead>
                     <tr>

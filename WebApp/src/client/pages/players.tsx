@@ -11,6 +11,7 @@ import type { ApiPlayerEntry, ApiPlayerListRes } from "@/shared/types";
 import styles from "../styles/pagePlayers.module.css";
 import { useToaster } from "../components/toaster/Toaster";
 import PointChangeFormMulti from "../components/PointChangeFormMulti";
+import { strings } from "@/shared/strings";
 
 const PlayersPage = (): JSX.Element => {
     const toaster = useToaster();
@@ -41,7 +42,7 @@ const PlayersPage = (): JSX.Element => {
     const deletePlayer = async (playerEntry: ApiPlayerEntry, button: HTMLButtonElement) => {
         const confirmWord = "DELETE";
         const promptResult = prompt(
-            `Really delete player ${playerEntry.playerName}?\nThe complete sanity and loot history of the player will be deleted!\nEnter ${confirmWord} to confirm.`
+            `Really delete player ${playerEntry.playerName}?\nThe complete ${strings.point.toLowerCase()} and loot history of the player will be deleted!\nEnter ${confirmWord} to confirm.`
         );
         if (!promptResult || promptResult != confirmWord) return;
 
@@ -125,7 +126,7 @@ const PlayersPage = (): JSX.Element => {
                 return <span className={`classId${v.classId}`}>{v.playerName}</span>;
             },
         },
-        { name: "Sanity", dataKey: "points", canSort: true, defaultSort: "desc" },
+        { name: strings.points, dataKey: "points", canSort: true, defaultSort: "desc" },
         { name: "Account", dataKey: "account" },
     ];
 
@@ -146,11 +147,11 @@ const PlayersPage = (): JSX.Element => {
                     </button>
                     {!showInsertForm ? (
                         <button className="button" onClick={onAddEntriesClick}>
-                            Add Sanity Changes
+                            Add {strings.point} Changes
                         </button>
                     ) : (
                         <>
-                            <h3>Add sanity changes</h3>
+                            <h3>Add {strings.point} changes</h3>
                             <PointChangeFormMulti onChange={onPointChangeResult}></PointChangeFormMulti>
                         </>
                     )}

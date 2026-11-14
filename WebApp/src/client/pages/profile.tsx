@@ -14,6 +14,7 @@ import { useToaster } from "../components/toaster/Toaster";
 import { isGuid } from "@/shared/guid";
 import { getLootHistoryEntry } from "../data/lootHistory";
 import type { LootHistoryRow } from "@/server/database/types";
+import { strings } from "@/shared/strings";
 
 const ProfilePage = (): JSX.Element => {
     const loadctx = useLoadOverlayCtx();
@@ -68,7 +69,7 @@ const ProfilePage = (): JSX.Element => {
                 </span>
             ),
         },
-        { name: "New Sanity", dataKey: "newPoints" },
+        { name: "New " + strings.points, dataKey: "newPoints" },
         { name: "Change Type", dataKey: "changeType" },
         {
             name: "Reason",
@@ -132,12 +133,12 @@ const ProfilePage = (): JSX.Element => {
                 Profile: <span className={profile ? `classId${profile.player.classId}` : ""}>{nameParam}</span>
             </h1>
             <div className={styles.profileStats}>
-                <span className={styles.profileStatLabel}>Current Sanity:</span>
+                <span className={styles.profileStatLabel}>Current {strings.points}:</span>
                 <span className={styles.profileStatValue}>{profile?.player.points}</span>
             </div>
             <div className={styles.profileData}>
                 <div className={styles.profilePointHistory}>
-                    <h3 className={styles.profileh3}>Sanity History</h3>
+                    <h3 className={styles.profileh3}>{strings.point} History</h3>
                     <Tablel
                         columnDefs={columDefsPoints}
                         data={profile?.pointHistory ?? []}

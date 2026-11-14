@@ -10,6 +10,7 @@ import type { LootHistoryRow } from "@/server/database/types";
 import { getLootHistoryEntry } from "../data/lootHistory";
 import ItemIconLink from "../components/item/ItemIconLink";
 import { isGuid } from "@/shared/guid";
+import { strings } from "@/shared/strings";
 
 const PointHistoryPage = (): JSX.Element => {
     const toaster = useToaster();
@@ -73,7 +74,7 @@ const PointHistoryPage = (): JSX.Element => {
                 </span>
             ),
         },
-        { name: "New Sanity", dataKey: "newPoints" },
+        { name: "New " + strings.points, dataKey: "newPoints" },
         { name: "Change Type", dataKey: "changeType" },
         {
             name: "Reason",
@@ -112,7 +113,7 @@ const PointHistoryPage = (): JSX.Element => {
 
     return (
         <>
-            <h1 className="pageHeading">Sanity History</h1>
+            <h1 className="pageHeading">{strings.point} History</h1>
             <Tablel columnDefs={columDefs} data={historyData.data} sortCol="timestamp" sortDir="desc"></Tablel>
             {historyData.haveMore ? (
                 <button className="button" onClick={loadMore} ref={loadBtnRef}>

@@ -32,6 +32,7 @@ import { Logger } from "@/server/Logger";
 import type { PoolConnection } from "mysql2/promise";
 import type { PlayerRow } from "@/server/database/types";
 import { generateGuid } from "@/shared/guid";
+import { strings } from "@/shared/strings";
 
 const logger = new Logger("API Players");
 
@@ -93,7 +94,7 @@ playerRouter.post("/create", async (req: Request, res: Response): Promise<void> 
         auth.user.loginId,
         auth.user.userName,
         "Created player",
-        `Name: ${playerName}, Class: ${classId}, Sanity: ${points}`
+        `Name: ${playerName}, Class: ${classId}, ${strings.points}: ${points}`
     );
 
     sendApiResponse(res, true);
@@ -128,7 +129,7 @@ playerRouter.get("/delete/:playerName", async (req: Request, res: Response): Pro
         auth.user.loginId,
         auth.user.userName,
         "Deleted player",
-        `Name: ${playerName}, Sanity ${getRes.row.points}`
+        `Name: ${playerName}, ${strings.points} ${getRes.row.points}`
     );
 
     sendApiResponse(res, true);
@@ -223,8 +224,8 @@ playerRouter.post("/pointchange", async (req: Request, res: Response): Promise<v
         const updRes = await updatePlayer(playerName, { points: newPoints }, conn);
         if (updRes.isError) return send500Db(res);
         conn.commit();
-        const log = `${targetPlayer.playerName} | Change: ${change > 0 ? "+" + change : change} | Sanity: ${targetPlayer.points} => ${newPoints}`;
-        await addAuditEntry(auth.user.loginId, auth.user.userName, "Sanity change", log);
+        const log = `${targetPlayer.playerName} | Change: ${change > 0 ? "+" + change : change} | ${strings.points}: ${targetPlayer.points} => ${newPoints}`;
+        await addAuditEntry(auth.user.loginId, auth.user.userName, strings.point + " change", log);
     } finally {
         conn.release();
     }
@@ -302,7 +303,7 @@ playerRouter.post("/multipointchange", async (req: Request, res: Response): Prom
         await addAuditEntry(
             auth.user.loginId,
             auth.user.userName,
-            "Multi sanity change",
+            "Multi " + strings.point.toLowerCase() + " change",
             `Reason: ${reason}, Change: ${change}, Players: ${updates.map((v) => v.playerName).join(", ")}`
         );
         sendApiResponse<ApiMultiPointChangeResult>(res, { change, updates });

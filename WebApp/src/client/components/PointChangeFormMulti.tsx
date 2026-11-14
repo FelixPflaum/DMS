@@ -6,6 +6,7 @@ import { apiPost } from "../serverApi";
 import type { ApiMultiPointChangeRequest, ApiMultiPointChangeResult } from "@/shared/types";
 import { useLoadOverlayCtx } from "../LoadOverlayProvider";
 import { useToaster } from "./toaster/Toaster";
+import { strings } from "@/shared/strings";
 
 const PointChangeFormMulti = ({
     onChange,
@@ -37,14 +38,18 @@ const PointChangeFormMulti = ({
             reason: reasonValue,
         };
 
-        loadctx.setLoading("addmultipointschange", "Adding sanity changes");
+        loadctx.setLoading("addmultipointschange", "Adding " + strings.point.toLowerCase() + " changes");
         apiPost<ApiMultiPointChangeResult>("/api/players/multipointchange", body).then((res) => {
             loadctx.removeLoading("addmultipointschange");
             if (submitBtnRef.current) submitBtnRef.current.disabled = false;
             if (res.error) {
                 return toaster.addToast("Adding Entries Failed", res.error, "error");
             }
-            toaster.addToast("Changes Added", `Added ${body.change} sanity to ${body.playerNames.join(", ")}.`, "success");
+            toaster.addToast(
+                "Changes Added",
+                `Added ${body.change} ${strings.points.toLowerCase()} to ${body.playerNames.join(", ")}.`,
+                "success"
+            );
             if (changeValueInputRef.current) changeValueInputRef.current.value = "";
             if (reasonInputRef.current) reasonInputRef.current.value = "";
             if (namesInputRef.current) namesInputRef.current.value = "";

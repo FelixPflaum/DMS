@@ -6,6 +6,7 @@ import { apiPost } from "../serverApi";
 import type { ApiPointChangeRequest, ApiPointChangeResult } from "@/shared/types";
 import { useLoadOverlayCtx } from "../LoadOverlayProvider";
 import { useToaster } from "./toaster/Toaster";
+import { strings } from "@/shared/strings";
 
 const PointChangeForm = ({
     playerName,
@@ -44,7 +45,11 @@ const PointChangeForm = ({
             if (res.error) {
                 return toaster.addToast("Adding Entry Failed", res.error, "error");
             }
-            toaster.addToast("Change Added", `Added ${body.change} sanity to ${body.playerName}.`, "success");
+            toaster.addToast(
+                "Change Added",
+                `Added ${body.change} ${strings.points.toLocaleLowerCase()} to ${body.playerName}.`,
+                "success"
+            );
             if (changeValueInputRef.current) changeValueInputRef.current.value = "";
             if (reasonInputRef.current) reasonInputRef.current.value = "";
             onChange(res.change, res.newPoints);
