@@ -10,6 +10,7 @@ const TextInput = ({
     required,
     minLen,
     maxLen,
+    dynamicWidth,
 }: {
     label: string;
     inputRef?: React.RefObject<HTMLInputElement>;
@@ -20,6 +21,7 @@ const TextInput = ({
     required?: boolean;
     minLen?: number;
     maxLen?: number;
+    dynamicWidth?: boolean;
 }): JSX.Element => {
     const classes = [styles.input];
     if (customInputClass) classes.push(customInputClass);
@@ -30,7 +32,7 @@ const TextInput = ({
 
     return (
         <div className={styles.inputWrap}>
-            <label className={styles.inputLabel} htmlFor={label}>
+            <label className={!dynamicWidth ? styles.inputLabel : styles.inputLabelDyn} htmlFor={label}>
                 {label}
             </label>
             <input

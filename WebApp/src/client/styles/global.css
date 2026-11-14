@@ -65,3 +65,13 @@ h3 {
     font-weight: bold;
     margin: 1em 0 0.5em;
 }
+
+a {
+    color: #5296de;
+    text-decoration: none;
+}
+
+a:hover {
+    color: #6caaec;
+    text-decoration: none;
+}

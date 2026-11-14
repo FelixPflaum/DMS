@@ -115,7 +115,9 @@ Env:RegisterSlashCommand("profexport", L["Export known recipes for your currentl
         Env:PrintWarn(warning)
         return
     end
-    local serialized = profession.skillLineId .. ":" .. profession.skillLevel .. ":" .. table.concat(profession.knownRecipeSpells, ",")
+
+    local charName = Env.UnitNameForever("player");
+    local serialized = charName .. ":" .. profession.skillLineId .. ":" .. profession.skillLevel .. ":" .. table.concat(profession.knownRecipeSpells, ",")
 
     local deflated = LibDeflate:CompressDeflate(serialized) ---@type string
     local encoded = EXPORT_KEY .. Env.Base64.encode(deflated)

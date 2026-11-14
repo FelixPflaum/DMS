@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import eslint from "vite-plugin-eslint";
 import Pages from "vite-plugin-pages";
+import type { ReactRoute } from "vite-plugin-pages";
 import path from "path";
 import { existsSync, readFileSync } from "fs";
 
@@ -14,6 +15,9 @@ export default defineConfig({
         Pages({
             pagesDir: [{ dir: "pages", baseRoute: "" }],
             extensions: ["tsx"],
+            extendRoute(route: ReactRoute) {
+                if (route.path === "profession") return { ...route, path: "profession/:skillLineId" };
+            },
         }),
         {
             name: "configcheck",

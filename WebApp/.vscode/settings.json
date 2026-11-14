@@ -16,5 +16,6 @@
     },
     "[html]": {
         "editor.defaultFormatter": "esbenp.prettier-vscode"
-    }
+    },
+    "Lua.diagnostics.globals": ["ProfessionsFrame", "Professions", "EditBox_ClearFocus"]
 }

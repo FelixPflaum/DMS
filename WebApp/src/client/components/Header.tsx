@@ -38,6 +38,8 @@ const Header = (): JSX.Element => {
         { link: { text: "Players", path: "/players" }, permission: AccPermissions.DATA_VIEW },
         { link: { text: "Sanity History", path: "/pointhistory" }, permission: AccPermissions.DATA_VIEW },
         { link: { text: "Loot History", path: "/loothistory" }, permission: AccPermissions.DATA_VIEW },
+        { elem: <span key="spacer3" className={styles.headerSpacer}></span> },
+        { link: { text: "Professions", path: "/professions" } },
     ];
 
     const charButtons: JSX.Element[] = [];
