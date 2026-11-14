@@ -5,24 +5,34 @@ import type { ItemDataRow } from "../types";
 import { getSetting, setSetting } from "../tableFunctions/settings";
 import { getAllItems } from "../tableFunctions/itemData";
 import { getConfig } from "@/server/config";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 
-const branchStrs = ((): { wago: string; yak: string } => {
+const branch = (() => {
     switch (getConfig().itemDataVersion) {
         case "classic_era":
-            return { wago: "wow_classic_era", yak: "era" };
+            return "wow_classic_era";
         case "anniversary":
-            return { wago: "wow_anniversary", yak: "anniversary" };
+            return "wow_anniversary";
+        case "forever":
+            return "wowf";
         default:
             throw new Error("Invalid config item data version: " + getConfig().itemDataVersion);
     }
 })();
 
-const urlItem = "https://wago.tools/db2/Item/csv?branch=" + branchStrs.wago;
-const urlSparse = "https://wago.tools/db2/ItemSparse/csv?branch=" + branchStrs.wago;
-function getAtlasUrl(_build: number): string {
-    // Just take current live
-    return `https://www.townlong-yak.com/framexml/${branchStrs.yak}/Helix/ArtTextureID.lua`;
-}
+const urlItem = "https://wago.tools/db2/Item/csv?branch=" + branch;
+const urlSparse = "https://wago.tools/db2/ItemSparse/csv?branch=" + branch;
+const urlListfile = "https://github.com/wowdev/wow-listfile/releases/latest/download/community-listfile-withcapitals.csv";
+const listfileCacheDir = join(process.cwd(), "cache");
+const listfileCachePath = join(listfileCacheDir, "dms-web-community-listfile-withcapitals-v1.json");
+
+type ListfileCache = {
+    etag: string | null;
+    lastModified: string | null;
+    icons: Record<number, string>;
+};
 
 const isForceUpdateSet = (() => {
     for (const arg of process.argv) {
@@ -31,21 +41,66 @@ const isForceUpdateSet = (() => {
     return false;
 })();
 
-function getAtlasFromString(atlasStr: string, logger: Logger): Record<number, string> {
-    const rgx = new RegExp(`(\\d+)</span>]=<span.+Interface.+/(.+)"</span>`);
-    const lines = atlasStr.split("\n");
-    const atlas: Record<number, string> = {};
-    logger.log("Generating atlas...");
+function getIconsFromListfile(listfile: string, logger: Logger): Record<number, string> {
+    const icons: Record<number, string> = {};
     let count = 0;
-    for (const line of lines) {
-        const match = line.match(rgx);
+    for (const line of listfile.split(/\r?\n/)) {
+        const match = line.trim().match(/^(\d+);interface[\\/]icons[\\/]([^\\/]+)\.blp$/i);
         if (match) {
-            atlas[match[1] as unknown as number] = match[2];
+            icons[Number(match[1])] = match[2];
             count++;
         }
     }
-    logger.log("Generated " + count + " atlas entries.");
-    return atlas;
+    if (count === 0) throw new Error("Listfile contains no icon mappings.");
+    logger.log("Loaded " + count + " listfile icon mappings.");
+    return icons;
+}
+
+async function getListfileIcons(logger: Logger): Promise<Record<number, string>> {
+    let cache: ListfileCache | undefined;
+    try {
+        const parsed = JSON.parse(await readFile(listfileCachePath, "utf8")) as ListfileCache;
+        if (
+            (parsed.etag === null || typeof parsed.etag === "string") &&
+            (parsed.lastModified === null || typeof parsed.lastModified === "string") &&
+            parsed.icons &&
+            typeof parsed.icons === "object" &&
+            !Array.isArray(parsed.icons) &&
+            Object.keys(parsed.icons).length > 0 &&
+            Object.entries(parsed.icons).every(
+                ([id, name]) => /^\d+$/.test(id) && typeof name === "string" && name.length > 0
+            )
+        ) {
+            cache = parsed;
+        }
+    } catch {
+        // Missing or invalid caches are replaced by a fresh download.
+    }
+
+    const headers: Record<string, string> = {};
+    if (cache?.etag) headers["If-None-Match"] = cache.etag;
+    else if (cache?.lastModified) headers["If-Modified-Since"] = cache.lastModified;
+
+    logger.log("Checking listfile for updates...");
+    const response = await fetch(urlListfile, { headers });
+    if (response.status === 304 && cache) {
+        logger.log("Listfile is up to date; using cached icon mappings.");
+        return cache.icons;
+    }
+    if (response.status !== 200) throw new Error("Could not download listfile: HTTP " + response.status);
+
+    const icons = getIconsFromListfile(await response.text(), logger);
+    const updatedCache: ListfileCache = {
+        etag: response.headers.get("etag"),
+        lastModified: response.headers.get("last-modified"),
+        icons,
+    };
+    // Keep the mappings and their validators together, replacing the cache only after a complete write.
+    const temporaryPath = listfileCachePath + "." + randomUUID();
+    await mkdir(listfileCacheDir, { recursive: true });
+    await writeFile(temporaryPath, JSON.stringify(updatedCache), "utf8");
+    await rename(temporaryPath, listfileCachePath);
+    return icons;
 }
 
 async function getCurrentBuild() {
@@ -93,13 +148,13 @@ async function update(logger: Logger, force: boolean) {
         return;
     }
 
-    logger.log("Gettings atlas data");
-    const atlasRes = await fetch(getAtlasUrl(currentBuild));
-    if (itemRes.status !== 200) {
-        logger.logError("Could not download atlas data file.");
+    let iconNames: Record<number, string>;
+    try {
+        iconNames = await getListfileIcons(logger);
+    } catch (error) {
+        logger.logError("Could not load listfile icon mappings: " + String(error));
         return;
     }
-    const atlas = getAtlasFromString(await atlasRes.text(), logger);
 
     const csvItem = await itemRes.text();
     const csvMapItem = readDBCSVtoMap<{ ID: number; IconFileDataID: number }>(csvItem, "ID");
@@ -125,11 +180,10 @@ async function update(logger: Logger, force: boolean) {
         const itemData = csvMapItem.get(newItemSparse.ID);
         if (!itemData) throw new Error("Item data for item missing! " + newItemSparse.ID);
 
-        let itemIconName = itemData.IconFileDataID > 0 ? atlas[itemData.IconFileDataID] : "";
+        let itemIconName = itemData.IconFileDataID > 0 ? iconNames[itemData.IconFileDataID] : "";
         if (typeof itemIconName === "undefined") {
             itemIconName = "";
-            logger.log(`Item icon ${itemData.IconFileDataID} not in atlas! ` + newItemSparse.ID);
-            //throw new Error(`Item icon ${itemData.IconFileDataID} not in atlas! ` + newItemSparse.ID);
+            logger.log(`Item icon ${itemData.IconFileDataID} not in listfile! ` + newItemSparse.ID);
         }
 
         let found = false;

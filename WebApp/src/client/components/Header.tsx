@@ -24,6 +24,7 @@ const Header = (): JSX.Element => {
 
     const buttons: { link?: { text: string; path: string }; elem?: JSX.Element; permission?: AccPermissions }[] = [
         { link: { text: "Settings", path: "/settings" }, permission: AccPermissions.SETTINGS_VIEW },
+        { link: { text: "Addon Settings", path: "/addonsettings" }, permission: AccPermissions.ADDON_SETTINGS_VIEW },
         { link: { text: "Auditlog", path: "/audit" }, permission: AccPermissions.AUDIT_VIEW },
         { link: { text: "Users", path: "/users" }, permission: AccPermissions.USERS_VIEW },
         {

@@ -1,0 +1,80 @@
+.formFields {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+}
+
+.record {
+    border: 1px solid #647381;
+    border-radius: 0.2em;
+    padding: 0.75em 1em;
+    margin: 0 0 1em;
+    min-width: 0;
+    width: fit-content;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.record legend {
+    font-weight: bold;
+    padding: 0 0.4em;
+    overflow-wrap: anywhere;
+}
+
+.field {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.3em 0.75em;
+    margin-bottom: 0.5em;
+}
+
+.field > label,
+.field > span {
+    width: 10em;
+}
+
+.field > input,
+.field > select {
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.field > input[type="color"] {
+    height: 2em;
+    padding: 0.1em;
+}
+
+.addRow,
+.overrideRow {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.3em 0.75em;
+    margin-bottom: 0.5em;
+}
+
+.checkboxes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em 1em;
+}
+
+.checkboxes label {
+    display: flex;
+    align-items: center;
+    gap: 0.3em;
+}
+
+.changedCheckbox {
+    color: #f9b81f;
+}
+
+.actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5em;
+    margin-top: 1em;
+}

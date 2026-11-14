@@ -46,7 +46,7 @@ export const send400 = (res: Response, reason: string): void => {
     const r: ApiResponse = {
         error: reason,
     };
-    res.status(401).send(r);
+    res.status(400).send(r);
 };
 
 /** Send 401 */

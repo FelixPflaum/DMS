@@ -167,6 +167,10 @@ const validateAddonSettings = (res: Response, setReq: Partial<ApiSetAddonSetting
                 !isObject(category) ||
                 typeof category.name !== "string" ||
                 typeof category.color !== "string" ||
+                !isNumber(category.ordernum) ||
+                !Number.isInteger(category.ordernum) ||
+                category.ordernum < 0 ||
+                category.ordernum > 0xffffffff ||
                 !isNumber(category.costBaseFixed) ||
                 !isNumber(category.costBasePercent)
             ) {

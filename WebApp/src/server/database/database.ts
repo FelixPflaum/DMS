@@ -317,7 +317,11 @@ export const checkDb = async (): Promise<boolean> => {
     try {
         const [existsRes] = await conn.query<RowDataPacket[]>("SHOW TABLES LIKE 'settings'");
         if (existsRes.length === 0) {
-            await conn.query(creationSqlQueries);
+            for (const statement of creationSqlQueries.split(";")) {
+                if (statement.trim()) {
+                    await conn.query(statement);
+                }
+            }
         }
         await updateDatabase(conn);
         await checkAndUpdateItemDb();
