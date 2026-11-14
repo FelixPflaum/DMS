@@ -3,6 +3,7 @@ import { TextDecoder } from "node:util";
 import type { AddonProfessionExport } from "@/shared/types";
 
 const MAX_EXPORT_LENGTH = 256 * 1024;
+const EXPORT_PREFIX = "DMSPE";
 
 function decompress(data: Buffer, raw: boolean): Promise<Buffer> {
     return new Promise((resolve, reject) => {
@@ -25,7 +26,12 @@ export async function parseProfessionExport(input: unknown): Promise<{ data?: Ad
     if (typeof input !== "string" || input.length > MAX_EXPORT_LENGTH) {
         return { error: "Expected an addon export string of at most 256 KiB." };
     }
-    const encoded = input.trim();
+
+    if (!input.startsWith(EXPORT_PREFIX)) {
+        return { error: "Not a profession export string." };
+    }
+
+    const encoded = input.substring(EXPORT_PREFIX.length).trim();
     if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded) || (encoded.includes("=") && encoded.length % 4 !== 0)) {
         return { error: "Invalid base64 export." };
     }
