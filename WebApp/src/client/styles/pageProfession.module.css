@@ -5,3 +5,31 @@
 .knownREcipe {
     color: #a8e2af;
 }
+
+.layout {
+    display: flex;
+    align-items: flex-start;
+    gap: 1.5rem;
+}
+
+.characters,
+.recipes {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.characters {
+    order: 1;
+}
+
+.tableHeading {
+    margin: 0 0 0.5em;
+}
+
+@media (max-width: 56rem) {
+    .characters {
+        display: none;
+    }
+}

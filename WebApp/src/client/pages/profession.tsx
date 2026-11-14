@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import type { ApiProfessionRecipeEntry, ApiProfessionRes } from "@/shared/types";
+import type { ApiProfessionCharacter, ApiProfessionRecipeEntry, ApiProfessionRes } from "@/shared/types";
 import { useLoadOverlayCtx } from "../LoadOverlayProvider";
 import { useToaster } from "../components/toaster/Toaster";
 import { apiGet } from "../serverApi";
@@ -9,7 +9,15 @@ import Tablel from "../components/table/Tablel";
 import TextInput from "../components/form/TextInput";
 import styles from "../styles/pageProfession.module.css";
 
-const tableCols: ColumnDef<ApiProfessionRecipeEntry>[] = [
+type ProfessionCharacterRow = ApiProfessionCharacter & { knownRecipeCount: number };
+
+const characterCols: ColumnDef<ProfessionCharacterRow>[] = [
+    { name: "Name", dataKey: "characterName", canSort: true },
+    { name: "Skill", dataKey: "skillLevel", canSort: true },
+    { name: "Known Recipes", dataKey: "knownRecipeCount", canSort: true },
+];
+
+const recipeCols: ColumnDef<ApiProfessionRecipeEntry>[] = [
     {
         name: "Recipe",
         dataKey: "names",
@@ -36,6 +44,7 @@ const tableCols: ColumnDef<ApiProfessionRecipeEntry>[] = [
 const ProfessionPage = (): JSX.Element => {
     const { skillLineId } = useParams<{ skillLineId: string }>();
     const [recipes, setRecipes] = useState<ApiProfessionRecipeEntry[] | null>(null);
+    const [characters, setCharacters] = useState<ApiProfessionCharacter[]>([]);
     const [shownList, setShownList] = useState<ApiProfessionRecipeEntry[]>([]);
     const [search, setSearch] = useState<string>("");
     const [headingText, setHeadingText] = useState<string>("...");
@@ -47,6 +56,7 @@ const ProfessionPage = (): JSX.Element => {
         let active = true;
         const loadingKey = "fetchProfession";
         setRecipes(null);
+        setCharacters([]);
         setSearch("");
         if (!skillLineId) return;
 
@@ -56,6 +66,7 @@ const ProfessionPage = (): JSX.Element => {
                 if (!active) return;
                 if (result.error) return toaster.addToast("Loading Profession Failed", result.error, "error");
                 setRecipes(result.profession.recipes);
+                setCharacters(result.profession.characters);
                 setHeadingText(result.profession.skillLineName);
             })
             .catch((error: unknown) => {
@@ -98,14 +109,46 @@ const ProfessionPage = (): JSX.Element => {
         setShownList(shownList);
     }, [recipes, search]);
 
+    const characterRows = useMemo<ProfessionCharacterRow[]>(() => {
+        const knownRecipes = new Map<string, Set<number>>();
+        for (const recipe of recipes ?? []) {
+            for (const character of recipe.characters) {
+                const key = JSON.stringify([character.userId, character.characterName]);
+                let spellIds = knownRecipes.get(key);
+                if (!spellIds) {
+                    spellIds = new Set();
+                    knownRecipes.set(key, spellIds);
+                }
+                spellIds.add(recipe.recipeSpellId);
+            }
+        }
+        return characters.map((character) => ({
+            ...character,
+            knownRecipeCount: knownRecipes.get(JSON.stringify([character.userId, character.characterName]))?.size ?? 0,
+        }));
+    }, [characters, recipes]);
+
     return (
         <div>
             <h1 className="pageHeading">
                 <Link to={"/professions"}>&lt; </Link>
                 {headingText}
             </h1>
-            <TextInput label="Search" value={search} onChange={(_, value) => setSearch(value)} dynamicWidth={true} />
-            <Tablel columnDefs={tableCols} data={shownList}></Tablel>
+            <div className={styles.layout}>
+                <section className={styles.characters} aria-labelledby="profession-characters-heading">
+                    <h2 id="profession-characters-heading" className={styles.tableHeading}>
+                        Characters
+                    </h2>
+                    <Tablel columnDefs={characterCols} data={characterRows} sortCol="characterName" sortDir="asc" />
+                </section>
+                <section className={styles.recipes} aria-labelledby="profession-recipes-heading">
+                    <h2 id="profession-recipes-heading" className={styles.tableHeading}>
+                        Recipes
+                    </h2>
+                    <TextInput label="Search" value={search} onChange={(_, value) => setSearch(value)} dynamicWidth={true} />
+                    <Tablel columnDefs={recipeCols} data={shownList}></Tablel>
+                </section>
+            </div>
         </div>
     );
 };
