@@ -4,6 +4,7 @@ import type { ApiProfessionCharacter, ApiProfessionRecipeEntry, ApiProfessionRes
 import { useLoadOverlayCtx } from "../LoadOverlayProvider";
 import { useToaster } from "../components/toaster/Toaster";
 import { apiGet } from "../serverApi";
+import { config } from "../config";
 import type { ColumnDef } from "../components/table/Tablel";
 import Tablel from "../components/table/Tablel";
 import TextInput from "../components/form/TextInput";
@@ -26,7 +27,15 @@ const recipeCols: ColumnDef<ApiProfessionRecipeEntry>[] = [
             return a.names[0].localeCompare(b.names[0]);
         },
         defaultSort: "asc",
-        render: (rd) => rd.names[0],
+        render: (recipe) => (
+            <a
+                href={`https://www.wowhead.com/${config.wowheadBranch ? `${config.wowheadBranch}/` : ""}spell=${recipe.recipeSpellId}`}
+                target="_blank"
+                rel="noopener noreferrer"
+            >
+                {recipe.names[0]}
+            </a>
+        ),
     },
     {
         name: "Known By",
