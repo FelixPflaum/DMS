@@ -10,6 +10,7 @@ local EXPORT_KEY = "DMSPE"
 ---@class ProfessionData
 ---@field name string
 ---@field skillLineId integer
+---@field skillLevel integer
 ---@field knownRecipeSpells integer[]
 
 ---Returns known recipes for the currently open profession.
@@ -79,6 +80,7 @@ local function GetProfessionData()
     return {
         name = professionInfo.professionName,
         skillLineId = skillLineId,
+        skillLevel = professionInfo.skillLevel,
         knownRecipeSpells = knownRecipeSpells,
     }
 end
@@ -113,7 +115,7 @@ Env:RegisterSlashCommand("profexport", L["Export known recipes for your currentl
         Env:PrintWarn(warning)
         return
     end
-    local serialized = profession.skillLineId .. ":" .. table.concat(profession.knownRecipeSpells, ",")
+    local serialized = profession.skillLineId .. ":" .. profession.skillLevel .. ":" .. table.concat(profession.knownRecipeSpells, ",")
 
     local deflated = LibDeflate:CompressDeflate(serialized) ---@type string
     local encoded = EXPORT_KEY .. Env.Base64.encode(deflated)
