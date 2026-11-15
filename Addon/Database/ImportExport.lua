@@ -149,7 +149,7 @@ local function Import(data)
             end
         end
         ---@cast importPointHistory PointHistoryEntry[]
-        Env:PrintDebug(("Import has %d valid sanity history entries."):format(#importPointHistory))
+        Env:PrintDebug(("Import has %d valid point history entries."):format(#importPointHistory))
     end
 
     local importLootHistory = tab.lootHistory

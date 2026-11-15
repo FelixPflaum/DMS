@@ -2,9 +2,9 @@ import * as fs from "fs";
 import _7z from "7zip-min";
 import { join } from "path";
 
-const addonFolderName = "DamagedMindsSanity";
+const addonFolderName = "DamagedShards";
 const base = join(__dirname, "../../Addon");
-const version = fs.readFileSync(join(base, "/DamagedMindsSanity.toc"), "utf8").match(/## Version: (.*)/)![1];
+const version = fs.readFileSync(join(base, "/DamagedShards.toc"), "utf8").match(/## Version: (.*)/)![1];
 
 function shouldIgnore(file: string, isDir: boolean) {
     if (isDir) {

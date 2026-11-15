@@ -232,7 +232,7 @@ local function Script_AwardClick(self, candidateName, arg2)
         local reasonStr = responseUsed and responseUsed.displayString or itemResp.status.displayString
         DoWhenItemInfoReady(item.itemId, function(_, itemLink)
             if pointsUsed then
-                Host:SendMessageToTargetChannel(L["Awarded %s to %s for %s! Removed %d sanity."]:format(itemLink, candidateName,
+                Host:SendMessageToTargetChannel(L["Awarded %s to %s for %s! Removed %d points."]:format(itemLink, candidateName,
                     reasonStr, pointsUsed) .. " " .. pointUsageReason)
             else
                 Host:SendMessageToTargetChannel(L["Awarded %s to %s for %s!"]:format(itemLink, candidateName, reasonStr))
@@ -256,7 +256,7 @@ local function Script_RevokeAwardClick(self, candidateName, arg2)
     else
         DoWhenItemInfoReady(item.itemId, function(_, itemLink)
             if pointsReturned then
-                Host:SendMessageToTargetChannel(L["Revoked award of %s from %s! Refunded %d sanity."]:format(itemLink,
+                Host:SendMessageToTargetChannel(L["Revoked award of %s from %s! Refunded %d points."]:format(itemLink,
                     candidateName, pointsReturned))
             else
                 Host:SendMessageToTargetChannel(L["Revoked award of %s from %s!"]:format(itemLink, candidateName))
@@ -774,7 +774,7 @@ do
         [TABLE_INDICES.NAME] = { name = L["Name"], width = 100, DoCellUpdate = CellUpdateName, comparesort = SortCandidate },
         [TABLE_INDICES.RESPONSES] = { name = L["Response"], width = 200, DoCellUpdate = CellUpdateResponse, sort = ScrollingTable.SORT_DSC, comparesort = SortResponse },
         [TABLE_INDICES.ROLL] = { name = L["Roll"], width = 40, DoCellUpdate = CellUpdateShowIfNotZero, sortnext = TABLE_INDICES.NAME },
-        [TABLE_INDICES.SANITY] = { name = L["Sanity"], width = 40, DoCellUpdate = CellUpdatePointsAndTotal, sortnext = TABLE_INDICES.ROLL },
+        [TABLE_INDICES.SANITY] = { name = L["Points"], width = 40, DoCellUpdate = CellUpdatePointsAndTotal, sortnext = TABLE_INDICES.ROLL },
         [TABLE_INDICES.TOTAL] = { name = L["Sum"], width = 40, DoCellUpdate = CellUpdatePointsAndTotal, sortnext = TABLE_INDICES.SANITY },
         [TABLE_INDICES.CURRENT_GEAR1] = { name = "E1", width = TABLE_ROW_HEIGHT, DoCellUpdate = CellUpdateGearIcon },
         [TABLE_INDICES.CURRENT_GEAR2] = { name = "E2", width = TABLE_ROW_HEIGHT, DoCellUpdate = CellUpdateGearIcon },

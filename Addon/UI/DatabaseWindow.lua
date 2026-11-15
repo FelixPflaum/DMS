@@ -545,13 +545,13 @@ local function PlayerPointChangeClick(name, change, reason)
     local changeNum = tonumber(change)
     local entry = Env.Database:GetPlayer(name)
     if not changeNum then
-        return Env:PrintError(L["Invalid input for sanity change value! Must be a number."])
+        return Env:PrintError(L["Invalid input for point change value! Must be a number."])
     elseif not entry then
         return Env:PrintError("Player does not exist in DB!")
     end
     changeNum = math.floor(changeNum)
     Env.Database:UpdatePlayerPoints(name, entry.points + changeNum, "CUSTOM", reason)
-    Env:PrintSuccess(L["Changed sanity of %s by %d to %d."]:format(name, changeNum, Env.Database:GetPlayer(name).points))
+    Env:PrintSuccess(L["Changed points of %s by %d to %d."]:format(name, changeNum, Env.Database:GetPlayer(name).points))
 end
 
 local confirmDeleteDialogData = {
@@ -691,7 +691,7 @@ local function CreatePlayerEditForm(parent)
     editClassDropdown:SetEntries(entries)
 
     local pointHeading = peframe:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    pointHeading:SetText(L["Add Or Remove Sanity"])
+    pointHeading:SetText(L["Add Or Remove Points"])
     pointHeading:SetPoint("TOPLEFT", labelClass, "BOTTOMLEFT", 0, -25)
 
     local labelPointAdd = peframe:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -837,7 +837,7 @@ Env:OnAddonLoaded(function()
     playerTable = ScrollingTable:CreateST({
         [PLAYER_TABLE_IDICES.ICON] = { name = "", width = TABLE_ROW_HEIGHT, DoCellUpdate = CellUpdateClassIcon },
         [PLAYER_TABLE_IDICES.NAME] = { name = L["Name"], width = 90, DoCellUpdate = CellUpdateName, sort = ScrollingTable.SORT_ASC, defaultsort = ScrollingTable.SORT_ASC },
-        [PLAYER_TABLE_IDICES.SANITY] = { name = L["Sanity"], width = 50 },
+        [PLAYER_TABLE_IDICES.SANITY] = { name = L["Points"], width = 50 },
     }, 20, TABLE_ROW_HEIGHT, nil, mainWindow)
     playerTable:RegisterEvents({ OnClick = PlayerTableClick })
     playerTable:EnableSelection(true)
@@ -944,7 +944,7 @@ Env:OnAddonLoaded(function()
         end
     end)
 
-    AddTab("points", pointHistoryTable.frame, L["Sanity History"], UpdatePointsHistoryTable, -pointHistoryTable.head:GetHeight() - 4)
+    AddTab("points", pointHistoryTable.frame, L["Point History"], UpdatePointsHistoryTable, -pointHistoryTable.head:GetHeight() - 4)
 end)
 
 Env.Database.OnPlayerPointHistoryUpdate:RegisterCallback(function(playerName)

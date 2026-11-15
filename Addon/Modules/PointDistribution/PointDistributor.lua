@@ -113,7 +113,7 @@ function PointDistributor.AwardReadyPointsToInRange(ignoreRangeCheck)
             table.insert(listNotPresent, entry.name)
         end
     end
-    Env:PrintSuccess(L["Added preperation sanity for %d players. Following players only got base sanity: %s"]:format(
+    Env:PrintSuccess(L["Added preperation points for %d players. Following players only got base points: %s"]:format(
     #list, table.concat(listNotPresent, ", ")))
 end
 
@@ -164,10 +164,10 @@ function PointDistributor.AwardRaidCompletePoints(amount, raidName, includeOffli
     local msg
     if #noPointsList > 0 then
         local str = L
-        ["Added %d raid completion sanity to %d players in raid for: %s. Following players receive no sanity: %s"]
+        ["Added %d raid completion points to %d players in raid for: %s. Following players receive no points: %s"]
         msg = str:format(amount, playerCount, raidName, table.concat(noPointsList, ", "))
     else
-        local str = L["Added %d raid completion sanity to %d players in raid for: %s."]
+        local str = L["Added %d raid completion points to %d players in raid for: %s."]
         msg = str:format(amount, playerCount, raidName)
     end
     Env:PrintSuccess(msg)

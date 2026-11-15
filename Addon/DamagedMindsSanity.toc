@@ -1,5 +1,5 @@
 ## Interface: 11507, 20506, 16001
-## Title: Damaged Minds |cFFa60e53Sanity
+## Title: Damaged |cFFa60e53Shards
 ## Category: Loot
 ## Category-deDE: Beute
 ## Category-esES: Botín
@@ -11,7 +11,7 @@
 ## Category-ruRU: Добыча
 ## Category-zhCN: 战利品
 ## Category-zhTW: 戰利品
-## IconTexture: Interface\AddOns\DamagedMindsSanity\UI\img\logo_trans.png
+## IconTexture: Interface\AddOns\DamagedShards\UI\img\logo_trans.png
 ## Author: coolmodi
 ## Version: 0.2.20
 ## Notes: 

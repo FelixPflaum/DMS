@@ -179,18 +179,18 @@ local function CreateOptionTable()
                     pointsHeader = {
                         order = ORDER_LAST_RESPONSE_BUTTON + 2,
                         type = "header",
-                        name = L["Sanity Settings"]
+                        name = L["Points Settings"]
                     },
                     pointsDesc = {
                         order = ORDER_LAST_RESPONSE_BUTTON + 4,
                         type = "description",
-                        name = L["Configure settings for how sanity is handled and used."]
+                        name = L["Configure settings for how points are handled and used."]
                     },
                     pointsMaxRange = {
                         order = ORDER_LAST_RESPONSE_BUTTON + 6,
-                        name = L["Max sanity roll range"],
+                        name = L["Max shard roll range"],
                         desc = L
-                            ["Which range to consider for sanity behind the highest sanity value when ordering results with roll values. 100 = disabled"],
+                            ["Which range to consider for points behind the highest point value when ordering results with roll values. 100 = disabled"],
                         type = "range",
                         width = "full",
                         min = 1,
@@ -199,9 +199,9 @@ local function CreateOptionTable()
                     },
                     pointsMinForRoll = {
                         order = ORDER_LAST_RESPONSE_BUTTON + 8,
-                        name = L["Min sanity for roll"],
+                        name = L["Min point for roll"],
                         desc = L
-                            ["How much sanity is needed to use a sanity button and for a sanity roll to count as a sanity roll."],
+                            ["How much points are needed to use a point button and for a point roll to count as a shard roll."],
                         type = "range",
                         width = "full",
                         min = 1,
@@ -212,7 +212,7 @@ local function CreateOptionTable()
                         order = ORDER_LAST_RESPONSE_BUTTON + 10,
                         type = "description",
                         name = L
-                            ["How much sanity to remove if a sanity roll is won with competition, i.e. another sanity or need roll exists."]
+                            ["How much points to remove if a point roll is won with competition, i.e. another point or need roll exists."]
                     },
                     pointsRemoveIfCompetitionFlat = {
                         order = ORDER_LAST_RESPONSE_BUTTON + 12,
@@ -252,7 +252,7 @@ local function CreateOptionTable()
                         order = ORDER_LAST_RESPONSE_BUTTON + 16,
                         type = "description",
                         name = L
-                            ["How much sanity to remove if a sanity roll is won without competition, i.e. it was the only sanity roll and no need roll exists."]
+                            ["How many points to remove if a point roll is won without competition, i.e. it was the only point roll and no need roll exists."]
                     },
                     pointsRemoveUncontestedFlat = {
                         order = ORDER_LAST_RESPONSE_BUTTON + 18,
@@ -293,7 +293,7 @@ local function CreateOptionTable()
             pointDistributionGroup = {
                 order = 300,
                 type = "group",
-                name = L["Sanity Distribution"],
+                name = L["Point Distribution"],
                 get = function(info)
                     return Env.settings.pointDistrib[info[#info]]
                 end,
@@ -310,8 +310,8 @@ local function CreateOptionTable()
                     },
                     baseReadyPoints = {
                         order = 2,
-                        name = L["Base Sanity"],
-                        desc = L["Sanity given for being in raid group when using the preperation distribution function."],
+                        name = L["Base Points"],
+                        desc = L["Points given for being in raid group when using the preperation distribution function."],
                         type = "range",
                         width = 2,
                         min = 0,
@@ -320,8 +320,8 @@ local function CreateOptionTable()
                     },
                     inRangeReadyPoints = {
                         order = 3,
-                        name = L["In Range Sanity"],
-                        desc = L["Sanity given for being in range when using the preperation distribution function."],
+                        name = L["In Range Points"],
+                        desc = L["Points given for being in range when using the preperation distribution function."],
                         type = "range",
                         width = 1,
                         min = 0,
@@ -340,8 +340,8 @@ local function CreateOptionTable()
                     },
                     worldBuffPoints = {
                         order = 10,
-                        name = L["Sanity per Worldbuff"],
-                        desc = L["The sum of worldbuff sanity is rounded to full numbers!"],
+                        name = L["Points per Worldbuff"],
+                        desc = L["The sum of worldbuff points is rounded to full numbers!"],
                         type = "range",
                         width = 1,
                         min = 0,
@@ -351,8 +351,8 @@ local function CreateOptionTable()
                     },
                     worldBuffPointsMax = {
                         order = 11,
-                        name = L["Max. Worldbuff Sanity"],
-                        desc = L["Maximum sanity that can be aquired from worldbuffs."],
+                        name = L["Max. Worldbuff Points"],
+                        desc = L["Maximum points that can be acquired from worldbuffs."],
                         type = "range",
                         width = 1,
                         min = 1,
@@ -386,8 +386,8 @@ local function CreateOptionTable()
                     },
                     raidCompleteDefaultPoints = {
                         order = 21,
-                        name = L["Default Sanity"],
-                        desc = L["The default sanity value that is prefilled in the distribution form."],
+                        name = L["Default Points"],
+                        desc = L["The default point value that is prefilled in the distribution form."],
                         type = "range",
                         width = 2,
                         min = 0,
@@ -491,7 +491,7 @@ local function CreateOptionTable()
             order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 3,
             type = "toggle",
             name = L["Need Roll"],
-            desc = L["Whether this response counts as a need roll for sanity point deduction."],
+            desc = L["Whether this response counts as a need roll for point deduction."],
             width = 0.6,
             get = function() return Env.settings.lootSession.responseButtons[i].isNeed end,
             set = function(info, val)
@@ -502,8 +502,8 @@ local function CreateOptionTable()
         responseArgs["sanity" .. i] = {
             order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 4,
             type = "toggle",
-            name = L["Sanity Roll"],
-            desc = L["Whether this response uses sanity."],
+            name = L["Point Roll"],
+            desc = L["Whether this response uses points."],
             width = 0.6,
             get = function() return Env.settings.lootSession.responseButtons[i].pointRoll end,
             set = function(info, val)

@@ -9,8 +9,8 @@ local AceConsole = LibStub("AceConsole-3.0")
 ---@type table<string, {callback:fun(args: string[]), description:string}>
 local registeredCommands = {}
 
-SLASH_DAMAGEDMINDSSANITY1 = "/dms"
-SlashCmdList["DAMAGEDMINDSSANITY"] = function(arg)
+SLASH_DAMAGEDSHARDS1 = "/dms"
+SlashCmdList["DAMAGEDSHARDS"] = function(arg)
     local args = { AceConsole:GetArgs(arg, 10, 1) }
 
     if #args > 0 and registeredCommands[args[1]] then

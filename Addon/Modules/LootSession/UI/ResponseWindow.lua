@@ -330,7 +330,7 @@ Client.OnCandidateUpdate:RegisterCallback(function()
     local currentPoints = selfCandidate and selfCandidate.currentPoints or 0
     local canUsePoints = selfCandidate.currentPoints >= Client.pointsMinForRoll
     local color = canUsePoints and "88FF88" or "FF8888"
-    frame.TopLeftText:SetText(L["Sanity: |cFF%s%d|r"]:format(color, currentPoints))
+    frame.TopLeftText:SetText(L["Points: |cFF%s%d|r"]:format(color, currentPoints))
 end)
 
 Client.OnEnd:RegisterCallback(function()

@@ -91,7 +91,7 @@ end
 -- Create frame when settings are ready.
 Env:OnAddonLoaded(function()
     ---@class DbWindow : ButtonWindow
-    mainWindow = Env.UI.CreateButtonWindow("DMSDistWindow", L["Sanity Distribution"], 450, 200, TOP_INSET, false,
+    mainWindow = Env.UI.CreateButtonWindow("DMSDistWindow", L["Point Distribution"], 450, 200, TOP_INSET, false,
         Env.settings.UI.DistWindow)
     mainWindow.onTopCloseClicked = Script_Close
     mainWindow:SetFrameStrata("HIGH")
@@ -119,7 +119,7 @@ local NEARBY_PLAYER_TABLE_INDICES = {
 
 -- Dialog for confirming award of prep sanity to nearby raid members.
 local confirmReadyAwardDialog = {
-    text = L["Really award sanity to all players in range?"],
+    text = L["Really award points to all players in range?"],
     on_cancel = function(self, data, arg) end,
     buttons = {
         {
@@ -188,7 +188,7 @@ local function UpdateNearbyPlayerTable()
     end
     nearbyTable:SetData(dataTable, true)
     local distSettings = Env.settings.pointDistrib
-    nearbyInfoText:SetText(L["%d / %d in range (%d y) for sanity."]:format(inRangeCount, #list,
+    nearbyInfoText:SetText(L["%d / %d in range (%d y) for points."]:format(inRangeCount, #list,
         distSettings.inRangeReadyMaxDistance))
     if Env.IS_CLASSIC then
         sanityInfoText:SetText(L["Will award %d base, %d in range, %d/%d WBs"]
@@ -231,7 +231,7 @@ Env:OnAddonLoaded(function()
     nearbyTable.frame:SetPoint("TOPRIGHT", 0, -nearbyTable.head:GetHeight() - 4)
 
     local heading = tabFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    heading:SetText(L["Award Preperation Sanity"])
+    heading:SetText(L["Award Preperation Points"])
     heading:SetPoint("TOPLEFT", 0, 0)
 
     nearbyInfoText = tabFrame:CreateFontString(nil, "OVERLAY", "GameTooltipTextSmall")
@@ -252,7 +252,7 @@ Env:OnAddonLoaded(function()
     ignoreRangeCheckCb:SetWidth(150)
 
     local buttonAward = CreateFrame("Button", nil, tabFrame, "UIPanelButtonTemplate")
-    buttonAward:SetText(L["Award Sanity"])
+    buttonAward:SetText(L["Award Points"])
     buttonAward:SetWidth(buttonAward:GetTextWidth() + 30)
     buttonAward:SetPoint("TOPLEFT", ignoreRangeCheckCb.frame, "BOTTOMLEFT", 0, -10)
     buttonAward:SetScript("OnClick", function()
@@ -268,7 +268,7 @@ Env:OnAddonLoaded(function()
         end
         local dialog = LibDialog:Spawn(confirmReadyAwardDialog, { ignoreRangeCheck = ignoreRangeCheck }) ---@type any
         if ignoreRangeCheck then
-            dialog.text:SetText(L["Really award sanity to all players? (Range ignored!)"])
+            dialog.text:SetText(L["Really award points to all players? (Range ignored!)"])
         end
     end)
 
@@ -318,7 +318,7 @@ local function UpdateRaidPlayerTable()
         end
     end
     groupListTable:SetData(dataTable, true)
-    completionInfoText:SetText(L["%d / %d group members will receive sanity."]:format(online, #list))
+    completionInfoText:SetText(L["%d / %d group members will receive points."]:format(online, #list))
 end
 
 ---Update function for completion tab.
@@ -358,7 +358,7 @@ Env:OnAddonLoaded(function()
     groupListTable.frame:SetPoint("TOPRIGHT", 0, -nearbyTable.head:GetHeight() - 4)
 
     local heading = tabFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    heading:SetText(L["Award Raid Completion Sanity"])
+    heading:SetText(L["Award Raid Completion Points"])
     heading:SetPoint("TOPLEFT", 0, 0)
 
     local labelRaid = tabFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -378,7 +378,7 @@ Env:OnAddonLoaded(function()
 
     local labelPoints = tabFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     labelPoints:SetPoint("TOPLEFT", labelRaid, "BOTTOMLEFT", 0, -15)
-    labelPoints:SetText(L["Sanity"])
+    labelPoints:SetText(L["Points"])
 
     completionPointInput = CreateFrame("EditBox", nil, tabFrame, "InputBoxTemplate")
     completionPointInput:SetAutoFocus(false)
@@ -405,7 +405,7 @@ Env:OnAddonLoaded(function()
     completionInfoText:SetText("------------------------------------")
 
     local buttonAward = CreateFrame("Button", nil, tabFrame, "UIPanelButtonTemplate")
-    buttonAward:SetText(L["Award Sanity"])
+    buttonAward:SetText(L["Award Points"])
     buttonAward:SetWidth(buttonAward:GetTextWidth() + 30)
     buttonAward:SetPoint("TOPLEFT", completionInfoText, "BOTTOMLEFT", 0, -10)
     buttonAward:SetScript("OnClick", function()
@@ -423,7 +423,7 @@ Env:OnAddonLoaded(function()
         end
         local dialog = LibDialog:Spawn(confirmRaidPointAward,
             { points = pointNum, raidName = raid, includeOffline = includeOffline }) ---@type any
-        dialog.text:SetText(L["Really award %d sanity to raid?"]:format(pointNum))
+        dialog.text:SetText(L["Really award %d points to raid?"]:format(pointNum))
     end)
 
     AddTab("raid", tabFrame, L["Raid Completion"], UpdateRaidTab)
@@ -433,7 +433,7 @@ end)
 --- Slash command
 ---------------------------------------------------------------------------
 
-Env:RegisterSlashCommand("dist", L["Show sanity distribution window."], function(args)
+Env:RegisterSlashCommand("dist", L["Show point distribution window."], function(args)
     if currentTab == "none" then
         SwitchTab("ready")
     else

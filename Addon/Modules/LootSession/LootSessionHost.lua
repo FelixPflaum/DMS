@@ -522,9 +522,9 @@ function Host:AwardItem(itemGuid, candidateName)
             local pointsToRemove, reason = Env.PointLogic.ShouldDeductPoints(item, itemResponse, candidate.currentPoints)
             if pointsToRemove then
                 if reason == "contested" then
-                    pointUsageReason = L["Contested item won with sanity."]
+                    pointUsageReason = L["Contested item won with points."]
                 elseif reason == "uncontested" then
-                    pointUsageReason = L["Uncontested item won with sanity."]
+                    pointUsageReason = L["Uncontested item won with points."]
                 end
                 pointsUsed = pointsToRemove
                 candidate.currentPoints = candidate.currentPoints - pointsUsed
@@ -590,7 +590,7 @@ function Host:RevokeAwardItem(itemGuid, candidateName)
                 and otherItem.awarded.usedResponse.isPointsRoll then
                 local itemLink = select(2, C_Item.GetItemInfo(otherItem.itemId))
                 return L
-                    ["Candidate was awarded another item (%s) using sanity after this! Manually revoke awards in order if needed."]
+                    ["Candidate was awarded another item (%s) using points after this! Manually revoke awards in order if needed."]
                     :format(itemLink)
             end
         end
