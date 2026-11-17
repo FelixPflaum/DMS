@@ -24,6 +24,23 @@ export const checkAuth = (res: Response, auth?: RequestAuth, permissions?: AccPe
     return true;
 };
 
+/** Check if auth has valid login and permissions. Does not send response if invalid.  */
+export const checkAuthNoResponse = (auth?: RequestAuth, permissions?: AccPermissions): auth is RequestAuth => {
+    if (!auth) {
+        return false;
+    }
+    if (auth.isDbError) {
+        return false;
+    }
+    if (!auth.validLogin) {
+        return false;
+    }
+    if (permissions && !auth.hasPermission(permissions)) {
+        return false;
+    }
+    return true;
+};
+
 /**
  * Send api response.
  * @param res

@@ -3,7 +3,7 @@ import type { Request, Response } from "express";
 import type { ApiProfessionDeleteReq, ApiProfessionListRes, ApiProfessionRes, ApiProfessionUpdateRes } from "@/shared/types";
 import { Logger } from "@/server/Logger";
 import { getAuthFromRequest } from "../auth";
-import { checkAuth, send400, send404, send500Db, sendApiResponse } from "../util";
+import { checkAuth, checkAuthNoResponse, send400, send404, send500Db, sendApiResponse } from "../util";
 import { parseProfessionExport, parseProfessionUint } from "@/server/importExport/parseProfessionData";
 import {
     deleteUserProfession,
@@ -91,9 +91,20 @@ professionsRouter.post("/update", async (req: Request, res: Response): Promise<v
 professionsRouter.get("/list", async (req: Request, res: Response): Promise<void> => {
     try {
         const auth = await getAuthFromRequest(req);
-        if (!checkAuth(res, auth)) return;
+        const authIsValid = checkAuthNoResponse(auth);
+
         const result = await getProfessionList();
         if (result.isError) return send500Db(res);
+
+        // Don't expose discord IDs for public requests.
+        if (!authIsValid) {
+            for (const row of result.rows) {
+                for (const char of row.characters) {
+                    char.userId = "";
+                }
+            }
+        }
+
         sendApiResponse<ApiProfessionListRes>(res, { list: result.rows });
     } catch (error) {
         logger.logError("Could not list professions.", error);
@@ -104,12 +115,25 @@ professionsRouter.get("/list", async (req: Request, res: Response): Promise<void
 professionsRouter.get(["/profession", "/profession/:skillLineId"], async (req: Request, res: Response): Promise<void> => {
     try {
         const auth = await getAuthFromRequest(req);
-        if (!checkAuth(res, auth)) return;
+        const authIsValid = checkAuthNoResponse(auth);
+
         const skillLineId = parseProfessionUint(req.params.skillLineId ?? req.query.skillLineId);
         if (skillLineId === undefined) return send400(res, "Invalid or missing skillLineId.");
         const result = await getProfessionDetails(skillLineId);
         if (result.isError) return send500Db(res);
         if (!result.row) return send404(res, "Profession not found.");
+
+        if (!authIsValid) {
+            for (const char of result.row.characters) {
+                char.userId = "";
+            }
+            for (const rec of result.row.recipes) {
+                for (const char of rec.characters) {
+                    char.userId = "";
+                }
+            }
+        }
+
         sendApiResponse<ApiProfessionRes>(res, { profession: result.row });
     } catch (error) {
         logger.logError("Could not get profession data.", error);

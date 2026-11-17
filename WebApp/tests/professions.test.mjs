@@ -145,7 +145,7 @@ const routeFixture = (options = {}) => {
     return { request, calls, audits };
 };
 
-test("all profession endpoints require login and propagate auth database failures", async () => {
+test("profession writes require login and propagate auth database failures", async () => {
     for (const [auth, expected] of [
         [undefined, 401],
         [{ validLogin: false }, 401],
@@ -155,12 +155,40 @@ test("all profession endpoints require login and propagate auth database failure
         for (const [method, path] of [
             ["post", "/update"],
             ["post", "/delete"],
-            ["get", "/list"],
-            ["get", "/profession"],
         ]) {
             assert.equal((await routes.request(method, path)).status, expected);
         }
         assert.equal(routes.calls.length, 0);
+    }
+});
+
+test("public profession reads hide account IDs while authenticated reads retain them", async () => {
+    for (const auth of [undefined, { validLogin: false }, { isDbError: true }, { validLogin: true }]) {
+        const character = { userId: "user1", characterName: "Alice", skillLevel: 300 };
+        const routes = routeFixture({
+            auth,
+            listResult: { rows: [{ skillLineId: 171, characters: [{ ...character }] }] },
+            detailResult: {
+                row: {
+                    skillLineId: 171,
+                    characters: [{ ...character }],
+                    recipes: [{ recipeSpellId: 2330, characters: [{ ...character }] }],
+                },
+            },
+        });
+        const expectedId = auth?.validLogin ? "user1" : "";
+        const list = await routes.request("get", "/list");
+        assert.equal(list.status, 200);
+        assert.equal(list.body.list[0].characters[0].userId, expectedId);
+        for (const [path, request] of [
+            ["/profession", { query: { skillLineId: "171" } }],
+            ["/profession/:skillLineId", { params: { skillLineId: "171" } }],
+        ]) {
+            const detail = await routes.request("get", path, request);
+            assert.equal(detail.status, 200);
+            assert.equal(detail.body.profession.characters[0].userId, expectedId);
+            assert.equal(detail.body.profession.recipes[0].characters[0].userId, expectedId);
+        }
     }
 });
 

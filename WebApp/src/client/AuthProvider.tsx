@@ -1,4 +1,5 @@
 import { useContext, createContext, useState, useEffect } from "react";
+import { matchPath, useLocation } from "react-router-dom";
 import { config } from "./config";
 import { apiGet, apiPost } from "./serverApi";
 import type { ApiAuthRes, ApiAuthUserRes, ApiUserEntry } from "@/shared/types";
@@ -6,6 +7,8 @@ import { AccPermissions } from "@/shared/permissions";
 import { isItemDataLoaded, loadItemData } from "./data/itemStorage";
 import { useToaster } from "./components/toaster/Toaster";
 import { clearLootHistoryCache } from "./data/lootHistory";
+
+const publicPages = ["/professions", "/profession/:skillLineId"];
 
 type AuthContextType = {
     user: ApiUserEntry | null;
@@ -26,6 +29,8 @@ const AuthProvider = ({ children }: { children: JSX.Element[] | JSX.Element }): 
     const [auth, setAuth] = useState<{ loginId: string; loginToken: string } | null>(null);
     const [authStatus, setAuthStatus] = useState("");
     const toaster = useToaster();
+    const { pathname } = useLocation();
+    const isPublicPage = publicPages.some((path) => matchPath(path, pathname));
 
     const logout = () => {
         apiGet("/api/auth/logout").then((res) => {
@@ -113,7 +118,7 @@ const AuthProvider = ({ children }: { children: JSX.Element[] | JSX.Element }): 
 
     return (
         <AuthContext.Provider value={{ user, logout, hasPermission }}>
-            {user ? (
+            {user || (isPublicPage && !authStatus) ? (
                 children
             ) : authStatus ? (
                 <div className="centered">{authStatus}</div>

@@ -167,41 +167,43 @@ const ProfessionsPage = (): JSX.Element => {
                 />
                 {professions && professions.length === 0 ? <p>No professions available.</p> : null}
             </section>
-            <section aria-labelledby="your-professions-heading">
-                <h2 id="your-professions-heading">Your Professions</h2>
-                {professions && ownProfessions.length === 0 ? (
-                    <p>No professions imported for your characters yet.</p>
-                ) : (
-                    <Tablel
-                        columnDefs={characterColumns}
-                        data={ownProfessions}
-                        sortCol="characterName"
-                        sortDir="asc"
-                        actions={[{ name: "Delete", style: "red", onClick: deleteProfession }]}
-                    />
-                )}
-                <h3>Add or update</h3>
-                <form onSubmit={onSubmit}>
-                    <div className={formStyles.inputWrap}>
-                        <label className={formStyles.inputLabel} htmlFor="profession-export">
-                            Export string
-                        </label>
-                        <input
-                            id="profession-export"
-                            className={formStyles.input}
-                            value={exportString}
-                            onChange={(event) => setExportString(event.currentTarget.value)}
-                            disabled={isSending || isDeleting}
-                            required
-                            autoComplete="off"
-                            spellCheck={false}
+            {user ? (
+                <section aria-labelledby="your-professions-heading">
+                    <h2 id="your-professions-heading">Your Professions</h2>
+                    {professions && ownProfessions.length === 0 ? (
+                        <p>No professions imported for your characters yet.</p>
+                    ) : (
+                        <Tablel
+                            columnDefs={characterColumns}
+                            data={ownProfessions}
+                            sortCol="characterName"
+                            sortDir="asc"
+                            actions={[{ name: "Delete", style: "red", onClick: deleteProfession }]}
                         />
-                    </div>
-                    <button type="submit" className="button" disabled={isSending || isDeleting || !exportString.trim()}>
-                        Send
-                    </button>
-                </form>
-            </section>
+                    )}
+                    <h3>Add or update</h3>
+                    <form onSubmit={onSubmit}>
+                        <div className={formStyles.inputWrap}>
+                            <label className={formStyles.inputLabel} htmlFor="profession-export">
+                                Export string
+                            </label>
+                            <input
+                                id="profession-export"
+                                className={formStyles.input}
+                                value={exportString}
+                                onChange={(event) => setExportString(event.currentTarget.value)}
+                                disabled={isSending || isDeleting}
+                                required
+                                autoComplete="off"
+                                spellCheck={false}
+                            />
+                        </div>
+                        <button type="submit" className="button" disabled={isSending || isDeleting || !exportString.trim()}>
+                            Send
+                        </button>
+                    </form>
+                </section>
+            ) : null}
         </div>
     );
 };
