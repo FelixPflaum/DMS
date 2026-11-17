@@ -9,7 +9,8 @@ local AceConsole = LibStub("AceConsole-3.0")
 ---@type table<string, {callback:fun(args: string[]), description:string}>
 local registeredCommands = {}
 
-SLASH_DAMAGEDSHARDS1 = "/dms"
+SLASH_DAMAGEDSHARDS1 = "/ds"
+SLASH_DAMAGEDSHARDS2 = "/shards"
 SlashCmdList["DAMAGEDSHARDS"] = function(arg)
     local args = { AceConsole:GetArgs(arg, 10, 1) }
 
