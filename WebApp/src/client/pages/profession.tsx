@@ -49,6 +49,27 @@ const recipeCols: ColumnDef<ApiProfessionRecipeEntry>[] = [
     },
 ];
 
+/**
+ * Check if all keywords in search (seperatred by space) appear in the recipe's names.
+ * @param search
+ * @param recipe
+ * @returns
+ */
+const recipeHasKeywords = (search: string, recipe: ApiProfessionRecipeEntry): boolean => {
+    const keywords = search.split(" ");
+    let foundKeywords = 0;
+    for (const keyword of keywords) {
+        for (const name of recipe.names) {
+            const regexp = new RegExp(keyword.trim(), "i");
+            if (name.search(regexp) !== -1) {
+                foundKeywords++;
+                break;
+            }
+        }
+    }
+    return foundKeywords === keywords.length;
+};
+
 const ProfessionPage = (): JSX.Element => {
     const { skillLineId } = useParams<{ skillLineId: string }>();
     const [recipes, setRecipes] = useState<ApiProfessionRecipeEntry[] | null>(null);
@@ -102,16 +123,8 @@ const ProfessionPage = (): JSX.Element => {
 
         const shownList: ApiProfessionRecipeEntry[] = [];
         for (const recipe of recipes) {
-            if (!search) {
+            if (!search || recipeHasKeywords(search, recipe)) {
                 shownList.push(recipe);
-            } else {
-                for (const name of recipe.names) {
-                    const regexp = new RegExp(search, "i");
-                    if (name.search(regexp) !== -1) {
-                        shownList.push(recipe);
-                        continue;
-                    }
-                }
             }
         }
         setShownList(shownList);
