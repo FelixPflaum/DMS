@@ -47,7 +47,6 @@ const recipeCols: ColumnDef<ApiProfessionRecipeEntry>[] = [
             return <span className={styles.knownRecipe}>{rd.characters.map((v) => v.characterName).join(", ")}</span>;
         },
     },
-    { name: "Spell ID", dataKey: "recipeSpellId" },
 ];
 
 const ProfessionPage = (): JSX.Element => {
