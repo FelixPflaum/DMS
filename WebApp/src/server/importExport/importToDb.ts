@@ -120,9 +120,9 @@ const validatePointChangeEntry = (importEntry: AddonPointHistoryEntry): string |
         case "ITEM_AWARD_REVERTED":
         case "RAID_COMPLETE":
         case "RAID_READY":
-            return `Changetype ${importEntry.type} for import entry ${importEntry.guid} is invalid!`;
-        default:
             return;
+        default:
+            return `Changetype ${importEntry.type} for import entry ${importEntry.guid} is invalid!`;
     }
 };
 

@@ -41,6 +41,14 @@ Database/Base64.lua
 Database/Converters.lua
 Database/ImportExport.lua
 
+UI/UIFunctions.lua
+UI/Components/IconButton.lua
+UI/Components/ButtonWindow.lua
+UI/Components/Dropdown.lua
+UI/Components/DatePicker.lua
+UI/SettingsTab.lua
+UI/DatabaseWindow.lua
+
 Modules/LootSession/Trade.lua
 Modules/LootSession/LootSession.lua
 Modules/LootSession/LootSessionComm.lua
@@ -56,14 +64,6 @@ Modules/LootSession/UI/ResponseWindow.lua
 Modules/LootSession/UI/TradeWindow.lua
 
 Modules/Meow.lua
-
-UI/UIFunctions.lua
-UI/Components/IconButton.lua
-UI/Components/ButtonWindow.lua
-UI/Components/Dropdown.lua
-UI/Components/DatePicker.lua
-UI/SettingsTab.lua
-UI/DatabaseWindow.lua
 
 Modules/Sync/Sync.lua
 Modules/Sync/SyncWindow.lua
