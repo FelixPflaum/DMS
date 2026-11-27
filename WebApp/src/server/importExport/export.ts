@@ -1,9 +1,10 @@
 import type { FieldPacket, PoolConnection } from "mysql2/promise";
 import type { LootHistoryRow, PlayerRow, PointHistoryRow } from "../database/types";
 import { getConnection } from "../database/database";
-import type { AddonExport } from "@/shared/types";
+import type { AddonExport, AddonSettings } from "@/shared/types";
 import { Logger } from "../Logger";
 import { deflateRaw } from "zlib";
+import { getAddonSettingObj } from "../database/tableFunctions/addonSettings";
 
 const ADDON_IMPORT_PREFIX = "DMSAE";
 const ADDON_IMPORT_SUFFIX = "END";
@@ -16,6 +17,7 @@ export type DataExport = {
     players: PlayerRow[];
     pointHistory: PointHistoryRow[];
     lootHistory: LootHistoryRow[];
+    addonSettings: AddonSettings;
 };
 
 /**
@@ -36,6 +38,11 @@ export const createDataExport = async (conn: PoolConnection, minTimestamp = 0): 
         FieldPacket[],
     ];
 
+    const asRes = await getAddonSettingObj(conn);
+    if (asRes.isError || !asRes.settings) {
+        throw new Error("Getting addon settings object failed.");
+    }
+
     const now = new Date();
     const backup: DataExport = {
         time: now.getTime(),
@@ -43,6 +50,7 @@ export const createDataExport = async (conn: PoolConnection, minTimestamp = 0): 
         players,
         pointHistory,
         lootHistory,
+        addonSettings: asRes.settings,
     };
 
     return backup;
@@ -69,7 +77,7 @@ function toSecondsTimeStamp(jsTimestamp: number): number {
  * @param minTimestamp
  * @returns
  */
-export const createExportForAddon = async (minTimestamp = 0): Promise<string | undefined> => {
+export const createExportForAddon = async (minTimestamp = 0, withSettings = true): Promise<string | undefined> => {
     try {
         const conn = await getConnection();
         const exportData = await createDataExport(conn, minTimestamp);
@@ -106,6 +114,10 @@ export const createExportForAddon = async (minTimestamp = 0): Promise<string | u
                 itemId: p.itemId,
                 response: p.response,
             });
+        }
+
+        if (withSettings) {
+            apiExport.settings = exportData.addonSettings;
         }
 
         const json = JSON.stringify(apiExport);

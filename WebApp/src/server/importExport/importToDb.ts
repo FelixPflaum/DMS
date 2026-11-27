@@ -15,6 +15,7 @@ import { createPlayer } from "../database/tableFunctions/players";
 import { createPointHistoryEntry } from "../database/tableFunctions/pointHistory";
 import { createLootHistoryEntry } from "../database/tableFunctions/lootHistory";
 import { getAllUsers } from "../database/tableFunctions/users";
+import { setAddonSettingsObj } from "../database/tableFunctions/addonSettings";
 
 const logger = new Logger("DB import");
 
@@ -322,6 +323,7 @@ export const importAddonExport = async (data: AddonExport): Promise<{ error?: st
         const playerLog = await updatePlayers(conn, playerChangeValidationRes.changedPlayers);
         const lootLog = await updateLootHistory(conn, lootHistValidationRes.newEntries);
         const pointLog = await updatePointHistory(conn, playerChangeValidationRes.pointChanges);
+        // Not importing addon settings (data.settings) from addon export is intentional.
         await conn.commit();
 
         return { log: { players: playerLog, lootHistory: lootLog, pointHistory: pointLog } };
@@ -400,6 +402,9 @@ export const importDataExport = async (data: DataExport): Promise<boolean> => {
             );
             if (res.isError) return rollbackThenFalse();
         }
+
+        const asSetSuccess = await setAddonSettingsObj(data.addonSettings, conn);
+        if (!asSetSuccess) return rollbackThenFalse();
 
         await conn.commit();
         return true;

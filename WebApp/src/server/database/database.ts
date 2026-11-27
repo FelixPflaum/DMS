@@ -71,9 +71,14 @@ export const queryDbNoThrow = async <T extends mysql.QueryResult>(
  * @param values
  * @returns A DatabaseResult containing a single row or undefined if 0 or 2+ results.
  */
-export const querySelectSingle = async <T extends {}>(sql: string, values: DbDataValue[]): Promise<DbRowResult<T>> => {
+export const querySelectSingle = async <T extends {}>(
+    sql: string,
+    values: DbDataValue[],
+    conn?: PoolConnection
+): Promise<DbRowResult<T>> => {
+    const db = conn ?? pool;
     try {
-        const [res] = await pool.query<RowDataPacket[]>(sql, values);
+        const [res] = await db.query<RowDataPacket[]>(sql, values);
         const dbres: DbRowResult<T> = {};
         if (res.length === 1) dbres.row = res[0] as T;
         return dbres;
