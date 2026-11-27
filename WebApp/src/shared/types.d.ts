@@ -207,7 +207,9 @@ type ApiAddonSettingRes = ApiResponse & {
     settings: AddonSettings;
 };
 
-type ApiSetAddonSettingReq = Partial<AddonSettings>;
+type ApiSetAddonSettingReq = {
+    settings: AddonSettings;
+};
 
 type ImportLog = {
     players: {

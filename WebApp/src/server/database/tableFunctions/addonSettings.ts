@@ -1,10 +1,10 @@
 import type { PoolConnection } from "mysql2/promise";
-import type { DbRowResult, DbRowsResult, DbUpdateResult } from "../database";
-import { queryInsert, querySelect, querySelectSingle, queryUpdateOrInsert } from "../database";
+import type { DbDeleteResult, DbRowResult, DbRowsResult, DbUpdateResult } from "../database";
+import { queryInsert, querySelect, querySelectSingle, queryUpdateOrInsert, queryDelete, queryDbNoThrow } from "../database";
 import type { AddonItemOverrideRow, AddonRollCatRow, AddonRollWeightsRow, SettingsRow } from "../types";
 import type { AddonCostWeight, AddonItemOverride, AddonRollCategory } from "@/shared/types";
 
-const SET_DB_PFX = "addonsetting_";
+const SET_DB_PFX = "as_";
 
 export const getSimpleAddonSetting = (key: string): Promise<DbRowResult<SettingsRow>> => {
     return querySelectSingle<SettingsRow>("SELECT * FROM settings WHERE skey=?", [SET_DB_PFX + key]);
@@ -25,6 +25,15 @@ export const setAddonRollCategory = (cat: AddonRollCategory, conn?: PoolConnecti
         { color: cat.color, cost_fixed: cat.costBaseFixed, cost_percent: cat.costBasePercent, ordernum: cat.ordernum },
         conn
     );
+};
+
+export const deleteAddonRollCategory = (catName: string, conn?: PoolConnection): Promise<DbDeleteResult> => {
+    return queryDelete("addon_roll_cats", { name: catName }, conn);
+};
+
+export const deleteAddonRollCategories = async (conn?: PoolConnection): Promise<boolean> => {
+    const res = await queryDbNoThrow("DELETE FROM addon_roll_cats;", undefined, conn);
+    return !res.isError;
 };
 
 export const getAddonRollWeights = (): Promise<DbRowsResult<AddonRollWeightsRow>> => {
@@ -64,6 +73,15 @@ export const setAddonRollWeight = async (weight: AddonCostWeight, conn: PoolConn
     return true;
 };
 
+export const deleteAddonRollWeight = (slotId: number, conn?: PoolConnection): Promise<DbDeleteResult> => {
+    return queryDelete("addon_slot_weights", { slot_id: slotId }, conn);
+};
+
+export const deleteAddonRollWeights = async (conn?: PoolConnection): Promise<boolean> => {
+    const res = await queryDbNoThrow("DELETE FROM addon_slot_weights;", undefined, conn);
+    return !res.isError;
+};
+
 export const getAddonItemOverrides = (): Promise<DbRowsResult<AddonItemOverrideRow>> => {
     return querySelect<AddonItemOverrideRow>("SELECT * FROM addon_item_overrides;");
 };
@@ -75,4 +93,13 @@ export const setAddonItemOverride = (override: AddonItemOverride, conn?: PoolCon
         { multiplier: override.weightMult, disable_cats: override.disabledCats.join(",") },
         conn
     );
+};
+
+export const deleteAddonItemOverride = (itemId: number, conn?: PoolConnection): Promise<DbDeleteResult> => {
+    return queryDelete("addon_item_overrides", { item_id: itemId }, conn);
+};
+
+export const deleteAddonItemOverrides = async (conn?: PoolConnection): Promise<boolean> => {
+    const res = await queryDbNoThrow("DELETE FROM addon_item_overrides;", undefined, conn);
+    return !res.isError;
 };

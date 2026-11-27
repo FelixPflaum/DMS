@@ -8,6 +8,9 @@ import { addAuditEntry } from "@/server/database/tableFunctions/audit";
 import { getConnection } from "@/server/database/database";
 import { classData, InventoryType } from "@/shared/wow";
 import {
+    deleteAddonItemOverrides,
+    deleteAddonRollCategories,
+    deleteAddonRollWeights,
     getAddonItemOverrides,
     getAddonRollCategories,
     getAddonRollWeights,
@@ -145,7 +148,7 @@ const isValidInvType = (invType: number): invType is InventoryType => {
     }
 };
 
-const validateAddonSettings = (res: Response, setReq: Partial<ApiSetAddonSettingReq>): boolean => {
+const validateAddonSettings = (res: Response, settings: Partial<AddonSettings>): boolean => {
     const invalid = (path: string): false => {
         send400(res, `Invalid addon setting: ${path}.`);
         return false;
@@ -154,68 +157,74 @@ const validateAddonSettings = (res: Response, setReq: Partial<ApiSetAddonSetting
         typeof value === "object" && value !== null && !Array.isArray(value);
     const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
-    if (!isObject(setReq)) return invalid("request body must be an object");
+    if (!isObject(settings)) return invalid("request body must be an object");
 
     for (const key of ["startPoints", "endPoints"] as const) {
-        if (setReq[key] !== undefined && !isNumber(setReq[key])) return invalid(key);
+        if (settings[key] === undefined || !isNumber(settings[key])) return invalid(key);
     }
 
-    if (setReq.rollCats !== undefined) {
-        if (!Array.isArray(setReq.rollCats)) return invalid("rollCats");
-        for (const [index, category] of setReq.rollCats.entries()) {
+    if (settings.rollCats === undefined) {
+        return invalid("rollCats");
+    }
+
+    if (!Array.isArray(settings.rollCats)) return invalid("rollCats");
+    for (const [index, category] of settings.rollCats.entries()) {
+        if (
+            !isObject(category) ||
+            typeof category.name !== "string" ||
+            typeof category.color !== "string" ||
+            !isNumber(category.ordernum) ||
+            !Number.isInteger(category.ordernum) ||
+            category.ordernum < 0 ||
+            category.ordernum > 0xffffffff ||
+            !isNumber(category.costBaseFixed) ||
+            !isNumber(category.costBasePercent)
+        ) {
+            return invalid(`rollCats[${index}]`);
+        }
+    }
+
+    if (settings.slotWeights === undefined) {
+        return invalid("slotWeights");
+    }
+
+    if (!Array.isArray(settings.slotWeights)) return invalid("slotWeights");
+    for (const [key, weight] of settings.slotWeights.entries()) {
+        if (
+            !isObject(weight) ||
+            !isNumber(weight.slot) ||
+            !isValidInvType(weight.slot) ||
+            !isNumber(weight.default) ||
+            !Array.isArray(weight.classOverrides)
+        ) {
+            return invalid(`slotWeights[${key}]`);
+        }
+        for (const override of weight.classOverrides) {
             if (
-                !isObject(category) ||
-                typeof category.name !== "string" ||
-                typeof category.color !== "string" ||
-                !isNumber(category.ordernum) ||
-                !Number.isInteger(category.ordernum) ||
-                category.ordernum < 0 ||
-                category.ordernum > 0xffffffff ||
-                !isNumber(category.costBaseFixed) ||
-                !isNumber(category.costBasePercent)
+                !isObject(override) ||
+                !isNumber(override.classId) ||
+                !Object.prototype.hasOwnProperty.call(classData, override.classId) ||
+                !isNumber(override.mult)
             ) {
-                return invalid(`rollCats[${index}]`);
+                return invalid(`slotWeights[${key}].classOverrides`);
             }
         }
     }
 
-    if (setReq.slotWeights !== undefined) {
-        if (!Array.isArray(setReq.slotWeights)) return invalid("slotWeights");
-        for (const [key, weight] of setReq.slotWeights.entries()) {
-            if (
-                !isObject(weight) ||
-                !isNumber(weight.slot) ||
-                !isValidInvType(weight.slot) ||
-                !isNumber(weight.default) ||
-                !Array.isArray(weight.classOverrides)
-            ) {
-                return invalid(`slotWeights[${key}]`);
-            }
-            for (const override of weight.classOverrides) {
-                if (
-                    !isObject(override) ||
-                    !isNumber(override.classId) ||
-                    !Object.prototype.hasOwnProperty.call(classData, override.classId) ||
-                    !isNumber(override.mult)
-                ) {
-                    return invalid(`slotWeights[${key}].classOverrides`);
-                }
-            }
-        }
+    if (settings.itemOverrides === undefined) {
+        return invalid("itemOverrides");
     }
 
-    if (setReq.itemOverrides !== undefined) {
-        if (!Array.isArray(setReq.itemOverrides)) return invalid("itemOverrides");
-        for (const [key, item] of setReq.itemOverrides.entries()) {
-            if (
-                !isObject(item) ||
-                !isNumber(item.itemId) ||
-                !isNumber(item.weightMult) ||
-                !Array.isArray(item.disabledCats) ||
-                !item.disabledCats.every((category: unknown) => typeof category === "string")
-            ) {
-                return invalid(`itemOverrides[${key}]`);
-            }
+    if (!Array.isArray(settings.itemOverrides)) return invalid("itemOverrides");
+    for (const [key, item] of settings.itemOverrides.entries()) {
+        if (
+            !isObject(item) ||
+            !isNumber(item.itemId) ||
+            !isNumber(item.weightMult) ||
+            !Array.isArray(item.disabledCats) ||
+            !item.disabledCats.every((category: unknown) => typeof category === "string")
+        ) {
+            return invalid(`itemOverrides[${key}]`);
         }
     }
 
@@ -229,8 +238,13 @@ addonSettingsRouter.post("/", async (req: Request, res: Response): Promise<void>
     }
 
     const data = req.body as Partial<ApiSetAddonSettingReq>;
+    const settings = data.settings;
 
-    if (!validateAddonSettings(res, data)) {
+    if (!settings) {
+        return send400(res, "Missing settings property!");
+    }
+
+    if (!validateAddonSettings(res, settings)) {
         return;
     }
 
@@ -239,35 +253,34 @@ addonSettingsRouter.post("/", async (req: Request, res: Response): Promise<void>
     try {
         await conn.beginTransaction();
 
-        if (typeof data.startPoints === "number") {
-            const uptRes = await setSimpleAddonSetting(KEY_START_POINTS, data.startPoints.toString(), conn);
-            if (uptRes.isError) throw new Error();
+        const uptResSP = await setSimpleAddonSetting(KEY_START_POINTS, settings.startPoints.toString(), conn);
+        if (uptResSP.isError) throw new Error();
+
+        const uptResEP = await setSimpleAddonSetting(KEY_END_POINTS, settings.endPoints.toString(), conn);
+        if (uptResEP.isError) throw new Error();
+
+        const rollDelSuccess = await deleteAddonRollCategories(conn);
+        if (!rollDelSuccess) throw new Error();
+
+        for (const cat of settings.rollCats) {
+            const ures = await setAddonRollCategory(cat, conn);
+            if (ures.isError) throw new Error();
         }
 
-        if (typeof data.endPoints === "number") {
-            const uptRes = await setSimpleAddonSetting(KEY_END_POINTS, data.endPoints.toString(), conn);
-            if (uptRes.isError) throw new Error();
+        const weightDelSuccess = await deleteAddonRollWeights(conn);
+        if (!weightDelSuccess) throw new Error();
+
+        for (const weight of settings.slotWeights) {
+            const success = await setAddonRollWeight(weight, conn);
+            if (!success) throw new Error();
         }
 
-        if (data.rollCats) {
-            for (const cat of data.rollCats) {
-                const ures = await setAddonRollCategory(cat, conn);
-                if (ures.isError) throw new Error();
-            }
-        }
+        const ItemOverrideDelSuccess = await deleteAddonItemOverrides(conn);
+        if (!ItemOverrideDelSuccess) throw new Error();
 
-        if (data.slotWeights) {
-            for (const weight of data.slotWeights) {
-                const success = await setAddonRollWeight(weight, conn);
-                if (!success) throw new Error();
-            }
-        }
-
-        if (data.itemOverrides) {
-            for (const ior of data.itemOverrides) {
-                const iorRes = await setAddonItemOverride(ior, conn);
-                if (iorRes.isError) throw new Error();
-            }
+        for (const ior of settings.itemOverrides) {
+            const iorRes = await setAddonItemOverride(ior, conn);
+            if (iorRes.isError) throw new Error();
         }
 
         await conn.commit();

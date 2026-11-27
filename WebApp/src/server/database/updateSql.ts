@@ -49,5 +49,12 @@ export const updateDatabase = async (conn: PoolConnection): Promise<number> => {
         dbVersion = 2;
     }
 
+    if (dbVersion < 3) {
+        await conn.query("ALTER TABLE addon_slot_weights MODIFY COLUMN multiplier SMALLINT UNSIGNED NOT NULL;");
+        await conn.query("ALTER TABLE addon_item_overrides MODIFY COLUMN multiplier SMALLINT UNSIGNED NOT NULL;");
+        await conn.query("ALTER TABLE addon_roll_cats MODIFY COLUMN cost_percent SMALLINT UNSIGNED NOT NULL;");
+        dbVersion = 3;
+    }
+
     return dbVersion;
 };

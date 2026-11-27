@@ -158,7 +158,7 @@ const ProfessionsPage = (): JSX.Element => {
     return (
         <div>
             <h1 className="pageHeading">Professions</h1>
-            <section aria-labelledby="available-professions-heading">
+            <section>
                 <Tablel
                     columnDefs={professionColumns}
                     data={[...(professions ?? [])]}
@@ -168,7 +168,7 @@ const ProfessionsPage = (): JSX.Element => {
                 {professions && professions.length === 0 ? <p>No professions available.</p> : null}
             </section>
             {user ? (
-                <section aria-labelledby="your-professions-heading">
+                <section>
                     <h2 id="your-professions-heading">Your Professions</h2>
                     {professions && ownProfessions.length === 0 ? (
                         <p>No professions imported for your characters yet.</p>

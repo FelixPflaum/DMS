@@ -156,13 +156,13 @@ const ProfessionPage = (): JSX.Element => {
                 {headingText}
             </h1>
             <div className={styles.layout}>
-                <section className={styles.characters} aria-labelledby="profession-characters-heading">
+                <section className={styles.characters}>
                     <h2 id="profession-characters-heading" className={styles.tableHeading}>
                         Characters
                     </h2>
                     <Tablel columnDefs={characterCols} data={characterRows} sortCol="characterName" sortDir="asc" />
                 </section>
-                <section className={styles.recipes} aria-labelledby="profession-recipes-heading">
+                <section className={styles.recipes}>
                     <h2 id="profession-recipes-heading" className={styles.tableHeading}>
                         Recipes
                     </h2>

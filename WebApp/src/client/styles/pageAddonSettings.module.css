@@ -78,3 +78,25 @@
     gap: 0.5em;
     margin-top: 1em;
 }
+
+.haschanges {
+    color: #ef6a6a;
+}
+
+.nochanges {
+    color: #999;
+}
+
+.catDelButton {
+    background: #8c3e3e;
+    color: #fff;
+    font-size: 1rem;
+    border-radius: 0.2em;
+    border: none;
+    cursor: pointer;
+    margin-right: 0.65em;
+}
+
+.catDelButton:hover {
+    box-shadow: 0px 0px 0.2em #a4a4a4;
+}

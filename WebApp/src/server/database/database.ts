@@ -52,10 +52,12 @@ export type DbRowsResult<T> = DbResult & {
 
 export const queryDbNoThrow = async <T extends mysql.QueryResult>(
     sql: string,
-    values?: DbDataValue[]
+    values?: DbDataValue[],
+    conn?: PoolConnection
 ): Promise<{ isError?: boolean; res?: T }> => {
+    const db = conn ?? pool;
     try {
-        const [res] = await pool.query<T>(sql, values);
+        const [res] = await db.query<T>(sql, values);
         return { res };
     } catch (error) {
         logger.logError(`DB error for query "${sql}"`, error);
@@ -291,7 +293,12 @@ export type DbDeleteResult = DbResult & {
  * @param idFields The fields that are the id of the row(s) and their values.
  * @returns
  */
-export const queryDelete = async (table: string, idFields: Record<string, DbDataValue>): Promise<DbDeleteResult> => {
+export const queryDelete = async (
+    table: string,
+    idFields: Record<string, DbDataValue>,
+    conn?: PoolConnection
+): Promise<DbDeleteResult> => {
+    const db = conn ?? pool;
     const idKeys: string[] = [];
     const idValues: DbDataValue[] = [];
     for (const key in idFields) {
@@ -300,7 +307,7 @@ export const queryDelete = async (table: string, idFields: Record<string, DbData
     }
     const sqlQuery = `DELETE FROM ${table} WHERE ${idKeys.join("=? AND ")}=?;`;
     try {
-        const [deleteResult] = await pool.query<ResultSetHeader>(sqlQuery, [idValues]);
+        const [deleteResult] = await db.query<ResultSetHeader>(sqlQuery, [idValues]);
         return { affectedRows: deleteResult.affectedRows };
     } catch (error) {
         logger.logError(`DB error for query "${sqlQuery || "--"}"`, error);
