@@ -10,6 +10,7 @@ import { Logger } from "@/server/Logger";
 import { getConnection, queryDb, querySelect, querySelectSingle } from "../database";
 import type { DbDeleteResult, DbRowResult, DbRowsResult } from "../database";
 import type { ProfessionDataRow, ProfessionRecipeDataRow, ProfessionRecipeNameRow, UserProfessionRow } from "../types";
+import { getConfig } from "@/server/config";
 
 const logger = new Logger("Professions DB");
 
@@ -56,7 +57,7 @@ export async function searchProfessionRecipes(
     const spellIds = recipes.rows.map((recipe) => recipe.recipe_spell_id);
     const [names, characters] = await Promise.all([
         querySelect<ProfessionRecipeNameRow>(
-            `SELECT recipe_spell_id, recipe_spell_name FROM profession_recipe_names
+            `SELECT * FROM profession_recipe_names
              WHERE recipe_spell_id IN (?) ORDER BY recipe_spell_id, recipe_spell_name`,
             [spellIds]
         ),
@@ -76,11 +77,14 @@ export async function searchProfessionRecipes(
         entries.set(recipe.recipe_spell_id, {
             recipeSpellId: recipe.recipe_spell_id,
             iconName: recipe.recipe_spell_icon_name,
-            names: [],
+            names: {},
             characters: [],
         });
     }
-    for (const name of names.rows) entries.get(name.recipe_spell_id)?.names.push(name.recipe_spell_name);
+    for (const name of names.rows) {
+        const recipeEntry = entries.get(name.recipe_spell_id);
+        if (recipeEntry) recipeEntry.names[name.locale_name] = name.recipe_spell_name;
+    }
     for (const character of characters.rows) {
         entries.get(character.recipe_spell_id)?.characters.push({
             userId: character.user_id,
@@ -231,7 +235,7 @@ export async function getProfessionDetails(skillLineId: number): Promise<DbRowRe
             [skillLineId]
         ),
         querySelect<ProfessionRecipeNameRow>(
-            `SELECT names.recipe_spell_id, names.recipe_spell_name FROM profession_recipe_names names
+            `SELECT * FROM profession_recipe_names names
              JOIN profession_recipe_data recipes ON recipes.recipe_spell_id=names.recipe_spell_id
              WHERE recipes.skill_line_id=? ORDER BY names.recipe_spell_id, names.recipe_spell_name`,
             [skillLineId]
@@ -250,11 +254,14 @@ export async function getProfessionDetails(skillLineId: number): Promise<DbRowRe
         recipesById.set(recipe.recipe_spell_id, {
             recipeSpellId: recipe.recipe_spell_id,
             iconName: recipe.recipe_spell_icon_name,
-            names: [],
+            names: {},
             characters: [],
         });
     }
-    for (const name of names.rows) recipesById.get(name.recipe_spell_id)?.names.push(name.recipe_spell_name);
+    for (const name of names.rows) {
+        const recipeEntry = recipesById.get(name.recipe_spell_id);
+        if (recipeEntry) recipeEntry.names[name.locale_name] = name.recipe_spell_name;
+    }
 
     const charactersById = new Map<number, ApiProfessionCharacter>();
     for (const row of characters.rows) {
@@ -270,6 +277,7 @@ export async function getProfessionDetails(skillLineId: number): Promise<DbRowRe
             skillLineId: profession.row.skill_line_id,
             skillLineName: profession.row.skill_line_name,
             characters: [...charactersById.values()],
+            defaultLocale: getConfig().professionDataLocales[0],
             recipes: [...recipesById.values()],
         },
     };

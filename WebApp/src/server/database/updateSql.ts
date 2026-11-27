@@ -1,14 +1,17 @@
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import type { SettingsRow } from "./types";
 
-export const updateDatabase = async (conn: PoolConnection): Promise<number> => {
+export const updateDatabase = async (
+    conn: PoolConnection
+): Promise<{ wasUpdated: boolean; oldVersion: number; newVersion: number }> => {
     const [res] = await conn.query<RowDataPacket[]>("SELECT * FROM settings WHERE skey='database_version'");
 
     if (res.length == 0) {
         throw new Error("database_version settings entry doesn't exist!");
     }
 
-    let dbVersion = parseInt((res[0] as SettingsRow).svalue);
+    const dbVersion = parseInt((res[0] as SettingsRow).svalue);
+    let newDbVersion = dbVersion;
 
     if (dbVersion < 2) {
         // DDL is auto-committed in MySQL, so allow retrying a partially applied update.
@@ -45,16 +48,30 @@ export const updateDatabase = async (conn: PoolConnection): Promise<number> => {
             recipe_spell_name VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
             PRIMARY KEY (recipe_spell_id, recipe_spell_name)
         )`);
-        await conn.query("UPDATE settings SET svalue='2' WHERE skey='database_version'");
-        dbVersion = 2;
+        newDbVersion = 2;
     }
 
     if (dbVersion < 3) {
         await conn.query("ALTER TABLE addon_slot_weights MODIFY COLUMN multiplier SMALLINT UNSIGNED NOT NULL;");
         await conn.query("ALTER TABLE addon_item_overrides MODIFY COLUMN multiplier SMALLINT UNSIGNED NOT NULL;");
         await conn.query("ALTER TABLE addon_roll_cats MODIFY COLUMN cost_percent SMALLINT UNSIGNED NOT NULL;");
-        dbVersion = 3;
+        newDbVersion = 3;
     }
 
-    return dbVersion;
+    if (dbVersion < 4) {
+        await conn.query("DROP TABLE profession_recipe_names;");
+        await conn.query(`CREATE TABLE IF NOT EXISTS profession_recipe_names (
+            recipe_spell_id INT UNSIGNED NOT NULL,
+            recipe_spell_name VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+            locale_name VARCHAR(4) NOT NULL,
+            PRIMARY KEY (recipe_spell_id, locale_name)
+        )`);
+        newDbVersion = 4;
+    }
+
+    if (dbVersion !== newDbVersion) {
+        await conn.query("UPDATE settings SET svalue=? WHERE skey='database_version'", [newDbVersion]);
+    }
+
+    return { wasUpdated: dbVersion !== newDbVersion, oldVersion: dbVersion, newVersion: newDbVersion };
 };

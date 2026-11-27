@@ -11,6 +11,7 @@ import TextInput from "../components/form/TextInput";
 import styles from "../styles/pageProfession.module.css";
 
 type ProfessionCharacterRow = ApiProfessionCharacter & { knownRecipeCount: number };
+type RecipeTableEntry = ApiProfessionRecipeEntry & { locale: string };
 
 const characterCols: ColumnDef<ProfessionCharacterRow>[] = [
     { name: "Name", dataKey: "characterName", canSort: true },
@@ -18,13 +19,13 @@ const characterCols: ColumnDef<ProfessionCharacterRow>[] = [
     { name: "Known Recipes", dataKey: "knownRecipeCount", canSort: true },
 ];
 
-const recipeCols: ColumnDef<ApiProfessionRecipeEntry>[] = [
+const recipeCols: ColumnDef<RecipeTableEntry>[] = [
     {
         name: "Recipe",
         dataKey: "names",
         canSort: true,
         customSort: (a, b) => {
-            return a.names[0].localeCompare(b.names[0]);
+            return a.names[a.locale].localeCompare(b.names[b.locale]);
         },
         defaultSort: "asc",
         render: (recipe) => (
@@ -33,7 +34,7 @@ const recipeCols: ColumnDef<ApiProfessionRecipeEntry>[] = [
                 target="_blank"
                 rel="noopener noreferrer"
             >
-                {recipe.names[0]}
+                {recipe.names[recipe.locale]}
             </a>
         ),
     },
@@ -59,7 +60,7 @@ const recipeHasKeywords = (search: string, recipe: ApiProfessionRecipeEntry): bo
     const keywords = search.split(" ");
     let foundKeywords = 0;
     for (const keyword of keywords) {
-        for (const name of recipe.names) {
+        for (const name of Object.values(recipe.names)) {
             const regexp = new RegExp(keyword.trim(), "i");
             if (name.search(regexp) !== -1) {
                 foundKeywords++;
@@ -74,7 +75,8 @@ const ProfessionPage = (): JSX.Element => {
     const { skillLineId } = useParams<{ skillLineId: string }>();
     const [recipes, setRecipes] = useState<ApiProfessionRecipeEntry[] | null>(null);
     const [characters, setCharacters] = useState<ApiProfessionCharacter[]>([]);
-    const [shownList, setShownList] = useState<ApiProfessionRecipeEntry[]>([]);
+    const [defaultLocale, setDefaultLocale] = useState<string>("");
+    const [shownList, setShownList] = useState<RecipeTableEntry[]>([]);
     const [search, setSearch] = useState<string>("");
     const [headingText, setHeadingText] = useState<string>("...");
 
@@ -97,6 +99,7 @@ const ProfessionPage = (): JSX.Element => {
                 setRecipes(result.profession.recipes);
                 setCharacters(result.profession.characters);
                 setHeadingText(result.profession.skillLineName);
+                setDefaultLocale(result.profession.defaultLocale);
             })
             .catch((error: unknown) => {
                 if (!active) return;
@@ -121,10 +124,10 @@ const ProfessionPage = (): JSX.Element => {
             return;
         }
 
-        const shownList: ApiProfessionRecipeEntry[] = [];
+        const shownList: RecipeTableEntry[] = [];
         for (const recipe of recipes) {
             if (!search || recipeHasKeywords(search, recipe)) {
-                shownList.push(recipe);
+                shownList.push({ ...recipe, locale: defaultLocale });
             }
         }
         setShownList(shownList);

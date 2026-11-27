@@ -328,7 +328,7 @@ type ApiProfessionCharacter = {
 type ApiProfessionRecipeEntry = {
     recipeSpellId: number;
     iconName: string;
-    names: string[];
+    names: Record<string, string>;
     characters: ApiProfessionCharacter[];
 };
 
@@ -336,6 +336,7 @@ type ApiProfessionEntry = {
     skillLineId: number;
     skillLineName: string;
     characters: ApiProfessionCharacter[];
+    defaultLocale: string;
     recipes: ApiProfessionRecipeEntry[];
 };
 

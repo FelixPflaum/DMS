@@ -139,6 +139,6 @@ async function update(logger: Logger, force: boolean): Promise<boolean> {
     return true;
 }
 
-export const checkAndUpdateItemDb = async (): Promise<void> => {
-    await checkAndUpdateDb(new Logger("Item DB"), "itemDb", "itemforceupdate", update);
+export const checkAndUpdateItemDb = async (afterDbUpdate: boolean): Promise<void> => {
+    await checkAndUpdateDb(new Logger("Item DB"), "itemDb", "itemforceupdate", update, afterDbUpdate);
 };

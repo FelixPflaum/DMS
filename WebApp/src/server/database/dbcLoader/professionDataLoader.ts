@@ -66,7 +66,7 @@ async function update(logger: Logger, force: boolean, locales: string[]): Promis
     }
 
     const recipes = new Map<string, ProfessionRecipeDataRow>();
-    const namesBySpell = new Map<number, Set<string>>();
+    const namesBySpell = new Map<number, Map<string, string>>();
     for (const ability of abilities.values()) {
         if (!professions.has(ability.SkillLine)) continue;
         // Profession rank/utility spells have no recipe difficulty thresholds.
@@ -79,7 +79,7 @@ async function update(logger: Logger, force: boolean, locales: string[]): Promis
             recipe_spell_id: ability.Spell,
             recipe_spell_icon_name: iconName,
         });
-        if (!namesBySpell.has(ability.Spell)) namesBySpell.set(ability.Spell, new Set());
+        if (!namesBySpell.has(ability.Spell)) namesBySpell.set(ability.Spell, new Map<string, string>());
     }
     if (!professions.size || !recipes.size) throw new Error("No professions or recipes found in DBC data");
 
@@ -89,13 +89,15 @@ async function update(logger: Logger, force: boolean, locales: string[]): Promis
         const spellNames = await loadDbc<SpellName>("SpellName", version, ["ID", "Name_lang"], locale);
         for (const [spellId, names] of namesBySpell) {
             const name = spellNames.get(spellId)?.Name_lang;
-            if (name) names.add(name);
+            if (name) names.set(locale, name);
         }
     }
     const names: ProfessionRecipeNameRow[] = [];
     for (const [spellId, aliases] of namesBySpell) {
         if (!aliases.size) throw new Error(`No names found for recipe ${spellId}`);
-        for (const name of aliases) names.push({ recipe_spell_id: spellId, recipe_spell_name: name });
+        for (const [locale, name] of aliases) {
+            names.push({ recipe_spell_id: spellId, recipe_spell_name: name, locale_name: locale });
+        }
     }
 
     // Replace only reference data, preserving all user profession/recipe exports.
@@ -120,8 +122,8 @@ async function update(logger: Logger, force: boolean, locales: string[]): Promis
         await insertRows(
             conn,
             "profession_recipe_names",
-            ["recipe_spell_id", "recipe_spell_name"],
-            names.map((row) => [row.recipe_spell_id, row.recipe_spell_name])
+            ["recipe_spell_id", "recipe_spell_name", "locale_name"],
+            names.map((row) => [row.recipe_spell_id, row.recipe_spell_name, row.locale_name])
         );
         const versionResult = await setSetting("profDbVersion", dataVersion, conn);
         if (versionResult.isError) throw new Error("Could not update profDbVersion");
@@ -140,7 +142,7 @@ async function update(logger: Logger, force: boolean, locales: string[]): Promis
     return true;
 }
 
-export const checkAndUpdateProfessionDb = async (): Promise<void> => {
+export const checkAndUpdateProfessionDb = async (afterDbUpdate: boolean): Promise<void> => {
     const configuredLocales = getConfig().professionDataLocales;
     if (!Array.isArray(configuredLocales) || configuredLocales.length === 0) {
         throw new Error("Invalid professionDataLocales: expected a non-empty array of supported locales.");
@@ -161,6 +163,6 @@ export const checkAndUpdateProfessionDb = async (): Promise<void> => {
         "profDb",
         "professionforceupdate",
         (logger, force) => update(logger, force, locales),
-        installedLocales.row?.svalue !== JSON.stringify([...locales].sort())
+        afterDbUpdate || installedLocales.row?.svalue !== JSON.stringify([...locales].sort())
     );
 };

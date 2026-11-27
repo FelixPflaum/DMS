@@ -8,6 +8,7 @@ import { escapeMarkdown } from "discord.js";
 import { BotCommandBase } from "./BotCommandBase";
 import { getProfessionRecipeNames, searchProfessionRecipes } from "../database/tableFunctions/professions";
 import type { ApiProfessionRecipeEntry } from "@/shared/types";
+import { getConfig } from "../config";
 
 const commandProfessions = [
     { skillLineId: 171, professionName: "Alchemy" },
@@ -24,6 +25,7 @@ const commandProfessions = [
 ];
 
 function formatRecipeResults(professionName: string, recipes: ApiProfessionRecipeEntry[], search: string): string[] {
+    const defaultLocale = getConfig().professionDataLocales[0];
     const title = `**${escapeMarkdown(professionName)} Recipes**`;
     const pages: string[] = [];
     let page = title;
@@ -35,7 +37,9 @@ function formatRecipeResults(professionName: string, recipes: ApiProfessionRecip
         page += "\n\n" + block;
     };
     for (const recipe of recipes) {
-        const name = recipe.names.find((name) => name.toLowerCase().includes(search.toLowerCase())) ?? recipe.names[0];
+        const name =
+            Object.values(recipe.names).find((name) => name.toLowerCase().includes(search.toLowerCase())) ??
+            recipe.names[defaultLocale];
         const heading = `**${escapeMarkdown(name ?? `Spell ${recipe.recipeSpellId}`)}** (spell ${recipe.recipeSpellId})`;
         const characters = [...recipe.characters].sort(
             (a, b) => a.characterName.localeCompare(b.characterName) || a.userId.localeCompare(b.userId)

@@ -37,6 +37,7 @@ type ProfessionRecipeDataRow = {
 type ProfessionRecipeNameRow = {
     recipe_spell_id: number;
     recipe_spell_name: string;
+    locale_name: string;
 };
 
 type AuditRow = {

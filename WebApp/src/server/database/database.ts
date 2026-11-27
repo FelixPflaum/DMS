@@ -336,9 +336,9 @@ export const checkDb = async (): Promise<boolean> => {
                 }
             }
         }
-        await updateDatabase(conn);
-        await checkAndUpdateItemDb();
-        await checkAndUpdateProfessionDb();
+        const updateRes = await updateDatabase(conn);
+        await checkAndUpdateItemDb(updateRes.wasUpdated);
+        await checkAndUpdateProfessionDb(updateRes.wasUpdated);
     } catch (error) {
         await conn.rollback();
         logger.logError("DB check failed.", error);
