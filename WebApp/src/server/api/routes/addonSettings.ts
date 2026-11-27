@@ -98,7 +98,9 @@ const validateAddonSettings = (res: Response, settings: Partial<AddonSettings>):
             category.ordernum < 0 ||
             category.ordernum > 0xffffffff ||
             !isNumber(category.costBaseFixed) ||
-            !isNumber(category.costBasePercent)
+            !isNumber(category.costBasePercent) ||
+            !isNumber(category.minPointsNeeded) ||
+            category.minPointsNeeded < 0
         ) {
             return invalid(`rollCats[${index}]`);
         }

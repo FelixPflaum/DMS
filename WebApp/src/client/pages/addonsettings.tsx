@@ -23,7 +23,8 @@ const sameCategory = (a: AddonRollCategory, b: AddonRollCategory): boolean =>
     a.color === b.color &&
     a.ordernum === b.ordernum &&
     a.costBaseFixed === b.costBaseFixed &&
-    a.costBasePercent === b.costBasePercent;
+    a.costBasePercent === b.costBasePercent &&
+    a.minPointsNeeded === b.minPointsNeeded;
 
 const sameWeight = (a: AddonCostWeight, b: AddonCostWeight): boolean => {
     const overrides = new Map(b.classOverrides.map((override) => [override.classId, override.mult]));
@@ -160,6 +161,14 @@ const RollCategoryDisplay = ({
                 max={255}
                 changed={category.costBasePercent !== origCategory?.costBasePercent}
                 onChange={(costBasePercent) => onChange(category.name, { costBasePercent })}
+            />
+            <NumberSetting
+                label="Min. points needed"
+                value={category.minPointsNeeded}
+                min={0}
+                max={999}
+                changed={category.minPointsNeeded !== origCategory?.minPointsNeeded}
+                onChange={(minPointsNeeded) => onChange(category.name, { minPointsNeeded })}
             />
             <button type="button" className="button" onClick={() => onDelete(category.name)}>
                 Remove
@@ -421,7 +430,10 @@ const AddonSettingsPage = (): JSX.Element => {
         );
         updateSettings((settings) => ({
             ...settings,
-            rollCats: [...settings.rollCats, { name, ordernum, color: "ffffff", costBaseFixed: 0, costBasePercent: 0 }],
+            rollCats: [
+                ...settings.rollCats,
+                { name, ordernum, color: "ffffff", costBaseFixed: 0, costBasePercent: 0, minPointsNeeded: 0 },
+            ],
         }));
         setNewCategoryName("");
     };

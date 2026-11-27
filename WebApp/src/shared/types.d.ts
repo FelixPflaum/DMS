@@ -172,6 +172,7 @@ type AddonRollCategory = {
     ordernum: number;
     costBaseFixed: number;
     costBasePercent: number;
+    minPointsNeeded: number;
 };
 
 type AddonCostWeight = {

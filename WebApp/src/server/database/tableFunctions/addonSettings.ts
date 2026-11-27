@@ -25,7 +25,13 @@ export const setAddonRollCategory = (cat: AddonRollCategory, conn?: PoolConnecti
     return queryUpdateOrInsert<AddonRollCatRow>(
         "addon_roll_cats",
         { name: cat.name },
-        { color: cat.color, cost_fixed: cat.costBaseFixed, cost_percent: cat.costBasePercent, ordernum: cat.ordernum },
+        {
+            color: cat.color,
+            cost_fixed: cat.costBaseFixed,
+            cost_percent: cat.costBasePercent,
+            ordernum: cat.ordernum,
+            min_points_needed: cat.minPointsNeeded,
+        },
         conn
     );
 };
@@ -139,6 +145,7 @@ export const getAddonSettingObj = async (
             color: cat.color,
             costBaseFixed: cat.cost_fixed,
             costBasePercent: cat.cost_percent,
+            minPointsNeeded: cat.min_points_needed,
         });
     }
 

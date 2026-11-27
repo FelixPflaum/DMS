@@ -100,6 +100,7 @@ type AddonRollCatRow = {
     color: string;
     cost_fixed: number;
     cost_percent: number;
+    min_points_needed: number;
 };
 
 type AddonRollWeightsRow = {
