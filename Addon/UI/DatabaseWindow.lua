@@ -313,7 +313,7 @@ local function CreateNameFilter(parent, onChange)
         onChange()
     end)
     ebox:SetTextInsets(0, 0, 3, 3)
-    ebox:SetMaxLetters(12)
+    ebox:SetMaxLetters(25)
     ebox:SetPoint("TOPLEFT", nameLabel, "BOTTOMLEFT", 0, -5)
     ebox:SetHeight(19)
     ebox:SetWidth(120)
@@ -518,7 +518,9 @@ local PLAYER_TABLE_IDICES = {
 ---@param classId integer
 local function AddNewPlayer(name, classId)
     if name:len() < 2 then return end
-    name = name:sub(1, 1):upper() .. name:sub(2):lower()
+    name = name:gsub("%S+", function(part)
+        return part:sub(1, 1):upper() .. part:sub(2):lower()
+    end)
     if Env.Database:GetPlayer(name) then
         Env:PrintError(L["Player with that name already exist in the database!"])
         return
@@ -591,7 +593,7 @@ local function CreateAddPlayerForm(parent)
         nameBox:SetScript("OnEscapePressed", EditBox_ClearFocus)
         nameBox:SetScript("OnEnterPressed", EditBox_ClearFocus)
         nameBox:SetTextInsets(0, 0, 3, 3)
-        nameBox:SetMaxLetters(12)
+        nameBox:SetMaxLetters(25)
         nameBox:SetPoint("LEFT", labelName, "RIGHT", -labelName:GetWidth() + 60, 0)
         nameBox:SetHeight(19)
         nameBox:SetWidth(120)

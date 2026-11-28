@@ -316,7 +316,7 @@ local function CreateStatusHeaders(f)
             tooltipText = tooltipText .. nameStr .. "\n"
         end
         GameTooltip:SetOwner(anchorFrame, "ANCHOR_BOTTOMRIGHT")
-        GameTooltip:SetText(tooltipText)
+        GameTooltip:SetText(tooltipText, 1, 1, 1, 1)
     end
 
     local fontLabel = "GameTooltipTextSmall"
@@ -577,7 +577,7 @@ do
             -- Set different display if point roll is treated as another roll.
             if item and itemResponse.response.isPointsRoll then
                 local points = data[realrow][TABLE_INDICES.SANITY] ---@type integer
-                local doesCount, respReplace = DoesRollCountAsPointRoll(points, itemResponse.response, Client.responses.responses, Client.pointsMinForRoll)
+                local doesCount, respReplace = DoesRollCountAsPointRoll(points, itemResponse.response, Client.responses.responses)
                 if not doesCount then
                     cellFrame.text:SetText(L["%s (Counts as %s)"]:format(
                         ColorStringFromArray(itemResponse.response.color, itemResponse.response.displayString),
@@ -616,19 +616,19 @@ do
             local pointsAreSnapshotted = st.item and st.item.awarded and st.item.awarded.pointsSnapshot
             if pointsAreSnapshotted then
                 valueString = "|cFF70acc0" .. valueString .. "|r"
-            elseif column == TABLE_INDICES.SANITY and row > 1 then
-                local maxRange = Env.settings.lootSession.pointsMaxRange
+            -- elseif column == TABLE_INDICES.SANITY and row > 1 then
+            --     local maxRange = Env.settings.lootSession.pointsMaxRange
                 -- No need to show or do anything if rolls can't influence the result anyways.
-                if maxRange < 100 then
-                    local pointsAbove = data[st.filtered[row - 1]][column]
-                    if pointsAbove - value > maxRange then
-                        cellFrame:SetNormalTexture(GetImagePath("downmarker.png"))
-                        local tex = cellFrame:GetNormalTexture()
-                        tex:ClearAllPoints()
-                        tex:SetSize(32, 8)
-                        tex:SetPoint("TOPRIGHT", 0, -5)
-                    end
-                end
+            --     if maxRange < 100 then
+            --         local pointsAbove = data[st.filtered[row - 1]][column]
+            --         if pointsAbove - value > maxRange then
+            --             cellFrame:SetNormalTexture(GetImagePath("downmarker.png"))
+            --             local tex = cellFrame:GetNormalTexture()
+            --             tex:ClearAllPoints()
+            --             tex:SetSize(32, 8)
+            --             tex:SetPoint("TOPRIGHT", 0, -5)
+            --         end
+            --     end
             end
             cellFrame.text:SetText(valueString)
         else
@@ -712,13 +712,13 @@ do
 
         if resA and resA.isPointsRoll then
             local aPoints = st.data[rowa][TABLE_INDICES.SANITY] ---@type integer
-            local _, respToUse = DoesRollCountAsPointRoll(aPoints, resA, Client.responses.responses, Client.pointsMinForRoll)
+            local _, respToUse = DoesRollCountAsPointRoll(aPoints, resA, Client.responses.responses)
             resA = respToUse
         end
 
         if resB and resB.isPointsRoll then
             local bPoints = st.data[rowb][TABLE_INDICES.SANITY] ---@type integer
-            local _, respToUse = DoesRollCountAsPointRoll(bPoints, resB, Client.responses.responses, Client.pointsMinForRoll)
+            local _, respToUse = DoesRollCountAsPointRoll(bPoints, resB, Client.responses.responses)
             resB = respToUse
         end
 
@@ -729,21 +729,21 @@ do
             local nextcolIndex ---@type integer
 
             if resA and resA.isPointsRoll then
-                local colIdxSanity = TABLE_INDICES.SANITY
-                local columnSanity = st.cols[colIdxSanity]
-                local pointsA, pointsB = st.data[rowa][colIdxSanity], st.data[rowb][colIdxSanity] ---@type integer, integer
-                local maxDist = Env.settings.lootSession.pointsMaxRange
+                -- local colIdxSanity = TABLE_INDICES.SANITY
+                -- local columnSanity = st.cols[colIdxSanity]
+                -- local pointsA, pointsB = st.data[rowa][colIdxSanity], st.data[rowb][colIdxSanity] ---@type integer, integer
+                -- local maxDist = Env.settings.lootSession.pointsMaxRange
                 -- Always treat equal if max range is higher than max roll diff (99)
-                if maxDist > 99 or math.abs(pointsA - pointsB) <= maxDist then
+                -- if maxDist > 99 or math.abs(pointsA - pointsB) <= maxDist then
                     nextcolIndex = TABLE_INDICES.TOTAL
-                else
-                    local direction = columnSanity.sort or columnSanity.defaultsort or ScrollingTable.SORT_DSC
-                    if direction == ScrollingTable.SORT_ASC then
-                        return pointsA < pointsB
-                    else
-                        return pointsA > pointsB
-                    end
-                end
+                -- else
+                --     local direction = columnSanity.sort or columnSanity.defaultsort or ScrollingTable.SORT_DSC
+                --     if direction == ScrollingTable.SORT_ASC then
+                --         return pointsA < pointsB
+                --     else
+                --         return pointsA > pointsB
+                --     end
+                -- end
             else
                 nextcolIndex = TABLE_INDICES.ROLL
             end
@@ -848,7 +848,7 @@ local function CreateItemStatusDisplay()
 end
 
 local function CreateWindow()
-    ---@class SessionWindowFrame : Frame
+    ---@class SessionWindowFrame : ButtonFrameTemplate
     frame = CreateFrame("Frame", "DMSSessionWindow", UIParent, "ButtonFrameTemplate")
     frame:Hide()
     frame:SetFrameStrata("HIGH")

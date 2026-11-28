@@ -214,6 +214,55 @@ local function Import(data)
     Env.Database.OnPlayerChanged:Trigger("")
     Env.Database.OnLootHistoryEntryChanged:Trigger("")
     Env.Database.OnPlayerPointHistoryUpdate:Trigger("")
+
+    if tab.settings then
+        -- Lets assume an import is always valid data.
+        local settings = tab.settings
+
+        Env.settings.pointDistrib.baseReadyPoints = settings.startPoints
+        Env.settings.pointDistrib.inRangeReadyPoints = 0
+        Env.settings.pointDistrib.raidCompleteDefaultPoints = settings.endPoints
+
+        Env.settings.lootSession.responseButtons = {}
+        table.sort(settings.rollCats, function (a, b)
+            return a.ordernum > b.ordernum
+        end)
+        for k,v in ipairs(settings.rollCats) do
+            table.insert(Env.settings.lootSession.responseButtons, {
+                response = v.name,
+                color = Env.UI.ColorArrayFromHex(v.color),
+                costBaseFixed = v.costBaseFixed,
+                costBasePercent = v.costBasePercent,
+                minPointsNeeded = v.minPointsNeeded,
+                isNeedRoll = v.isNeedRoll,
+            })
+        end
+
+        Env.settings.lootSession.responseCount = #settings.rollCats
+
+        --[[ 
+            TODO: Add settings for weights and overrides in Env.settings.lootSession, then add import code.
+            TS types of incoming settings data for reference:
+
+            settings.slotWeights: AddonCostWeight[]
+
+            type AddonCostWeight = {
+                slot: number;
+                default: number;
+                classOverrides: { classId: number; mult: number }[];
+            };
+
+            slots are WoW API Enum.InventoryType for display purposes, see https://warcraft.wiki.gg/wiki/Enum.InventoryType
+
+            settings.itemOverrides: AddonItemOverride[]
+
+            type AddonItemOverride = {
+                itemId: number;
+                disabledCats: string[];
+                weightMult: number;
+            };
+        ]]
+    end
 end
 
 Env.ImportDataFromWeb = Import

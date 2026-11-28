@@ -24,7 +24,8 @@ const sameCategory = (a: AddonRollCategory, b: AddonRollCategory): boolean =>
     a.ordernum === b.ordernum &&
     a.costBaseFixed === b.costBaseFixed &&
     a.costBasePercent === b.costBasePercent &&
-    a.minPointsNeeded === b.minPointsNeeded;
+    a.minPointsNeeded === b.minPointsNeeded &&
+    a.isNeedRoll === b.isNeedRoll;
 
 const sameWeight = (a: AddonCostWeight, b: AddonCostWeight): boolean => {
     const overrides = new Map(b.classOverrides.map((override) => [override.classId, override.mult]));
@@ -115,6 +116,32 @@ const NumberSetting = ({
     />
 );
 
+const CheckboxInput = ({
+    label,
+    checked,
+    changed,
+    onChange,
+}: {
+    label: string;
+    checked: boolean;
+    changed?: boolean;
+    onChange: (checekd: boolean) => void;
+}): JSX.Element => {
+    const id = useId();
+    return (
+        <div className={styles.field}>
+            <label htmlFor={id}>{label}</label>
+            <input
+                type="checkbox"
+                id={id}
+                checked={checked}
+                className={`${formStyles.input} ${changed ? settingsStyles.changedInput : ""}`}
+                onChange={(event) => onChange(event.currentTarget.checked)}
+            />
+        </div>
+    );
+};
+
 const RollCategoryDisplay = ({
     category,
     origCategory,
@@ -169,6 +196,12 @@ const RollCategoryDisplay = ({
                 max={999}
                 changed={category.minPointsNeeded !== origCategory?.minPointsNeeded}
                 onChange={(minPointsNeeded) => onChange(category.name, { minPointsNeeded })}
+            />
+            <CheckboxInput
+                label="Is need roll"
+                checked={category.isNeedRoll}
+                changed={category.isNeedRoll !== origCategory?.isNeedRoll}
+                onChange={(isNeedRoll) => onChange(category.name, { isNeedRoll })}
             />
             <button type="button" className="button" onClick={() => onDelete(category.name)}>
                 Remove
@@ -432,7 +465,15 @@ const AddonSettingsPage = (): JSX.Element => {
             ...settings,
             rollCats: [
                 ...settings.rollCats,
-                { name, ordernum, color: "ffffff", costBaseFixed: 0, costBasePercent: 0, minPointsNeeded: 0 },
+                {
+                    name,
+                    ordernum,
+                    color: "ffffff",
+                    costBaseFixed: 0,
+                    costBasePercent: 0,
+                    minPointsNeeded: 0,
+                    isNeedRoll: false,
+                },
             ],
         }));
         setNewCategoryName("");

@@ -31,6 +31,7 @@ export const setAddonRollCategory = (cat: AddonRollCategory, conn?: PoolConnecti
             cost_percent: cat.costBasePercent,
             ordernum: cat.ordernum,
             min_points_needed: cat.minPointsNeeded,
+            need_roll: cat.isNeedRoll ? 1 : 0,
         },
         conn
     );
@@ -146,6 +147,7 @@ export const getAddonSettingObj = async (
             costBaseFixed: cat.cost_fixed,
             costBasePercent: cat.cost_percent,
             minPointsNeeded: cat.min_points_needed,
+            isNeedRoll: cat.need_roll !== 0,
         });
     }
 

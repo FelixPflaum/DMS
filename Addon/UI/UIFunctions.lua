@@ -91,16 +91,16 @@ function Env.UI.ColorStringFromArray(color, str)
         str)
 end
 
----Get RGB array from hex color string.
+---Get RGB array with value range 0-1 from hex color string.
 ---@param hexStr string A rgb hex string e.g. F23DCF.
 ---@return [number,number,number] rgbArray
 function Env.UI.ColorArrayFromHex(hexStr)
     if hexStr:len() ~= 6 then
         error("ColorArrayFromHex used with invalid string length " .. hexStr:len())
     end
-    local r = tonumber(hexStr:sub(1, 2), 16)
-    local g = tonumber(hexStr:sub(3, 4), 16)
-    local b = tonumber(hexStr:sub(5, 6), 16)
+    local r = tonumber(hexStr:sub(1, 2), 16) / 255
+    local g = tonumber(hexStr:sub(3, 4), 16) / 255
+    local b = tonumber(hexStr:sub(5, 6), 16) / 255
     return { r, g, b }
 end
 

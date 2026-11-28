@@ -175,119 +175,6 @@ local function CreateOptionTable()
                         max = MAX_RESPONSE_BUTTONS,
                         step = 1,
                     },
-                    spacerSanity = MakeHackySpacer(ORDER_LAST_RESPONSE_BUTTON + 1),
-                    pointsHeader = {
-                        order = ORDER_LAST_RESPONSE_BUTTON + 2,
-                        type = "header",
-                        name = L["Points Settings"]
-                    },
-                    pointsDesc = {
-                        order = ORDER_LAST_RESPONSE_BUTTON + 4,
-                        type = "description",
-                        name = L["Configure settings for how points are handled and used."]
-                    },
-                    pointsMaxRange = {
-                        order = ORDER_LAST_RESPONSE_BUTTON + 6,
-                        name = L["Max shard roll range"],
-                        desc = L
-                            ["Which range to consider for points behind the highest point value when ordering results with roll values. 100 = disabled"],
-                        type = "range",
-                        width = "full",
-                        min = 1,
-                        max = 100,
-                        step = 1,
-                    },
-                    pointsMinForRoll = {
-                        order = ORDER_LAST_RESPONSE_BUTTON + 8,
-                        name = L["Min point for roll"],
-                        desc = L
-                            ["How much points are needed to use a point button and for a point roll to count as a shard roll."],
-                        type = "range",
-                        width = "full",
-                        min = 1,
-                        max = 100,
-                        step = 1,
-                    },
-                    descSanityRemoveCompetetion = {
-                        order = ORDER_LAST_RESPONSE_BUTTON + 10,
-                        type = "description",
-                        name = L
-                            ["How much points to remove if a point roll is won with competition, i.e. another point or need roll exists."]
-                    },
-                    pointsRemoveIfCompetitionFlat = {
-                        order = ORDER_LAST_RESPONSE_BUTTON + 12,
-                        name = L["Flat Value"],
-                        desc = L["Flat value to remove."],
-                        type = "range",
-                        width = 1,
-                        min = 0,
-                        max = 100,
-                        step = 1,
-                        get = function(info)
-                            return Env.settings.lootSession.pointsRemoveIfCompetition.flat
-                        end,
-                        set = function(info, val)
-                            Env.settings.lootSession.pointsRemoveIfCompetition.flat = val
-                            OptionChanged()
-                        end,
-                    },
-                    pointsRemoveIfCompetitionPct = {
-                        order = ORDER_LAST_RESPONSE_BUTTON + 14,
-                        name = L["Percent"],
-                        desc = L["Percentage to remove."],
-                        type = "range",
-                        width = 1,
-                        min = 0,
-                        max = 100,
-                        step = 1,
-                        get = function(info)
-                            return Env.settings.lootSession.pointsRemoveIfCompetition.pct
-                        end,
-                        set = function(info, val)
-                            Env.settings.lootSession.pointsRemoveIfCompetition.pct = val
-                            OptionChanged()
-                        end,
-                    },
-                    descSanityRemoveUncontested = {
-                        order = ORDER_LAST_RESPONSE_BUTTON + 16,
-                        type = "description",
-                        name = L
-                            ["How many points to remove if a point roll is won without competition, i.e. it was the only point roll and no need roll exists."]
-                    },
-                    pointsRemoveUncontestedFlat = {
-                        order = ORDER_LAST_RESPONSE_BUTTON + 18,
-                        name = L["Flat Value"],
-                        desc = L["Flat value to remove."],
-                        type = "range",
-                        width = 1,
-                        min = 0,
-                        max = 100,
-                        step = 1,
-                        get = function(info)
-                            return Env.settings.lootSession.pointsRemoveIfSoloRoll.flat
-                        end,
-                        set = function(info, val)
-                            Env.settings.lootSession.pointsRemoveIfSoloRoll.flat = val
-                            OptionChanged()
-                        end,
-                    },
-                    pointsRemoveUncontestedPct = {
-                        order = ORDER_LAST_RESPONSE_BUTTON + 20,
-                        name = L["Percent"],
-                        desc = L["Percentage to remove."],
-                        type = "range",
-                        width = 1,
-                        min = 0,
-                        max = 100,
-                        step = 1,
-                        get = function(info)
-                            return Env.settings.lootSession.pointsRemoveIfSoloRoll.pct
-                        end,
-                        set = function(info, val)
-                            Env.settings.lootSession.pointsRemoveIfSoloRoll.pct = val
-                            OptionChanged()
-                        end,
-                    },
                 }
             },
             pointDistributionGroup = {
@@ -454,7 +341,7 @@ local function CreateOptionTable()
     }
 
     local responseArgs = optionTable.args.hostGroup.args
-    local perRow = 6
+    local perRow = 8
 
     for i = 1, MAX_RESPONSE_BUTTONS do
         if not Env.settings.lootSession.responseButtons[i] then
@@ -469,7 +356,7 @@ local function CreateOptionTable()
             name = L["Button %d"]:format(i),
             desc = L["Set the response for button %d."]:format(i),
             type = "input",
-            width = 0.85,
+            width = 0.8,
             get = function() return Env.settings.lootSession.responseButtons[i].response end,
             set = function(info, value)
                 if value == "" then return end
@@ -481,43 +368,71 @@ local function CreateOptionTable()
             order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 2,
             name = "", -- L["Color"],
             desc = L["Color used for response."],
-            width = 0.25,
+            width = 0.2,
             type = "color",
             get = function() return unpack(Env.settings.lootSession.responseButtons[i].color) end,
             set = function(info, r, g, b, a) Env.settings.lootSession.responseButtons[i].color = { r, g, b } end,
             hidden = function() return Env.settings.lootSession.responseCount < i end,
         }
-        responseArgs["isNeed" .. i] = {
+        responseArgs["minPoints" .. i] = {
             order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 3,
+            type = "range",
+            min = 0,
+            max = 1000,
+            step = 1,
+            name = L["Min. Points Needed"],
+            desc = L["Minimum points needed to use this category."],
+            width = 0.8,
+            get = function() return Env.settings.lootSession.responseButtons[i].minPointsNeeded end,
+            set = function(info, val)
+                Env.settings.lootSession.responseButtons[i].minPointsNeeded = val
+            end,
+            hidden = function() return Env.settings.lootSession.responseCount < i end,
+        }
+        responseArgs["isNeed" .. i] = {
+            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 4,
             type = "toggle",
             name = L["Need Roll"],
             desc = L["Whether this response counts as a need roll for point deduction."],
             width = 0.6,
-            get = function() return Env.settings.lootSession.responseButtons[i].isNeed end,
+            get = function() return Env.settings.lootSession.responseButtons[i].isNeedRoll end,
             set = function(info, val)
-                Env.settings.lootSession.responseButtons[i].isNeed = val
+                Env.settings.lootSession.responseButtons[i].isNeedRoll = val
             end,
             hidden = function() return Env.settings.lootSession.responseCount < i end,
         }
-        responseArgs["sanity" .. i] = {
-            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 4,
-            type = "toggle",
-            name = L["Point Roll"],
-            desc = L["Whether this response uses points."],
-            width = 0.6,
-            get = function() return Env.settings.lootSession.responseButtons[i].pointRoll end,
+        responseArgs["baseCost" .. i] = {
+            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 5,
+            type = "range",
+            min = 0,
+            max = 1000,
+            step = 1,
+            name = L["Base cost (flat)"],
+            desc = L["Base point cost for this roll category."],
+            width = 0.9,
+            get = function() return Env.settings.lootSession.responseButtons[i].costBaseFixed end,
             set = function(info, val)
-                if val then
-                    for _, v in pairs(Env.settings.lootSession.responseButtons) do
-                        v.pointRoll = false
-                    end
-                end
-                Env.settings.lootSession.responseButtons[i].pointRoll = val
+                Env.settings.lootSession.responseButtons[i].costBaseFixed = val
+            end,
+            hidden = function() return Env.settings.lootSession.responseCount < i end,
+        }
+        responseArgs["baseCostPct" .. i] = {
+            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 6,
+            type = "range",
+            min = 0,
+            max = 1000,
+            step = 1,
+            name = L["Base cost (%)"],
+            desc = L["Base percent point cost for this roll category."],
+            width = 0.9,
+            get = function() return Env.settings.lootSession.responseButtons[i].costBasePercent end,
+            set = function(info, val)
+                Env.settings.lootSession.responseButtons[i].costBasePercent = val
             end,
             hidden = function() return Env.settings.lootSession.responseCount < i end,
         }
         responseArgs["up" .. i] = {
-            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 5,
+            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 7,
             name = "",
             type = "execute",
             width = 0.1,
@@ -535,7 +450,7 @@ local function CreateOptionTable()
             end,
         }
         responseArgs["down" .. i] = {
-            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 6,
+            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 8,
             name = "",
             type = "execute",
             width = 0.1,

@@ -235,8 +235,8 @@ local DoWhenItemInfoReady = Env.Item.DoWhenItemInfoReady
 ---Show item at given position.
 ---@param posIndex integer
 ---@param item SessionClient_Item|nil Set nil to hide frame.
----@param canUsePoints boolean
-local function SetitemAtPosition(posIndex, item, canUsePoints)
+---@param currentPoints integer
+local function SetitemAtPosition(posIndex, item, currentPoints)
     local rif = GetOrCreateRollItemFrame(posIndex)
     if not item then
         rif:Hide()
@@ -256,7 +256,7 @@ local function SetitemAtPosition(posIndex, item, canUsePoints)
     for _, response in ipairs(responsesOrdered) do
         if not response.noButton then
             local button = rif:GetResponseButton(nextBtnIndex)
-            button:SetResponse(response.displayString, item.guid, response.id, response.isPointsRoll, canUsePoints)
+            button:SetResponse(response.displayString, item.guid, response.id, response.isPointsRoll, response.minPointsNeeded <= currentPoints)
             nextBtnIndex = nextBtnIndex + 1
             buttonWidth = buttonWidth + button:GetWidth() + ITEM_ROLL_FRAME_BUTTON_MARGIN
             button:Show()
@@ -301,11 +301,10 @@ Client.OnItemUpdate:RegisterCallback(function()
     frame.TopRightText:SetText(L["Items to roll: %d"]:format(#itemsOrdered))
 
     local selfCandidate = Client.candidates[UnitName("player")]
-    local canUsePoints = (selfCandidate.currentPoints or 0) >= Client.pointsMinForRoll
 
     for i = 1, MAX_ITEMS_SHOWN do
         local itemToShow = itemsOrdered[i]
-        SetitemAtPosition(i, itemToShow, canUsePoints)
+        SetitemAtPosition(i, itemToShow, selfCandidate.currentPoints)
         if itemToShow then
             shown = shown + 1
         end
@@ -328,8 +327,7 @@ end)
 Client.OnCandidateUpdate:RegisterCallback(function()
     local selfCandidate = Client.candidates[UnitName("player")]
     local currentPoints = selfCandidate and selfCandidate.currentPoints or 0
-    local canUsePoints = selfCandidate.currentPoints >= Client.pointsMinForRoll
-    local color = canUsePoints and "88FF88" or "FF8888"
+    local color = "88FF88"
     frame.TopLeftText:SetText(L["Points: |cFF%s%d|r"]:format(color, currentPoints))
 end)
 

@@ -82,8 +82,6 @@ local items = {} ---@type table<string, SessionHost_Item>
 local itemCount = 0
 local candidates = {} ---@type table<string, SessionHost_Candidate>
 local responses ---@type LootResponses
-local pointsMinForRoll = 0
-local pointsMaxRange = 0
 local lastStartResend = 0
 local rollTimeout = 100
 local isTestMode = false
@@ -98,8 +96,6 @@ local function InitHost(target)
     Host.isRunning = true
     itemCount = 0
     items = {}
-    pointsMinForRoll = Env.settings.lootSession.pointsMinForRoll
-    pointsMaxRange = Env.settings.lootSession.pointsMaxRange
     rollTimeout = Env.settings.lootSession.timeout
     isTestMode = Env.settings.testMode
     unveilWaitAllRolls = Env.settings.lootSession.unveilWaitAllRolls
@@ -111,7 +107,7 @@ local function InitHost(target)
     LogDebug("Session GUID", Host.guid)
 
     Comm:HostSetCurrentTarget(targetChannelType)
-    Comm.Send.HMSG_SESSION_START(Host.guid, responses.responses, pointsMinForRoll, pointsMaxRange)
+    Comm.Send.HMSG_SESSION_START(Host.guid, responses.responses)
 
     Host:UpdateCandidateList()
     timers:StartUnique(UPDATE_TIMER_KEY, UPDATE_TIME, "TimerUpdate", Host)
@@ -516,7 +512,7 @@ function Host:AwardItem(itemGuid, candidateName)
     if chosenResponse.isPointsRoll then
         local candidate = itemResponse.candidate
         local doesCount, useResponse, useReason = Env.PointLogic.DoesRollCountAsPointRoll(candidate.currentPoints,
-            chosenResponse, responses.responses, pointsMinForRoll)
+            chosenResponse, responses.responses)
         if doesCount then
             pointSnapshop = MakePointsSnapshot(item)
             local pointsToRemove, reason = Env.PointLogic.ShouldDeductPoints(item, itemResponse, candidate.currentPoints)
@@ -871,8 +867,7 @@ local function ResendStart()
     if not Host.isRunning then return end
     lastStartResend = GetTime()
     LogDebug("Resending start")
-    Comm.Send.HMSG_SESSION_START_RESEND(Host.guid, responses.responses, pointsMinForRoll, pointsMaxRange, candidates,
-        items)
+    Comm.Send.HMSG_SESSION_START_RESEND(Host.guid, responses.responses, candidates, items)
 end
 
 Comm.Events.CMSG_RESEND_START:RegisterCallback(function(sender)

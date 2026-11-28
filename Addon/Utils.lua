@@ -16,12 +16,8 @@ Env.classList = (function()
 
     for i = 1, 99 do
         local className, classFile, classId = GetClassInfo(i)
-        -- When calling GetClassInfo() it will return the next valid class on invalid classIds,
-        -- or nil if classId is higher then the highest valid class Id.
         if classId == i then
             table.insert(list, { displayText = className, id = classId, file = classFile })
-        elseif not className then
-            break
         end
     end
 

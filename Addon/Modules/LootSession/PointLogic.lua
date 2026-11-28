@@ -1,6 +1,8 @@
 ---@class AddonEnv
 local Env = select(2, ...)
 
+local L = Env:GetLocalization()
+
 local PointLogic = {}
 Env.PointLogic = PointLogic
 
@@ -8,18 +10,18 @@ Env.PointLogic = PointLogic
 ---@param pointCount integer
 ---@param response LootResponse
 ---@param responseList LootResponse[]
----@param minPoints integer The minimum point value to use point rolls.
 ---@return boolean doesCount True if roll can be treated as a point roll.
 ---@return LootResponse countsAs Response the roll should be treated as. Can be input resoponse if not point roll or valid points roll.
----@return "sanityToLow"|nil reason Reason for why it doesn't count as a point roll.
-function PointLogic.DoesRollCountAsPointRoll(pointCount, response, responseList, minPoints)
+---@return string|nil reason Reason for why it doesn't count as a point roll.
+function PointLogic.DoesRollCountAsPointRoll(pointCount, response, responseList)
     if not response.isPointsRoll then
         return false, response, nil
     end
-    if pointCount < minPoints then
-        -- Just use the next highest response.
-        local replacement = responseList[response.id - 1]
-        return false, replacement, "sanityToLow"
+    if pointCount < response.minPointsNeeded then
+        -- Get the first response that's either not a point roll or where min points are satisfied.
+        local replacementCandidate = responseList[response.id - 1]
+        local _, replacement = PointLogic.DoesRollCountAsPointRoll(pointCount, replacementCandidate, responseList)
+        return false, replacement, L["not enough shards"]
     end
     return true, response
 end
@@ -29,7 +31,7 @@ end
 ---@param flat integer
 ---@param pct integer
 local function RemoveFlatAndPctFromValue(val, flat, pct)
-    local mult = val > 0 and  1 - (pct / 100) or 0
+    local mult = val > 0 and 1 - (pct / 100) or 0
     return math.floor((val - flat) * mult)
 end
 
@@ -45,10 +47,6 @@ end
 ---@return integer? pointsToDeduct The flat and pct points to remove, nil if no points should be removed.
 ---@return DeductReason reason
 function PointLogic.ShouldDeductPoints(hostItem, winnerItemResponse, winnerCurrentPoints)
-    local sessionSettings = Env.settings.lootSession
-    local removeCompetition = sessionSettings.pointsRemoveIfCompetition
-    local removeUncontested = sessionSettings.pointsRemoveIfSoloRoll
-
     if not winnerItemResponse.response or not winnerItemResponse.response.isPointsRoll then
         return nil, "notPointRoll"
     end
@@ -59,12 +57,14 @@ function PointLogic.ShouldDeductPoints(hostItem, winnerItemResponse, winnerCurre
             local ir = itemResponse.response
             -- Have other need or point roll.
             if ir and (ir.isNeedRoll or ir.isPointsRoll) then
-                local removedPoints = winnerCurrentPoints - RemoveFlatAndPctFromValue(winnerCurrentPoints, removeCompetition.flat, removeCompetition.pct)
+                local flatCost = winnerItemResponse.response.baseCostFlat
+                local pctCost = winnerItemResponse.response.baseCostPct
+                local removedPoints = winnerCurrentPoints -
+                RemoveFlatAndPctFromValue(winnerCurrentPoints, flatCost, pctCost)
                 return removedPoints, "contested"
             end
         end
     end
 
-    local removedPoints = winnerCurrentPoints - RemoveFlatAndPctFromValue(winnerCurrentPoints, removeUncontested.flat, removeUncontested.pct)
-    return removedPoints, "uncontested"
+    return 0, "uncontested"
 end

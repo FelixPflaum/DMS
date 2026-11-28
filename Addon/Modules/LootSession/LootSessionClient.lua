@@ -55,8 +55,6 @@ local MAX_TIME_OFFSET_TO_IGNORE = 5
 ---@field guid string
 ---@field hostName string The name of the hosting player.
 ---@field responses LootResponses|nil
----@field pointsMinForRoll integer
----@field pointsMaxRange integer
 ---@field candidates table<string, SessionClient_Candidate>
 ---@field isRunning boolean
 ---@field items table<string, SessionClient_Item>
@@ -112,14 +110,12 @@ end
 ---@param guid string
 ---@param responses LootResponses
 ---@param hostTime integer
-function InitClient(hostName, guid, responses, pointsMinForRoll, pointsMaxRange, hostTime)
+function InitClient(hostName, guid, responses, hostTime)
     Client.guid = guid
     Client.hostName = hostName
     Client.responses = responses
     Client.candidates = {}
     Client.isRunning = true
-    Client.pointsMinForRoll = pointsMinForRoll
-    Client.pointsMaxRange = pointsMaxRange
     Client.items = {}
 
     local timeoffset = time() - hostTime
@@ -193,7 +189,7 @@ Comm.Events.HMSG_SESSION_START:RegisterCallback(function(data, responses, sender
         EndSession()
     end
 
-    InitClient(sender, data.guid, responses, data.pointsMinForRoll, data.pointsMaxRange, data.hostTime)
+    InitClient(sender, data.guid, responses, data.hostTime)
 end)
 
 Comm.Events.HMSG_SESSION_END:RegisterCallback(function(sender)

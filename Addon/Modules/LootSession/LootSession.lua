@@ -118,6 +118,9 @@ end
 ---@field id integer
 ---@field displayString string
 ---@field color [number, number, number]
+---@field baseCostFlat number
+---@field baseCostPct number
+---@field minPointsNeeded number
 ---@field isPointsRoll boolean|nil
 ---@field isNeedRoll boolean|nil
 ---@field noButton boolean|nil
@@ -136,6 +139,9 @@ local defaultResponses = {
         id = RESPONSE_ID_AUTOPASS,
         displayString = L["Pass (Automatically passed)"],
         color = { 0.7, 0.7, 0.7 },
+        baseCostPct = 0,
+        baseCostFlat = 0,
+        minPointsNeeded = 0,
         noButton = true,
     },
     ---@type LootResponse
@@ -143,6 +149,9 @@ local defaultResponses = {
         id = RESPONSE_ID_PASS,
         displayString = L["Pass"],
         color = { 0.7, 0.7, 0.7 },
+        baseCostPct = 0,
+        baseCostFlat = 0,
+        minPointsNeeded = 0,
     },
 }
 
@@ -202,8 +211,11 @@ function Env.Session.CreateLootResponses()
             id = id,
             displayString = buttons[i].response,
             color = buttons[i].color,
-            isPointsRoll = buttons[i].pointRoll,
-            isNeedRoll = buttons[i].isNeed,
+            baseCostFlat = buttons[i].costBaseFixed,
+            baseCostPct = buttons[i].costBasePercent,
+            minPointsNeeded = buttons[i].minPointsNeeded,
+            isNeedRoll = buttons[i].isNeedRoll,
+            isPointsRoll = buttons[i].costBaseFixed > 0 or buttons[i].costBasePercent > 0
         }
         count = count + 1
     end

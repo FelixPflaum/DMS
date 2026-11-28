@@ -269,21 +269,15 @@ do
     ---@field guid string
     ---@field commVersion integer
     ---@field responses LootResponse[]
-    ---@field pointsMinForRoll integer
-    ---@field pointsMaxRange integer
     ---@field hostTime integer
 
     ---@param guid string
     ---@param responses LootResponse[]
-    ---@param pointsMinRoll integer
-    ---@param pointsMaxRange integer
-    function Sender.HMSG_SESSION_START(guid, responses, pointsMinRoll, pointsMaxRange)
+    function Sender.HMSG_SESSION_START(guid, responses)
         local p = { ---@type Packet_HMSG_SESSION_START
             guid = guid,
             commVersion = COMM_VERSION,
             responses = responses,
-            pointsMinForRoll = pointsMinRoll,
-            pointsMaxRange = pointsMaxRange,
             hostTime = time(),
         }
         SendToClients(OPCODES.HMSG_SESSION_START, p)
@@ -583,18 +577,14 @@ do
 
     ---@param guid string
     ---@param responses LootResponse[]
-    ---@param pointsMinRoll integer
-    ---@param pointsMaxRange integer
     ---@param candidates table<string,SessionHost_Candidate>
     ---@param items table<string, SessionHost_Item>
-    function Sender.HMSG_SESSION_START_RESEND(guid, responses, pointsMinRoll, pointsMaxRange, candidates, items)
+    function Sender.HMSG_SESSION_START_RESEND(guid, responses, candidates, items)
         local p = { ---@type Packet_HMSG_SESSION_START_RESEND
             startPck = {
                 guid = guid,
                 commVersion = COMM_VERSION,
                 responses = responses,
-                pointsMinForRoll = pointsMinRoll,
-                pointsMaxRange = pointsMaxRange,
                 hostTime = time(),
             },
             candidates = {},
