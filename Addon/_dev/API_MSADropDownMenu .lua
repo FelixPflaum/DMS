@@ -4,7 +4,7 @@
 
 ---@diagnostic disable: missing-return
 
----@class MSA_DropDownMenuFrame : WoWFrame
+---@class MSA_DropDownMenuFrame : Frame
 
 ---Creates a dropdown menu or dropdown boxes base frame.
 ---@param name string Name of the newly created frame or existing frame handle. If it is nil, no frame name is assigned.
@@ -29,7 +29,7 @@ function MSA_DropDownMenu_AddButton(info, level) end
 ---@param level integer Internal - level of the opened menu; nil for external calls.
 ---@param value any Internal - parent node value for the sub menu; nil for external calls.
 ---@param dropDownFrame MSA_DropDownMenuFrame Both - dropdown menu frame reference (menu handle).
----@param anchorName WoWFrame? Both - Positioning information (anchor and x,y offsets) for context menus.
+---@param anchorName Frame? Both - Positioning information (anchor and x,y offsets) for context menus.
 ---@param ofsX? number
 ---@param ofsY? number
 ---@param menuList any Internal - EasyMenu wrapper argument, passed as the third argument to the initialization function.
@@ -116,7 +116,7 @@ function MSA_CloseDropDownMenus() end
 ---@field tooltipOnButton boolean? Show the tooltip attached to the button instead of as a Newbie tooltip.
 ---@field justifyH string? Horizontal text justification: "CENTER" for "CENTER", any other value or nil for "LEFT".
 ---@field fontObject Font? Font object used to render the button's text.
----@field owner WoWFrame? Dropdown frame that "owns" the current dropdown list.
+---@field owner Frame? Dropdown frame that "owns" the current dropdown list.
 ---@field padding number? Number of pixels to pad the text on the right side.
 ---@field menuList table? Table used to store nested menu descriptions for the EasyMenu functionality.
 

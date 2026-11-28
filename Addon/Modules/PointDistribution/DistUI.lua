@@ -23,8 +23,8 @@ local NON_CONTENT_HEIGHT = 28 + CONTENT_PADDING * 2
 
 local mainWindow ---@type DbWindow
 local currentTab = "none" ---@type DistUITab
-local tabs = {} ---@type table<DistUITab, {frame:WoWFrame, button:WoWFrameButton, updateFunc:fun(isShown:boolean)}>
-local lastTabButton = nil ---@type WoWFrameButton?
+local tabs = {} ---@type table<DistUITab, {frame:Frame, button:Button, updateFunc:fun(isShown:boolean)}>
+local lastTabButton = nil ---@type Button?
 
 local function Script_Close()
     mainWindow:Hide()
@@ -54,7 +54,7 @@ end
 
 ---Add tab to window.
 ---@param tabId DistUITab
----@param contentFrame WoWFrame
+---@param contentFrame Frame
 ---@param buttonText string
 ---@param updateFunc fun(isShown:boolean)
 local function AddTab(tabId, contentFrame, buttonText, updateFunc)

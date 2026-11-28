@@ -4,9 +4,9 @@ local Env = select(2, ...)
 local LibWindow = LibStub("LibWindow-1.1")
 
 ---@class SliceFrame
----@field frame WoWFrame
+---@field frame Frame
 ---@field tex Texture
----@field mask Texture
+---@field mask MaskTexture
 ---@field name FontString
 ---@field sliceCount integer
 ---@field slicePos integer
@@ -23,7 +23,7 @@ sliceFont:SetShadowColor(0, 0, 0, 1)
 sliceFont:SetShadowOffset(1, 1)
 
 ---Create a new slice frame.
----@param parent WoWFrame
+---@param parent Frame
 ---@return SliceFrame
 function SliceFrame:New(parent)
     local frame = CreateFrame("Frame", nil, parent)
@@ -95,17 +95,17 @@ end
 ---@alias GambaWheelConfig {autoCloseDuration:number, playSound:boolean}
 
 ---@class GambaWheel
----@field frames {main:WoWFrame, wheel:WoWFrame, closeBtn:Texture, title:FontString}
+---@field frames {main:Frame, wheel:Frame, closeBtn:Texture, title:FontString}
 ---@field slicesActive SliceFrame[]
 ---@field slicesInactive SliceFrame[]
----@field timers table<string,TimerHandle>
+---@field timers table<string,FunctionContainer>
 ---@field soundHandles table<string,number>
 ---@field config GambaWheelConfig
 local GambaWheel = {}
 GambaWheel.__index = GambaWheel ---@diagnostic disable-line: inject-field
 
 ---Place decorational art.
----@param parent WoWFrame
+---@param parent Frame
 local function GW_PlaceArt(parent)
     local overlay = CreateFrame("Frame", nil, parent)
     overlay:SetAllPoints(parent)

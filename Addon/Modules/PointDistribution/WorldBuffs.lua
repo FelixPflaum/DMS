@@ -98,8 +98,9 @@ local function GetWorldbuffCount(unit)
     local i = 1
     local spellId ---@type integer?
     while true do
-        spellId = select(10, UnitAura(unit, i, "HELPFUL"))
-        if not spellId then break end
+        local auraData = C_UnitAuras.GetBuffDataByIndex(unit, i)
+        if not auraData then break end
+        spellId = auraData.spellId
         if spellId == CHRONOBOON_BUFF_ID then
             booned = GetChronoboonBuffs(unit, i)
             worldBuffs = bit.bor(worldBuffs, booned)

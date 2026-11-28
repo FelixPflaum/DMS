@@ -59,7 +59,7 @@ local function UpdateTable()
     entryTable:SetData(dataTable, true)
 end
 
----@param parent WoWFrame
+---@param parent Frame
 ---@param text string
 ---@param width number
 ---@param fillFunc fun(info:MSA_InfoTable, level:integer)
@@ -114,7 +114,7 @@ local function FillFromGroup(filterClassId)
     UpdateTable()
 end
 
----@param parent WoWFrame
+---@param parent Frame
 ---@param width number
 local function CreateFillClassBtn(parent, width)
     ---@param classId integer
@@ -134,7 +134,7 @@ local function CreateFillClassBtn(parent, width)
     end)
 end
 
----@param parent WoWFrame
+---@param parent Frame
 ---@param width number
 local function CreateAddMemberBtn(parent, width)
     ---@param member {name:string, classId:integer}

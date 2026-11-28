@@ -3,11 +3,11 @@
 --- A noncomprehensive list of typings for lib-ScrollingTable https://www.wowace.com/projects/lib-st
 ---------------------------------------------------------------------------------------------------------------------------------------
 
----@class CallFrame : WoWFrameButton
+---@class CallFrame : Button
 ---@field text FontString
 
----@alias ST_CellUpdateFunc fun(rowFrame:WoWFrame, cellFrame:CallFrame, data:ST_DataMinimal[]|ST_Data[], cols:ST_ColDef[], row:integer, realrow:integer, column:integer, fShow:boolean, table:ST_ScrollingTable, ...):boolean|nil
----@alias ST_EventFunc fun(rowFrame:WoWFrame, cellFrame:CallFrame, data:ST_DataMinimal[]|ST_Data[], cols:ST_ColDef[], row:integer, realrow:integer, column:integer, table:ST_ScrollingTable, button:"LeftButton"|"RightButton", ...):boolean|nil
+---@alias ST_CellUpdateFunc fun(rowFrame:Frame, cellFrame:CallFrame, data:ST_DataMinimal[]|ST_Data[], cols:ST_ColDef[], row:integer, realrow:integer, column:integer, fShow:boolean, table:ST_ScrollingTable, ...):boolean|nil
+---@alias ST_EventFunc fun(rowFrame:Frame, cellFrame:CallFrame, data:ST_DataMinimal[]|ST_Data[], cols:ST_ColDef[], row:integer, realrow:integer, column:integer, table:ST_ScrollingTable, button:"LeftButton"|"RightButton", ...):boolean|nil
 
 ---@class ST_ColDef
 ---@field name string The name to use as the column header.
@@ -31,15 +31,15 @@ local LibST = {}
 ---@param numRows integer|nil This arg defines how many rows you wish the table to show. If nil, it will default to 12.
 ---@param rowHeight number|nil This arg defines how tall each row will be. If nil, it will default to 15.
 ---@param highlight number[]|nil This arg defines the color object for the row highlight to use as you mouse-over a row. If nil, it will default to mostly-yellow:
----@param parent WoWFrame|nil This arg defines the frame that is to be used as the parent frame for the new scrolling table. If nil, it will default to UIParent
+---@param parent Frame|nil This arg defines the frame that is to be used as the parent frame for the new scrolling table. If nil, it will default to UIParent
 ---@param multiselection any
 ---@return ST_ScrollingTable
 ---@diagnostic disable-next-line: missing-return
 function LibST:CreateST(cols, numRows, rowHeight, highlight, parent, multiselection) end
 
 ---@class ST_ScrollingTable
----@field frame WoWFrame
----@field head WoWFrame
+---@field frame Frame
+---@field head Frame
 ---@field cols ST_ColDef[]
 ---@field data ST_DataMinimal[]|ST_Data[]
 ---@field CompareSort fun(self:ST_ScrollingTable,rowa:integer,rowb:integer,col:integer)

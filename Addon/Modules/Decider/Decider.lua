@@ -38,7 +38,7 @@ local function CanUnitDecide(unitName)
     if UnitIsGroupLeader(unitName, LE_PARTY_CATEGORY_HOME) then
         LogDebug("Unit is party leader and can start.")
         return true
-    elseif UnitIsGroupAssistant(unitName, LE_PARTY_CATEGORY_HOME) then
+    elseif UnitIsGroupAssistant(unitName) then
         LogDebug("Unit is assist and can start.")
         return true
     else

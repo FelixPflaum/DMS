@@ -20,7 +20,7 @@ local RESPONSE_TIMEOUT = 10
 local VERSION = C_AddOns.GetAddOnMetadata(select(1, ...), "Version") or "999.0.0"
 
 local isEnabled = false
-local currentTimeoutTimer = nil ---@type TimerHandle?
+local currentTimeoutTimer = nil ---@type FunctionContainer?
 ---@alias ResponseData {state:"waiting"|"response"|"timeout", version:string, versionNum:integer}
 local responseList = {} ---@type table<string,ResponseData>
 
@@ -65,11 +65,13 @@ local function FillFromGroup()
     wipe(responseList)
     for unit in Env.MakeGroupIterator() do
         local name = Env.UnitNameForever(unit)
-        responseList[name] = {
-            state = "waiting",
-            version = "",
-            versionNum = 0,
-        }
+        if name then
+            responseList[name] = {
+                state = "waiting",
+                version = "",
+                versionNum = 0,
+            }
+        end
     end
     return true
 end

@@ -37,7 +37,7 @@ do
     ---Check the trade timer on an item in bags.
     ---@param bagID integer
     ---@param slot integer
-    ---@param minQuality ItemQuality
+    ---@param minQuality Enum.ItemQuality
     ---@return number|nil secsRemaining The remaining seconds or nil if not tradeable.
     function Env.Item:GetTradeTimer(bagID, slot, minQuality)
         local containerItemInfo = C_Container.GetContainerItemInfo(bagID, slot)

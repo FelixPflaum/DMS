@@ -32,7 +32,7 @@ local PROBE_TIMEOUT = 5
 local RESPONSE_TIMEOUT = 10
 
 ---@alias SendState "probing"|"waiting"|"sending"|"failed"
-local initiatedSyncs = {} ---@type table<string,{type:SyncDataType,state:SendState,timer:TimerHandle}>
+local initiatedSyncs = {} ---@type table<string,{type:SyncDataType,state:SendState,timer:FunctionContainer}>
 
 ---@class (exact) SendProgressEventEmitter
 ---@field RegisterCallback fun(self:SendProgressEventEmitter, cb:fun(target:string, state:SendState, sent:number, total:number))

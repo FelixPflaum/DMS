@@ -189,9 +189,9 @@ function Host:SendMessageToTargetChannel(message)
         end
     end
     if channel == "WHISPER" then
-        SendChatMessage(message, channel, nil, select(1, UnitName("player")))
+        C_ChatInfo.SendChatMessage(message, channel, nil, select(1, UnitName("player")))
     else
-        SendChatMessage(message, channel)
+        C_ChatInfo.SendChatMessage(message, channel)
     end
 end
 

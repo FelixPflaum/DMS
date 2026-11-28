@@ -53,16 +53,16 @@ local function SetSelected(self, value, displayText, noEmit)
     self._Select(nil, value, displayText, noEmit)
 end
 
----@param parent WoWFrame
+---@param parent Frame
 local function CreateDropdownButton(parent)
     local HEIGHT = 20
 
-    ---@class (exact) DmsDropdownButton : WoWFrame
+    ---@class (exact) DmsDropdownButton : Frame
     ---@field Left Texture
     ---@field Right Texture
     ---@field Middle Texture
     ---@field Text FontString
-    ---@field Button WoWFrameButton
+    ---@field Button Button
     local dropdown = CreateFrame("Frame", nil, parent) --, "UIDropDownMenuTemplate")
     dropdown:SetSize(100, HEIGHT)
 
@@ -121,7 +121,7 @@ local function CreateDropdownButton(parent)
 end
 
 ---Create a dropdown using the MSA_Dropdown lib.
----@param parent WoWFrame
+---@param parent Frame
 ---@param updateFunc fun(entries:{displayText:string, value:any}[])|nil Will be called when dropdown is opened. Fill entries table with entries to show. Can be nil if entries are static, see dropdown:SetEntries()
 ---@param onSelectionChange fun(value:any)? Will be called if selection changes.
 local function CreateMSADropdown(parent, updateFunc, onSelectionChange)

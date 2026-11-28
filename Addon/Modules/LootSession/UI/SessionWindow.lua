@@ -298,7 +298,7 @@ local ITEM_SELECT_ICON_OFFSET_Y = -2
 
 ---@param f SessionWindowFrame
 local function CreateStatusHeaders(f)
-    ---@param anchorFrame WoWFrame
+    ---@param anchorFrame Frame
     local function ShowCandidateTooltip(anchorFrame)
         local tooltipText = ""
         local grey = "FF777777"
@@ -340,8 +340,9 @@ local function CreateStatusHeaders(f)
     sessionStatus:SetPoint("TOPRIGHT", clientsStatus, "TOPLEFT", -20, 0)
     sessionStatus:SetText("---")
 
+    local ownValueParent = (Env.IS_FOREVER or Env.IS_RETAIL) and frame.PortraitContainer.portrait or frame.portrait
     local ownSanityValue = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge3Outline")
-    ownSanityValue:SetPoint("CENTER", frame.portrait, "CENTER", 0, 0)
+    ownSanityValue:SetPoint("CENTER", ownValueParent, "CENTER", 0, 0)
     ownSanityValue:SetText("")
 
     -- Event Hooks
@@ -847,7 +848,7 @@ local function CreateItemStatusDisplay()
 end
 
 local function CreateWindow()
-    ---@class SessionWindowFrame : ButtonFrameTemplate
+    ---@class SessionWindowFrame : Frame
     frame = CreateFrame("Frame", "DMSSessionWindow", UIParent, "ButtonFrameTemplate")
     frame:Hide()
     frame:SetFrameStrata("HIGH")

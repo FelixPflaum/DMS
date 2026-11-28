@@ -2,7 +2,7 @@
 local Env = select(2, ...)
 
 ---@class (exact) UniqueTimers
----@field _timers table<string, TimerHandle>
+---@field _timers table<string, FunctionContainer>
 local UniqueTimers = {}
 ---@diagnostic disable-next-line: inject-field
 UniqueTimers.__index = UniqueTimers

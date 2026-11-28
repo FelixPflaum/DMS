@@ -114,7 +114,7 @@ end
 ---@param btnIndex integer
 local function RollFrameGetResponseButton(self, btnIndex)
     if not self.Buttons[btnIndex] then
-        ---@class RollItemFrameResponseButton : WoWFrameButton
+        ---@class RollItemFrameResponseButton : Button
         ---@field itemGuid string|nil
         ---@field responseId integer|nil
         ---@field Left Texture
@@ -155,7 +155,7 @@ local function GetOrCreateRollItemFrame(posIndex)
         return rollItemFrames[posIndex]
     end
 
-    ---@class RollItemFrame : WoWFrame
+    ---@class RollItemFrame : Frame
     local rollItemFrame = CreateFrame("Frame", nil, frame.Inset)
 
     rollItemFrame:SetSize(MIN_WIDTH, ITEM_ROLL_FRAME_HEIGHT)

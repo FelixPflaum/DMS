@@ -77,10 +77,10 @@ function Env.UI.ColorByClassId(str, classId)
     return "|c" .. color.argbstr .. str .. "|r"
 end
 
----@param parent WoWFrame
+---@param parent Frame
 ---@param link string
 function Env.UI.ShowItemTooltip(parent, link)
-    GameTooltip:SetOwner(parent, "ANCHOR_MOUSE")
+    GameTooltip:SetOwner(parent, "ANCHOR_CURSOR")
     GameTooltip:SetHyperlink(link)
 end
 

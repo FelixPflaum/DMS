@@ -74,12 +74,12 @@ local function ShowBorder(self, show, color)
     end
 end
 
----@param parent WoWFrame
+---@param parent Frame
 ---@param size number
 ---@param noHighlight boolean|nil
 ---@return IconButon
 local function CreateIconButton(parent, size, noHighlight)
-    ---@class IconButon : WoWFrameButton
+    ---@class IconButon : Button, BackdropTemplate
     ---@field onClickCallback fun(arg:any)|nil
     ---@field itemId integer|nil
     ---@field clickCallbackArg any

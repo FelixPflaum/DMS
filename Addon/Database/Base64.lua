@@ -1,4 +1,4 @@
----@diagnostic disable: no-unknown, undefined-field, param-type-mismatch
+---@diagnostic disable: no-unknown, undefined-field, param-type-mismatch, undefined-global
 
 --[[
 

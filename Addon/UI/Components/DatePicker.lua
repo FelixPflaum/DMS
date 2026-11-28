@@ -34,11 +34,11 @@ local function SetOnChange(self, callback)
     self.OnChange = callback
 end
 
----@param parent WoWFrame
+---@param parent Frame
 local function CreateDatePicker(parent)
     local MARGIN = 7
     ---@class (exact) DmsDatePicker
-    ---@field frame WoWFrame
+    ---@field frame Frame
     ---@field selectedDate {year:integer, month:integer, day:integer}
     ---@field OnChange fun(picker:DmsDatePicker, year:integer, month:integer, day:integer)|nil
     ---@field dropdownYear DmsDropdown

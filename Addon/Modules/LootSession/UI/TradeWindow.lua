@@ -42,7 +42,7 @@ local function TableClicked(rowFrame, cellFrame, data, cols, row, realrow, colum
     return false
 end
 
-local rangeUpdateTimer = nil ---@type TimerHandle?
+local rangeUpdateTimer = nil ---@type FunctionContainer?
 
 ---Update table and start update timer until frame is hidden.
 ---@param ignoreIfTimerRunning boolean? If true don't update or start new timer if timer is already running.

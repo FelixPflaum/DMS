@@ -13,11 +13,7 @@ end
 
 local function TriggerRosterUpdate()
     Env:PrintDebug("Trigger GUILD_ROSTER_UPDATE")
-    if GuildRoster then
-        GuildRoster()
-    else
-        C_GuildInfo.GuildRoster()
-    end
+    C_GuildInfo.GuildRoster()
     --C_Timer.After(600, function()
     --    TriggerRosterUpdate()
     --end)

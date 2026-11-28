@@ -21,7 +21,7 @@ local function SendRaidOrGroup(message)
     elseif IsInGroup() then
         channel = "PARTY"
     end
-    SendChatMessage(message, channel)
+    C_ChatInfo.SendChatMessage(message, channel)
 end
 
 --------------------------------------------------------------------------

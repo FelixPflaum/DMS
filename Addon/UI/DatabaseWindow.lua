@@ -22,9 +22,9 @@ local NON_CONTENT_HEIGHT = 28
 
 local mainWindow ---@type DbWindow
 local state = "none" ---@type StateKey
-local tabs = {} ---@type table<StateKey, {frame:WoWFrame, button:WoWFrameButton, updateFunc:fun()}>
+local tabs = {} ---@type table<StateKey, {frame:Frame, button:Button, updateFunc:fun()}>
 
-local lastTabButton = nil ---@type WoWFrameButton?
+local lastTabButton = nil ---@type Button?
 
 local function Script_Close()
     mainWindow:Hide()
@@ -50,7 +50,7 @@ end
 
 ---Add tab to DB window.
 ---@param tabId StateKey
----@param contentFrame WoWFrame
+---@param contentFrame Frame
 ---@param buttonText string
 ---@param updateFunc fun()
 ---@param extraYOffset number?
@@ -111,7 +111,7 @@ local DEFAULT_MAX_DATE_RANGE = 60 * 86400
 ---@field Trigger fun(self:DBFilterChangedEvent)
 
 ---@class (exact) DBWindowFilter
----@field frame WoWFrame
+---@field frame Frame
 ---@field Date DBWindowDateFilter
 ---@field Name DBWindowNameFilter
 ---@field Loot DBWindowLootFilter
@@ -128,11 +128,11 @@ local function CellUpdateTimeStampDate(rowFrame, cellFrame, data, cols, row, rea
     cellFrame.text:SetText(date("%Y-%m-%d", timeStamp) --[[@as string]])
 end
 
----@param parent WoWFrame
+---@param parent Frame
 ---@param onChange fun()
 local function CreateDateFilter(parent, onChange)
     ---@class (exact) DBWindowDateFilter
-    ---@field frame WoWFrame
+    ---@field frame Frame
     ---@field timestampFrom integer
     ---@field timestampTo integer
     local dateFilter = {
@@ -208,7 +208,7 @@ local function CreateDateFilter(parent, onChange)
 
     ---@param ts integer
     local function DateFromTimestamp(ts)
-        local td = date("*t", ts) ---@cast td ostimeInput
+        local td = date("*t", ts) ---@cast td osdate
         return td.year, td.month, td.day
     end
 
@@ -266,7 +266,7 @@ local function CreateDateFilter(parent, onChange)
         local low = 2524604400
         for _, v in ipairs(stable.data) do
             ts = v[columnIndex]
-            td = date("*t", ts) ---@cast td ostimeInput
+            td = date("*t", ts) ---@cast td osdateparam
             td.hour = 0
             td.min = 0
             td.sec = 0
@@ -288,11 +288,11 @@ local function CreateDateFilter(parent, onChange)
     return dateFilter
 end
 
----@param parent WoWFrame
+---@param parent Frame
 ---@param onChange fun()
 local function CreateNameFilter(parent, onChange)
     ---@class (exact) DBWindowNameFilter
-    ---@field frame WoWFrame
+    ---@field frame Frame
     ---@field value string
     local nameFilter = {
         frame = CreateFrame("Frame", nil, parent),
@@ -332,11 +332,11 @@ local function CreateNameFilter(parent, onChange)
     return nameFilter
 end
 
----@param parent WoWFrame
+---@param parent Frame
 ---@param onChange fun()
 local function CreateLootFilter(parent, onChange)
     ---@class (exact) DBWindowLootFilter
-    ---@field frame WoWFrame
+    ---@field frame Frame
     ---@field classesSelected table<integer,boolean>
     ---@field responsesSelected table<string,boolean>
     local lootFilter = {
@@ -573,7 +573,7 @@ local confirmDeleteDialogData = {
     },
 }
 
----@param parent WoWFrame
+---@param parent Frame
 local function CreateAddPlayerForm(parent)
     local addForm = CreateFrame("Frame", nil, parent)
     do
@@ -661,11 +661,11 @@ local function CreateAddPlayerForm(parent)
     end
 end
 
----@param parent WoWFrame
+---@param parent Frame
 local function CreatePlayerEditForm(parent)
     assert(playerEditFrame == nil, "playerEditFrame already created!")
 
-    ---@class PlayerEditFrame : WoWFrame
+    ---@class PlayerEditFrame : Frame
     local peframe = CreateFrame("Frame", nil, parent)
 
     local heading = peframe:CreateFontString(nil, "OVERLAY", "GameFontNormal")

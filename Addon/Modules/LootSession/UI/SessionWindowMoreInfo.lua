@@ -38,9 +38,9 @@ local function SetItemRowContent(self, response, age, name)
     self:SetWidth(self.ItemResponse:GetWidth() + self.ItemAge:GetWidth() + self.ItemName:GetWidth())
 end
 
----@param parent WoWFrame
+---@param parent Frame
 local function CreateLastItemRow(parent)
-    ---@class SessionWindowMoreInfoPanelItemRowFrame : WoWFrame
+    ---@class SessionWindowMoreInfoPanelItemRowFrame : Frame
     local itemRow = CreateFrame("Frame", nil, parent)
     itemRow.ItemResponse = itemRow:CreateFontString(nil, "OVERLAY", textFont)
     itemRow.ItemResponse:SetPoint("TOPLEFT", 0, 0)
@@ -137,9 +137,9 @@ local function SetItemResponseCountContent(self, response, count)
     self:SetWidth(self.ItemResponse:GetWidth() + self.Count:GetWidth())
 end
 
----@param parent WoWFrame
+---@param parent Frame
 local function CreateItemResponseCountRow(parent)
-    ---@class SessionWindowMoreInfoPanelResponseRowFrame : WoWFrame
+    ---@class SessionWindowMoreInfoPanelResponseRowFrame : Frame
     local responseRow = CreateFrame("Frame", nil, parent)
     responseRow.ItemResponse = responseRow:CreateFontString(nil, "OVERLAY", textFont)
     responseRow.ItemResponse:SetPoint("TOPLEFT", 0, 0)
@@ -228,9 +228,9 @@ local function FitContent(self)
     self:SetHeight(height)
 end
 
----@param parent WoWFrame
+---@param parent Frame
 local function CreateBaseFrame(parent)
-    ---@class SessionWindowMoreInfoPanelFrame : WoWFrame
+    ---@class SessionWindowMoreInfoPanelFrame : Frame
     local frame = CreateFrame("Frame", nil, parent)
     frame:SetSize(250, 400)
     frame:Hide()
@@ -352,7 +352,7 @@ local function SetPlayer(self, name)
     self.frame:Show()
 end
 
----@param parent WoWFrame
+---@param parent Frame
 local function CreateMoreInfoPanel(parent)
     ---@class (exact) SessionWindowMoreInfo
     ---@field frame SessionWindowMoreInfoPanelFrame

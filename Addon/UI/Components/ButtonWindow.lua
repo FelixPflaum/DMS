@@ -3,7 +3,7 @@ local Env = select(2, ...)
 
 local LibWindow = LibStub("LibWindow-1.1")
 
----@class DefaultPanelTemplate : WoWFrame
+---@class DefaultPanelTemplate : Frame
 ---@field NineSlice any
 ---@field Bg Texture
 
@@ -12,7 +12,7 @@ local LibWindow = LibStub("LibWindow-1.1")
 ---@param onClick fun(button:ButtonWindowLeftButton)
 local function AddLeftButton(self, text, onClick)
     if not self.LeftButton then
-        ---@class ButtonWindowLeftButton : WoWFrameButton
+        ---@class ButtonWindowLeftButton : Button
         local button = CreateFrame("Button", nil, self, "UIPanelButtonTemplate")
         button:SetSize(80, 22)
         button:SetPoint("BOTTOMLEFT", 7, 6)
@@ -34,7 +34,7 @@ end
 ---@param onClick fun(button:ButtonWindowLeftButton)
 local function AddRightButton(self, text, onClick)
     if not self.RightButton then
-        ---@class ButtonWindowRightButton : WoWFrameButton
+        ---@class ButtonWindowRightButton : Button
         local button = CreateFrame("Button", nil, self, "UIPanelButtonTemplate")
         button:SetSize(80, 22)
         button:SetPoint("BOTTOMRIGHT", -3, 6)
@@ -126,7 +126,7 @@ local function CreateButtonWindow(name, title, width, height, topInsetOffset, ha
 
     ---@param self ButtonWindow
     ---@param point FramePoint
-    ---@param rel WoWFrame
+    ---@param rel Frame
     ---@param relPoint FramePoint
     ---@param x number
     ---@param y number

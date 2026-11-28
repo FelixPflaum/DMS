@@ -165,5 +165,6 @@ function Env.UnitNameForever(unit)
         if first == nil then return nil end
         return first .. " " .. last
     end
-    return UnitName(unit)
+    local unitName = UnitName(unit)
+    return unitName
 end
