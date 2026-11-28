@@ -21,6 +21,220 @@ local function MakeHackySpacer(order)
     }
 end
 
+local function ValidateWeight(_, value)
+    local weight = tonumber(value)
+    if weight and weight >= 0 and weight < math.huge then return true end
+    return L["Enter a non-negative percentage."]
+end
+
+local function CreateSlotWeightOptions(order, OptionChanged)
+    local selectedSlot = Enum.InventoryType.IndexHeadType
+    local slots = {}
+    for key, slot in pairs(Enum.InventoryType) do
+        local name = C_Item.GetItemInventorySlotInfo(slot)
+        slots[slot] = name and name ~= "" and name or key
+    end
+    -- Robes have their own weight even though they equip in the chest slot.
+    if Enum.InventoryType.IndexRobeType then
+        slots[Enum.InventoryType.IndexRobeType] = L["Robe"]
+    end
+
+    local function GetWeight()
+        return Env.settings.lootSession.slotWeights[selectedSlot]
+    end
+
+    local function EditWeight()
+        local weight = GetWeight()
+        if not weight then
+            weight = { default = 100, classOverrides = {} }
+            Env.settings.lootSession.slotWeights[selectedSlot] = weight
+        end
+        return weight
+    end
+
+    local args = {
+        slot = {
+            order = 1,
+            type = "select",
+            name = L["Inventory Slot"],
+            values = slots,
+            get = function() return selectedSlot end,
+            set = function(_, value) selectedSlot = value end,
+        },
+        defaultWeight = {
+            order = 2,
+            type = "input",
+            name = L["Default Weight (%)"],
+            desc = L["100% uses the base point cost."],
+            validate = ValidateWeight,
+            get = function()
+                local weight = GetWeight()
+                return tostring(weight and weight.default or 100)
+            end,
+            set = function(_, value)
+                EditWeight().default = tonumber(value)
+                OptionChanged()
+            end,
+        },
+        resetSlot = {
+            order = 3,
+            type = "execute",
+            name = L["Reset Slot Weights"],
+            disabled = function() return GetWeight() == nil end,
+            func = function()
+                Env.settings.lootSession.slotWeights[selectedSlot] = nil
+                OptionChanged()
+            end,
+        },
+        classOverrides = {
+            order = 4,
+            type = "group",
+            inline = true,
+            name = L["Class Weights (%)"],
+            args = {},
+        },
+    }
+    for index = 1, GetNumClasses() do
+        local className, _, classId = GetClassInfo(index)
+        if classId then
+            args.classOverrides.args["class" .. classId] = {
+                order = index,
+                type = "input",
+                name = className,
+                desc = L["Leave blank to use the default slot weight."],
+                validate = function(info, value)
+                    if value:match("^%s*$") then return true end
+                    return ValidateWeight(info, value)
+                end,
+                get = function()
+                    local weight = GetWeight()
+                    return tostring(weight and weight.classOverrides[classId] or "")
+                end,
+                set = function(_, value)
+                    local override = tonumber(value)
+                    local weight = override and EditWeight() or GetWeight()
+                    if weight then
+                        weight.classOverrides[classId] = override
+                        OptionChanged()
+                    end
+                end,
+            }
+        end
+    end
+
+    return { order = order, type = "group", name = L["Slot Weights"], args = args }
+end
+
+local function CreateItemOverrideOptions(order, OptionChanged)
+    local selectedItem
+
+    local function ParseItemId(value)
+        local itemId = tonumber(value:match("^%s*(%d+)%s*$")) or Env.Item.GetIdFromLink(value)
+        if itemId and itemId > 0 and itemId <= 2147483647 then return itemId end
+    end
+
+    local function GetOverride()
+        return Env.settings.lootSession.itemOverrides[selectedItem]
+    end
+
+    return {
+        order = order,
+        type = "group",
+        name = L["Item Overrides"],
+        args = {
+            addItem = {
+                order = 1,
+                type = "input",
+                name = L["Add Item"],
+                desc = L["Enter an item ID or paste an item link."],
+                validate = function(_, value)
+                    return ParseItemId(value) ~= nil or L["Enter a valid item ID or item link."]
+                end,
+                get = function() return "" end,
+                set = function(_, value)
+                    selectedItem = ParseItemId(value)
+                    local overrides = Env.settings.lootSession.itemOverrides
+                    if not overrides[selectedItem] then
+                        overrides[selectedItem] = { weightMult = 100, disabledCats = {} }
+                        OptionChanged()
+                    end
+                end,
+            },
+            item = {
+                order = 2,
+                type = "select",
+                name = L["Item"],
+                values = function()
+                    local items = {}
+                    for itemId in pairs(Env.settings.lootSession.itemOverrides) do
+                        local name = C_Item.GetItemInfo(itemId)
+                        items[itemId] = name and ("%s (%d)"):format(name, itemId) or tostring(itemId)
+                    end
+                    return items
+                end,
+                get = function() return selectedItem end,
+                set = function(_, value) selectedItem = value end,
+            },
+            removeItem = {
+                order = 3,
+                type = "execute",
+                name = L["Remove Override"],
+                disabled = function() return GetOverride() == nil end,
+                func = function()
+                    Env.settings.lootSession.itemOverrides[selectedItem] = nil
+                    selectedItem = nil
+                    OptionChanged()
+                end,
+            },
+            weightMult = {
+                order = 4,
+                type = "input",
+                name = L["Item Weight (%)"],
+                hidden = function() return GetOverride() == nil end,
+                validate = ValidateWeight,
+                get = function() return tostring(GetOverride().weightMult) end,
+                set = function(_, value)
+                    GetOverride().weightMult = tonumber(value)
+                    OptionChanged()
+                end,
+            },
+            disabledCats = {
+                order = 5,
+                type = "multiselect",
+                name = L["Disabled Responses"],
+                hidden = function() return GetOverride() == nil end,
+                values = function()
+                    local categories = {}
+                    local settings = Env.settings.lootSession
+                    for index = 1, settings.responseCount do
+                        local name = settings.responseButtons[index].response
+                        categories[name] = name
+                    end
+                    for _, name in ipairs(GetOverride().disabledCats) do
+                        categories[name] = name
+                    end
+                    return categories
+                end,
+                get = function(_, name)
+                    return tIndexOf(GetOverride().disabledCats, name) ~= nil
+                end,
+                set = function(_, name, disabled)
+                    local categories = GetOverride().disabledCats
+                    local index = tIndexOf(categories, name)
+                    if disabled and not index then
+                        table.insert(categories, name)
+                    elseif not disabled and index then
+                        table.remove(categories, index)
+                    else
+                        return
+                    end
+                    OptionChanged()
+                end,
+            },
+        },
+    }
+end
+
 local function CreateOptionTable()
     local MAX_RESPONSE_BUTTONS = 8
     local ORDER_LAST_RESPONSE_BUTTON = 100
@@ -175,6 +389,8 @@ local function CreateOptionTable()
                         max = MAX_RESPONSE_BUTTONS,
                         step = 1,
                     },
+                    slotWeights = CreateSlotWeightOptions(ORDER_LAST_RESPONSE_BUTTON + 1, OptionChanged),
+                    itemOverrides = CreateItemOverrideOptions(ORDER_LAST_RESPONSE_BUTTON + 2, OptionChanged),
                 }
             },
             pointDistributionGroup = {
