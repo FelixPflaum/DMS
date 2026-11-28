@@ -240,6 +240,7 @@ Env:RegisterEvent("UI_INFO_MESSAGE", function(errType, msg)
                 if itemList[i].receiver == currentTrade.target and itemList[i].itemId == tradedItemId then
                     table.remove(itemList, i)
                     LogDebug("Removed item", i, tradedItemId)
+                    break
                 end
             end
         end

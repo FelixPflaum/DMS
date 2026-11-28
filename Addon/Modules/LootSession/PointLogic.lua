@@ -129,7 +129,10 @@ function PointLogic.ShouldDeductPoints(hostItem, winnerItemResponse, winnerCurre
             local ir = itemResponse.response
             -- Have other need or point roll.
             if ir and (ir.isNeedRoll or ir.isPointsRoll) then
-                local removedPoints = costInfo.effFlatCost + (winnerCurrentPoints - costInfo.effFlatCost) * (costInfo.effPctCost / 100)
+                local removedPoints = costInfo.effFlatCost
+                if winnerCurrentPoints > 0 then
+                    removedPoints = removedPoints + winnerCurrentPoints * (costInfo.effPctCost / 100)
+                end
                 dd.removePoints = math.ceil(removedPoints)
                 return dd, "contested"
             end

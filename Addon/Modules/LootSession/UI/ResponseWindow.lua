@@ -263,7 +263,7 @@ local function SetitemAtPosition(posIndex, item, currentPoints)
             local display = response.displayString
             if itemCostInfo.effFlatCost > 0 and itemCostInfo.effPctCost > 0 then
                 display = display .. (" |cFF777777(%d + %.1f%%)"):format(itemCostInfo.effFlatCost, itemCostInfo.effPctCost)
-            elseif itemCostInfo.effFlatCost > 0 or itemCostInfo.effPctCost > 0 then
+            elseif itemCostInfo.effFlatCost > 0 then
                 display = display .. (" |cFF777777(%d)"):format(itemCostInfo.effFlatCost)
             elseif itemCostInfo.effPctCost > 0 then
                 display = display .. (" |cFF777777(%.1f%%)"):format(itemCostInfo.effPctCost)

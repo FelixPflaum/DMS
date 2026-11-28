@@ -126,7 +126,7 @@ function InitClient(hostName, guid, responses, costWeights, itemOverrides, hostT
 
     local timeoffset = time() - hostTime
     if math.abs(timeoffset) > MAX_TIME_OFFSET_TO_IGNORE then
-        Env:PrintWarn(L["%d seconds time offeset to host."]:format(Client.timeOffset))
+        Env:PrintWarn(L["%d seconds time offeset to host."]:format(timeoffset))
         Client.timeOffset = timeoffset
     else
         Client.timeOffset = 0
