@@ -231,6 +231,7 @@ end)
 ---------------------------------------------------------------------------
 
 local DoWhenItemInfoReady = Env.Item.DoWhenItemInfoReady
+local GetItemCosts = Env.PointLogic.GetItemCosts
 
 ---Show item at given position.
 ---@param posIndex integer
@@ -251,12 +252,24 @@ local function SetitemAtPosition(posIndex, item, currentPoints)
             rif:SetItemData(item.itemId, itemLink, infoText, item.startTime, item.endTime)
         end)
 
+    local playerClassId = select(3, UnitClass("player"))
     local buttonWidth = 0
     local nextBtnIndex = 1
     for _, response in ipairs(responsesOrdered) do
-        if not response.noButton then
+        local itemOverride = Client.itemOverrides[item.itemId]
+        local catDisabledForItem = itemOverride and itemOverride.disabledCats[response.id] == true
+        if not response.noButton and not catDisabledForItem then
+            local itemCostInfo = GetItemCosts(response, Client.costWeights, Client.itemOverrides, item.itemId, playerClassId)
+            local display = response.displayString
+            if itemCostInfo.effFlatCost > 0 and itemCostInfo.effPctCost > 0 then
+                display = display .. (" |cFF777777(%d + %.1f%%)"):format(itemCostInfo.effFlatCost, itemCostInfo.effPctCost)
+            elseif itemCostInfo.effFlatCost > 0 or itemCostInfo.effPctCost > 0 then
+                display = display .. (" |cFF777777(%d)"):format(itemCostInfo.effFlatCost)
+            elseif itemCostInfo.effPctCost > 0 then
+                display = display .. (" |cFF777777(%.1f%%)"):format(itemCostInfo.effPctCost)
+            end
             local button = rif:GetResponseButton(nextBtnIndex)
-            button:SetResponse(response.displayString, item.guid, response.id, response.isPointsRoll, response.minPointsNeeded <= currentPoints)
+            button:SetResponse(display, item.guid, response.id, response.isPointsRoll, response.minPointsNeeded <= currentPoints)
             nextBtnIndex = nextBtnIndex + 1
             buttonWidth = buttonWidth + button:GetWidth() + ITEM_ROLL_FRAME_BUTTON_MARGIN
             button:Show()

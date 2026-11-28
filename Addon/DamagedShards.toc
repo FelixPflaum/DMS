@@ -2,7 +2,7 @@
 ## Title: Damaged |cFFa60e53Shards
 ## IconTexture: Interface\AddOns\DamagedShards\UI\img\logo_trans.png
 ## Author: coolmodi
-## Version: 0.2.20
+## Version: 0.3
 ## Notes: 
 ## SavedVariables: DMS_Settings, DMS_Database, DMS_Backups, DMS_Logs, DMS_Trades, DMS_MData
 

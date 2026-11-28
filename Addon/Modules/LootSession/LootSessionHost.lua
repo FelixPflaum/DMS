@@ -83,6 +83,7 @@ local itemCount = 0
 local candidates = {} ---@type table<string, SessionHost_Candidate>
 local responses ---@type LootResponses
 local costWeights ---@type LootSessionInvTypeCostWeights
+local itemOverrides ---@type LootSessionItemCostOverrides
 local lastStartResend = 0
 local rollTimeout = 100
 local isTestMode = false
@@ -94,6 +95,7 @@ local function InitHost(target)
     targetChannelType = target
     responses = Env.Session.CreateLootResponses()
     costWeights = Env.Session.CreateInvTypeCostWeights()
+    itemOverrides = Env.Session.CreateItemOverrides(responses)
     candidates = {}
     Host.isRunning = true
     itemCount = 0
@@ -109,7 +111,7 @@ local function InitHost(target)
     LogDebug("Session GUID", Host.guid)
 
     Comm:HostSetCurrentTarget(targetChannelType)
-    Comm.Send.HMSG_SESSION_START(Host.guid, responses.responses, costWeights)
+    Comm.Send.HMSG_SESSION_START(Host.guid, responses.responses, costWeights, itemOverrides)
 
     Host:UpdateCandidateList()
     timers:StartUnique(UPDATE_TIMER_KEY, UPDATE_TIME, "TimerUpdate", Host)
@@ -519,7 +521,7 @@ function Host:AwardItem(itemGuid, candidateName)
             chosenResponse, responses.responses)
         if doesCount then
             pointSnapshop = MakePointsSnapshot(item)
-            local pointDeductData, reason = Env.PointLogic.ShouldDeductPoints(item, itemResponse, candidate.currentPoints, costWeights)
+            local pointDeductData, reason = Env.PointLogic.ShouldDeductPoints(item, itemResponse, candidate.currentPoints, costWeights, itemOverrides)
             if pointDeductData then
                 if reason == "contested" then
                     pointUsageReason = L["Contested item won with points."]
@@ -529,7 +531,12 @@ function Host:AwardItem(itemGuid, candidateName)
                 pointsUsed = pointDeductData.removePoints
                 candidate.currentPoints = candidate.currentPoints - pointsUsed
                 if pointsUsed > 0 then
-                    pointUsageDetails = L["Basecosts: %d and %d%% || Slot multiplier: %d%%"]:format(pointDeductData.baseCostFlat, pointDeductData.baseCostPct, pointDeductData.slotCostMultPct)
+                    pointUsageDetails = L["Base cost %d + %d%% with "]:format(pointDeductData.baseCostFlat, pointDeductData.baseCostPct)
+                    if pointDeductData.isItemOverride then
+                        pointUsageDetails = pointUsageDetails .. L["item multiplier %d%%"]:format(pointDeductData.costMultPct)
+                    else
+                        pointUsageDetails = pointUsageDetails .. L["slot multiplier %d%%"]:format(pointDeductData.costMultPct)
+                    end
                     if not candidate.isFake then
                         if not Env.Database:GetPlayer(candidate.name) then
                             Env.Database:AddPlayer(candidate.name, candidate.classId)
@@ -874,7 +881,7 @@ local function ResendStart()
     if not Host.isRunning then return end
     lastStartResend = GetTime()
     LogDebug("Resending start")
-    Comm.Send.HMSG_SESSION_START_RESEND(Host.guid, responses.responses, costWeights, candidates, items)
+    Comm.Send.HMSG_SESSION_START_RESEND(Host.guid, responses.responses, costWeights, itemOverrides, candidates, items)
 end
 
 Comm.Events.CMSG_RESEND_START:RegisterCallback(function(sender)

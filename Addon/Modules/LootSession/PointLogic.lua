@@ -26,6 +26,67 @@ function PointLogic.DoesRollCountAsPointRoll(pointCount, response, responseList)
     return true, response
 end
 
+---@param costWeights LootSessionInvTypeCostWeights
+---@param itemOverrides LootSessionItemCostOverrides
+---@param itemId integer
+---@param classId integer
+local function GetItemMultiplier(costWeights, itemOverrides, itemId, classId)
+    local itemOverride = itemOverrides[itemId]
+    if itemOverride then
+        return itemOverride.costMult, true
+    end
+
+    local invType = C_Item.GetItemInventoryTypeByID(itemId)
+    if invType == nil then
+        local errMsg = ("InvType for item %d not available!")
+        Env:PrintError(errMsg)
+        error(errMsg)
+    end
+
+    if not costWeights[invType] then
+        return 100, false
+    end
+
+    local slotWeight = costWeights[invType]
+    local winnerClass = classId
+    if slotWeight.classOverrides[winnerClass] then
+        return slotWeight.classOverrides[winnerClass], false
+    else
+        return slotWeight.default, false
+    end
+end
+
+---@class (exact) PointCostInfo
+---@field effFlatCost integer
+---@field effPctCost number
+---@field flatCost integer
+---@field pctCost integer
+---@field multPct integer
+---@field isItemOverride boolean
+
+---@param response LootResponse
+---@param costWeights LootSessionInvTypeCostWeights
+---@param itemOverrides LootSessionItemCostOverrides
+---@param itemId integer
+---@param classId integer
+---@return PointCostInfo
+function PointLogic.GetItemCosts(response, costWeights, itemOverrides, itemId, classId)
+    local multPct, isItemOverride = GetItemMultiplier(costWeights, itemOverrides, itemId, classId)
+    local flatCost = response.baseCostFlat
+    local pctCost = response.baseCostPct
+    local mult = multPct / 100
+    local effFlatCost = math.floor(flatCost * mult + 0.5)
+    local effPctCost = math.floor(pctCost * mult + 0.5)
+    return {
+        effFlatCost = effFlatCost,
+        effPctCost = effPctCost,
+        flatCost = flatCost,
+        pctCost = pctCost,
+        multPct = multPct,
+        isItemOverride = isItemOverride
+    }
+end
+
 ---@alias DeductReason
 ---| "contested" Other point or need rolls exist for the item.
 ---| "uncontested" This is the only need roll on the item
@@ -35,48 +96,31 @@ end
 ---@field removePoints integer
 ---@field baseCostFlat integer
 ---@field baseCostPct integer
----@field slotCostMultPct integer
+---@field costMultPct integer
+---@field isItemOverride boolean
 
 ---Get how many points should be removed from the given winner.
 ---@param hostItem SessionHost_Item
 ---@param winnerItemResponse SessionHost_ItemResponse
 ---@param winnerCurrentPoints integer
 ---@param costWeights LootSessionInvTypeCostWeights
+---@param itemOverrides LootSessionItemCostOverrides
 ---@return PointDeductData? pointsToDeduct Data about points to deduct, nil if not a point roll.
 ---@return DeductReason reason
-function PointLogic.ShouldDeductPoints(hostItem, winnerItemResponse, winnerCurrentPoints, costWeights)
+function PointLogic.ShouldDeductPoints(hostItem, winnerItemResponse, winnerCurrentPoints, costWeights, itemOverrides)
     if not winnerItemResponse.response or not winnerItemResponse.response.isPointsRoll then
         return nil, "notPointRoll"
     end
 
-    local multPct = 100
-
-    local invType = C_Item.GetItemInventoryTypeByID(hostItem.itemId)
-    if invType == nil then
-        local errMsg = ("InvType for item %d not available!")
-        Env:PrintError(errMsg)
-        error(errMsg)
-    end
-
-    if costWeights[invType] then
-        local slotWeight = costWeights[invType]
-        local winnerClass = winnerItemResponse.candidate.classId
-        if slotWeight.classOverrides[winnerClass] then
-            multPct = slotWeight.classOverrides[winnerClass]
-        else
-            multPct = slotWeight.default
-        end
-    end
-
-    local flatCost = winnerItemResponse.response.baseCostFlat
-    local pctCost = winnerItemResponse.response.baseCostPct
+    local costInfo = PointLogic.GetItemCosts(winnerItemResponse.response, costWeights, itemOverrides, hostItem.itemId, winnerItemResponse.candidate.classId)
 
     ---@type PointDeductData
     local dd = {
         removePoints = 0,
-        baseCostFlat = flatCost,
-        baseCostPct = pctCost,
-        slotCostMultPct = multPct,
+        baseCostFlat = costInfo.flatCost,
+        baseCostPct = costInfo.pctCost,
+        costMultPct = costInfo.multPct,
+        isItemOverride = costInfo.isItemOverride,
     }
 
     -- Look for another point or need roll
@@ -85,8 +129,7 @@ function PointLogic.ShouldDeductPoints(hostItem, winnerItemResponse, winnerCurre
             local ir = itemResponse.response
             -- Have other need or point roll.
             if ir and (ir.isNeedRoll or ir.isPointsRoll) then
-                local removedPoints = flatCost + (winnerCurrentPoints - flatCost) * (pctCost / 100)
-                removedPoints = removedPoints * (multPct / 100)
+                local removedPoints = costInfo.effFlatCost + (winnerCurrentPoints - costInfo.effFlatCost) * (costInfo.effPctCost / 100)
                 dd.removePoints = math.ceil(removedPoints)
                 return dd, "contested"
             end

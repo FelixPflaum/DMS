@@ -270,17 +270,20 @@ do
     ---@field commVersion integer
     ---@field responses LootResponse[]
     ---@field costWeights LootSessionInvTypeCostWeights
+    ---@field itemOverrides LootSessionItemCostOverrides
     ---@field hostTime integer
 
     ---@param guid string
     ---@param responses LootResponse[]
     ---@param costWeights LootSessionInvTypeCostWeights
-    function Sender.HMSG_SESSION_START(guid, responses, costWeights)
+    ---@param itemOverrides LootSessionItemCostOverrides
+    function Sender.HMSG_SESSION_START(guid, responses, costWeights, itemOverrides)
         local p = { ---@type Packet_HMSG_SESSION_START
             guid = guid,
             commVersion = COMM_VERSION,
             responses = responses,
             costWeights = costWeights,
+            itemOverrides = itemOverrides,
             hostTime = time(),
         }
         SendToClients(OPCODES.HMSG_SESSION_START, p)
@@ -581,15 +584,17 @@ do
     ---@param guid string
     ---@param responses LootResponse[]
     ---@param costWeights LootSessionInvTypeCostWeights
+    ---@param itemOverrides LootSessionItemCostOverrides
     ---@param candidates table<string,SessionHost_Candidate>
     ---@param items table<string, SessionHost_Item>
-    function Sender.HMSG_SESSION_START_RESEND(guid, responses, costWeights, candidates, items)
+    function Sender.HMSG_SESSION_START_RESEND(guid, responses, costWeights, itemOverrides, candidates, items)
         local p = { ---@type Packet_HMSG_SESSION_START_RESEND
             startPck = {
                 guid = guid,
                 commVersion = COMM_VERSION,
                 responses = responses,
                 costWeights = costWeights,
+                itemOverrides = itemOverrides,
                 hostTime = time(),
             },
             candidates = {},

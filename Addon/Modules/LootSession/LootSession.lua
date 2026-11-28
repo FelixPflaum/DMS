@@ -179,6 +179,17 @@ function LootResponses:GetResponse(id)
     return self.responses[id]
 end
 
+---Get response by display name.
+---@param display string
+---@return LootResponse|nil response Data for the response if display name is valid.
+function LootResponses:GetResponseByName(display)
+    for _,v in pairs(self.responses) do
+        if v.displayString == display then
+            return v
+        end
+    end
+end
+
 ---Get pass response.
 function LootResponses:GetPass()
     return self.responses[RESPONSE_ID_PASS]
@@ -262,6 +273,33 @@ function Env.Session.CreateInvTypeCostWeights()
         end
     end
     return weights
+end
+
+---@class LootSessionItemCostOverride
+---@field costMult number
+---@field disabledCats table<integer,boolean>
+
+---@alias LootSessionItemCostOverrides table<integer, LootSessionItemCostOverride>
+
+---Create a copy of current item override settings for a loot session.
+---@param responses LootResponses
+---@return LootSessionItemCostOverrides
+function Env.Session.CreateItemOverrides(responses)
+    ---@type LootSessionItemCostOverrides
+    local overrides = {}
+    for itemId, entry in pairs(Env.settings.lootSession.itemOverrides) do
+        overrides[itemId] = {
+            costMult = entry.weightMult,
+            disabledCats = {},
+        }
+        for _, name in ipairs(entry.disabledCats) do
+            local response = responses:GetResponseByName(name)
+            if response then
+                overrides[itemId].disabledCats[response.id] = true
+            end
+        end
+    end
+    return overrides
 end
 
 ----------------------------------------------------------------------------
