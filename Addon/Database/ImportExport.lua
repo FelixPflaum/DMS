@@ -224,10 +224,10 @@ local function Import(data)
         Env.settings.pointDistrib.raidCompleteDefaultPoints = settings.endPoints
 
         Env.settings.lootSession.responseButtons = {}
-        table.sort(settings.rollCats, function (a, b)
+        table.sort(settings.rollCats, function(a, b)
             return a.ordernum > b.ordernum
         end)
-        for k,v in ipairs(settings.rollCats) do
+        for k, v in ipairs(settings.rollCats) do
             table.insert(Env.settings.lootSession.responseButtons, {
                 response = v.name,
                 color = Env.UI.ColorArrayFromHex(v.color),
@@ -240,28 +240,26 @@ local function Import(data)
 
         Env.settings.lootSession.responseCount = #settings.rollCats
 
-        --[[ 
-            TODO: Add settings for weights and overrides in Env.settings.lootSession, then add import code.
-            TS types of incoming settings data for reference:
+        Env.settings.lootSession.slotWeights = {}
+        for _, weight in ipairs(settings.slotWeights) do
+            ---@type InvTypeWeightEntry
+            local newEntry = {
+                default = weight.default,
+                classOverrides = {}
+            }
+            for _, override in ipairs(weight.classOverrides) do
+                newEntry.classOverrides[override.classId] = override.mult
+            end
+            Env.settings.lootSession.slotWeights[weight.slot] = newEntry
+        end
 
-            settings.slotWeights: AddonCostWeight[]
-
-            type AddonCostWeight = {
-                slot: number;
-                default: number;
-                classOverrides: { classId: number; mult: number }[];
-            };
-
-            slots are WoW API Enum.InventoryType for display purposes, see https://warcraft.wiki.gg/wiki/Enum.InventoryType
-
-            settings.itemOverrides: AddonItemOverride[]
-
-            type AddonItemOverride = {
-                itemId: number;
-                disabledCats: string[];
-                weightMult: number;
-            };
-        ]]
+        Env.settings.lootSession.itemOverrides = {}
+        for _, itemOverride in ipairs(settings.itemOverrides) do
+            Env.settings.lootSession.itemOverrides[itemOverride.itemId] = {
+                disabledCats = itemOverride.disabledCats,
+                weightMult = itemOverride.weightMult,
+            }
+        end
     end
 end
 

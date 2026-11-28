@@ -234,6 +234,37 @@ function Env.Session.CreateLootClientResponsesFromComm(list)
 end
 
 ----------------------------------------------------------------------------
+--- InventoryType cost weights
+--- Host decides these. Static on a per session basis.
+--- All data needs to be communicated on session init.
+----------------------------------------------------------------------------
+
+---@class (exact) InvTypeCostWeight
+---@field invType Enum.InventoryType
+---@field default number
+---@field classOverrides table<integer, number>
+
+---@alias LootSessionInvTypeCostWeights table<Enum.InventoryType, InvTypeCostWeight>
+
+---Create a copy of current cost weight settings for a loot session.
+---@return LootSessionInvTypeCostWeights
+function Env.Session.CreateInvTypeCostWeights()
+    ---@type LootSessionInvTypeCostWeights
+    local weights = {}
+    for invType, entry in pairs(Env.settings.lootSession.slotWeights) do
+        weights[invType] = {
+            invType = invType,
+            default = entry.default,
+            classOverrides = {},
+        }
+        for classId, overrideMult in pairs(entry.classOverrides) do
+            weights[invType].classOverrides[classId] = overrideMult
+        end
+    end
+    return weights
+end
+
+----------------------------------------------------------------------------
 --- Misc
 ----------------------------------------------------------------------------
 

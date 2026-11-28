@@ -223,7 +223,7 @@ local function Script_AwardClick(self, candidateName, arg2)
     local item = Client.items[selectedItemGuid]
     local itemResp = Client.items[selectedItemGuid].responses[candidateName]
     if not item or not itemResp then return end
-    local errMsg, responseUsed, pointsUsed, pointUsageReason = Host:AwardItem(item.guid, candidateName)
+    local errMsg, responseUsed, pointsUsed, pointUsageReason, pointUsageDetails = Host:AwardItem(item.guid, candidateName)
     MSA_CloseDropDownMenus()
     if errMsg then
         Env:PrintError(L["Awarding item failed!"])
@@ -232,8 +232,15 @@ local function Script_AwardClick(self, candidateName, arg2)
         local reasonStr = responseUsed and responseUsed.displayString or itemResp.status.displayString
         DoWhenItemInfoReady(item.itemId, function(_, itemLink)
             if pointsUsed then
-                Host:SendMessageToTargetChannel(L["Awarded %s to %s for %s! Removed %d points."]:format(itemLink, candidateName,
-                    reasonStr, pointsUsed) .. " " .. pointUsageReason)
+                local msg = L["Awarded %s to %s for %s! Removed %d points."]:format(itemLink, candidateName, reasonStr, pointsUsed)
+                if pointUsageReason then
+                    msg = msg .. " " .. pointUsageReason
+                end
+                if pointsUsed > 0 and pointUsageDetails then
+                    msg = msg .. " (" .. pointUsageDetails .. ")"
+                end
+                print(msg)
+                Host:SendMessageToTargetChannel(msg)
             else
                 Host:SendMessageToTargetChannel(L["Awarded %s to %s for %s!"]:format(itemLink, candidateName, reasonStr))
             end
@@ -340,9 +347,9 @@ local function CreateStatusHeaders(f)
     sessionStatus:SetPoint("TOPRIGHT", clientsStatus, "TOPLEFT", -20, 0)
     sessionStatus:SetText("---")
 
-    local ownValueParent = (Env.IS_FOREVER or Env.IS_RETAIL) and frame.PortraitContainer.portrait or frame.portrait
-    local ownSanityValue = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge3Outline")
-    ownSanityValue:SetPoint("CENTER", ownValueParent, "CENTER", 0, 0)
+    local portraitParent = (Env.IS_FOREVER or Env.IS_RETAIL) and f.PortraitContainer or f
+    local ownSanityValue = portraitParent:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge3Outline")
+    ownSanityValue:SetPoint("CENTER", portraitParent.portrait, "CENTER")
     ownSanityValue:SetText("")
 
     -- Event Hooks

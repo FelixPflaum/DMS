@@ -8,6 +8,14 @@ Env.LogLevel = {
     VERBOSE = 3,
 }
 
+---@class (exact) InvTypeWeightEntry
+---@field default number
+---@field classOverrides table<integer, number>
+
+---@class (exact) ItemOverrideEntry
+---@field disabledCats string[]
+---@field weightMult number
+
 ---@class SettingsTable
 local defaultSettings = {
     firstStart = true,
@@ -41,6 +49,8 @@ local defaultSettings = {
         responseCount = 0,
         responseButtons = {}, ---@type {response:string, color:[number,number,number], costBaseFixed:number, costBasePercent:number, minPointsNeeded:number, isNeedRoll:boolean}[]
         unveilWaitAllRolls = false,
+        slotWeights = {}, ---@type table<Enum.InventoryType, InvTypeWeightEntry>
+        itemOverrides = {}, ---@type table<integer, ItemOverrideEntry>
     },
     pointDistrib = {
         worldBuffPoints = 1,

@@ -5,8 +5,8 @@ local L = Env:GetLocalization()
 local Net = Env.Net
 local UnitName = Env.UnitNameForever
 
-local COMM_SESSION_PREFIX = "DMSS"
-local COMM_VERSION = 5
+local COMM_SESSION_PREFIX = "DSS"
+local COMM_VERSION = 6
 
 ---@enum Opcode
 local OPCODES = {
@@ -269,15 +269,18 @@ do
     ---@field guid string
     ---@field commVersion integer
     ---@field responses LootResponse[]
+    ---@field costWeights LootSessionInvTypeCostWeights
     ---@field hostTime integer
 
     ---@param guid string
     ---@param responses LootResponse[]
-    function Sender.HMSG_SESSION_START(guid, responses)
+    ---@param costWeights LootSessionInvTypeCostWeights
+    function Sender.HMSG_SESSION_START(guid, responses, costWeights)
         local p = { ---@type Packet_HMSG_SESSION_START
             guid = guid,
             commVersion = COMM_VERSION,
             responses = responses,
+            costWeights = costWeights,
             hostTime = time(),
         }
         SendToClients(OPCODES.HMSG_SESSION_START, p)
@@ -577,14 +580,16 @@ do
 
     ---@param guid string
     ---@param responses LootResponse[]
+    ---@param costWeights LootSessionInvTypeCostWeights
     ---@param candidates table<string,SessionHost_Candidate>
     ---@param items table<string, SessionHost_Item>
-    function Sender.HMSG_SESSION_START_RESEND(guid, responses, candidates, items)
+    function Sender.HMSG_SESSION_START_RESEND(guid, responses, costWeights, candidates, items)
         local p = { ---@type Packet_HMSG_SESSION_START_RESEND
             startPck = {
                 guid = guid,
                 commVersion = COMM_VERSION,
                 responses = responses,
+                costWeights = costWeights,
                 hostTime = time(),
             },
             candidates = {},

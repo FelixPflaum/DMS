@@ -82,6 +82,7 @@ local items = {} ---@type table<string, SessionHost_Item>
 local itemCount = 0
 local candidates = {} ---@type table<string, SessionHost_Candidate>
 local responses ---@type LootResponses
+local costWeights ---@type LootSessionInvTypeCostWeights
 local lastStartResend = 0
 local rollTimeout = 100
 local isTestMode = false
@@ -92,6 +93,7 @@ local function InitHost(target)
     Host.guid = MakeGuid()
     targetChannelType = target
     responses = Env.Session.CreateLootResponses()
+    costWeights = Env.Session.CreateInvTypeCostWeights()
     candidates = {}
     Host.isRunning = true
     itemCount = 0
@@ -107,7 +109,7 @@ local function InitHost(target)
     LogDebug("Session GUID", Host.guid)
 
     Comm:HostSetCurrentTarget(targetChannelType)
-    Comm.Send.HMSG_SESSION_START(Host.guid, responses.responses)
+    Comm.Send.HMSG_SESSION_START(Host.guid, responses.responses, costWeights)
 
     Host:UpdateCandidateList()
     timers:StartUnique(UPDATE_TIMER_KEY, UPDATE_TIME, "TimerUpdate", Host)
@@ -490,6 +492,7 @@ end
 ---@return LootResponse? responseUsed The response used to award item for. Can be different from chosen response if e.g. points were too low on a point roll.
 ---@return integer? pointsUsed The points used if awarded for a point roll.
 ---@return string? pointUsageReason Reason for using points if points were used.
+---@return string? pointUsageDetails Details about how removal was calculated.
 function Host:AwardItem(itemGuid, candidateName)
     local item = items[itemGuid]
     local itemResponse = item.responses[candidateName]
@@ -507,6 +510,7 @@ function Host:AwardItem(itemGuid, candidateName)
     local responseUsed = chosenResponse
     local pointsUsed ---@type integer?
     local pointUsageReason ---@type string?
+    local pointUsageDetails ---@type string?
     local pointSnapshop ---@type table<string, integer>?
 
     if chosenResponse.isPointsRoll then
@@ -515,20 +519,23 @@ function Host:AwardItem(itemGuid, candidateName)
             chosenResponse, responses.responses)
         if doesCount then
             pointSnapshop = MakePointsSnapshot(item)
-            local pointsToRemove, reason = Env.PointLogic.ShouldDeductPoints(item, itemResponse, candidate.currentPoints)
-            if pointsToRemove then
+            local pointDeductData, reason = Env.PointLogic.ShouldDeductPoints(item, itemResponse, candidate.currentPoints, costWeights)
+            if pointDeductData then
                 if reason == "contested" then
                     pointUsageReason = L["Contested item won with points."]
                 elseif reason == "uncontested" then
                     pointUsageReason = L["Uncontested item won with points."]
                 end
-                pointsUsed = pointsToRemove
+                pointsUsed = pointDeductData.removePoints
                 candidate.currentPoints = candidate.currentPoints - pointsUsed
-                if not candidate.isFake and pointsUsed > 0 then
-                    if not Env.Database:GetPlayer(candidate.name) then
-                        Env.Database:AddPlayer(candidate.name, candidate.classId)
+                if pointsUsed > 0 then
+                    pointUsageDetails = L["Basecosts: %d and %d%% || Slot multiplier: %d%%"]:format(pointDeductData.baseCostFlat, pointDeductData.baseCostPct, pointDeductData.slotCostMultPct)
+                    if not candidate.isFake then
+                        if not Env.Database:GetPlayer(candidate.name) then
+                            Env.Database:AddPlayer(candidate.name, candidate.classId)
+                        end
+                        Env.Database:UpdatePlayerPoints(candidate.name, candidate.currentPoints, "ITEM_AWARD", item.guid)
                     end
-                    Env.Database:UpdatePlayerPoints(candidate.name, candidate.currentPoints, "ITEM_AWARD", item.guid)
                 end
                 Comm.Send.HMSG_CANDIDATE_UPDATE(candidate)
             end
@@ -558,7 +565,7 @@ function Host:AwardItem(itemGuid, candidateName)
     Env.Trade:AddItem(item.itemId, item.awarded.candidateName)
     self:UnveilNextItemIfNeeded()
 
-    return nil, responseUsed, pointsUsed, pointUsageReason
+    return nil, responseUsed, pointsUsed, pointUsageReason, pointUsageDetails
 end
 
 ---Revoke awarded item from a candidate.
@@ -867,7 +874,7 @@ local function ResendStart()
     if not Host.isRunning then return end
     lastStartResend = GetTime()
     LogDebug("Resending start")
-    Comm.Send.HMSG_SESSION_START_RESEND(Host.guid, responses.responses, candidates, items)
+    Comm.Send.HMSG_SESSION_START_RESEND(Host.guid, responses.responses, costWeights, candidates, items)
 end
 
 Comm.Events.CMSG_RESEND_START:RegisterCallback(function(sender)
