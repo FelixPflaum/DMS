@@ -3,7 +3,7 @@ import type { Request, Response } from "express";
 import { getAuthFromRequest } from "../auth";
 import { checkAuth, send400, send500Db, sendApiResponse } from "../util";
 import { AccPermissions } from "@/shared/permissions";
-import type { AddonSettings, ApiAddonSettingRes, ApiSetAddonSettingReq } from "@/shared/types";
+import type { AddonRollType, AddonSettings, ApiAddonSettingRes, ApiSetAddonSettingReq } from "@/shared/types";
 import { addAuditEntry } from "@/server/database/tableFunctions/audit";
 import { getConnection } from "@/server/database/database";
 import { classData, InventoryType } from "@/shared/wow";
@@ -68,6 +68,17 @@ const isValidInvType = (invType: number): invType is InventoryType => {
     }
 };
 
+const isValidRollType = (t: string): t is AddonRollType => {
+    switch (t) {
+        case "roll":
+        case "points":
+        case "rollAndPoints":
+            return true;
+        default:
+            return false;
+    }
+};
+
 const validateAddonSettings = (res: Response, settings: Partial<AddonSettings>): boolean => {
     const invalid = (path: string): false => {
         send400(res, `Invalid addon setting: ${path}.`);
@@ -100,7 +111,9 @@ const validateAddonSettings = (res: Response, settings: Partial<AddonSettings>):
             !isNumber(category.costBaseFixed) ||
             !isNumber(category.costBasePercent) ||
             !isNumber(category.minPointsNeeded) ||
-            category.minPointsNeeded < 0
+            category.minPointsNeeded < 0 ||
+            typeof category.isNeedRoll !== "boolean" ||
+            !isValidRollType(category.rollType)
         ) {
             return invalid(`rollCats[${index}]`);
         }

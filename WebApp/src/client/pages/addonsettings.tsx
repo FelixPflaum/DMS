@@ -5,6 +5,7 @@ import type {
     AddonCostWeight,
     AddonItemOverride,
     AddonRollCategory,
+    AddonRollType,
     AddonSettings,
     ApiAddonSettingRes,
     ApiSetAddonSettingReq,
@@ -18,6 +19,13 @@ import { apiGet, apiPost } from "../serverApi";
 import formStyles from "../components/form/form.module.css";
 import settingsStyles from "../styles/pageSettings.module.css";
 import styles from "../styles/pageAddonSettings.module.css";
+import { strings } from "@/shared/strings";
+
+const rolltypeOptions: { display: string; value: AddonRollType }[] = [
+    { value: "roll", display: "Roll" },
+    { value: "points", display: strings.points },
+    { value: "rollAndPoints", display: "Roll and " + strings.points },
+];
 
 const sameCategory = (a: AddonRollCategory, b: AddonRollCategory): boolean =>
     a.color === b.color &&
@@ -25,7 +33,8 @@ const sameCategory = (a: AddonRollCategory, b: AddonRollCategory): boolean =>
     a.costBaseFixed === b.costBaseFixed &&
     a.costBasePercent === b.costBasePercent &&
     a.minPointsNeeded === b.minPointsNeeded &&
-    a.isNeedRoll === b.isNeedRoll;
+    a.isNeedRoll === b.isNeedRoll &&
+    a.rollType === b.rollType;
 
 const sameWeight = (a: AddonCostWeight, b: AddonCostWeight): boolean => {
     const overrides = new Map(b.classOverrides.map((override) => [override.classId, override.mult]));
@@ -142,6 +151,39 @@ const CheckboxInput = ({
     );
 };
 
+const SelectInput = <T,>({
+    label,
+    value,
+    options,
+    changed,
+    onChange,
+}: {
+    label: string;
+    value: string;
+    options: { display: string; value: T }[];
+    changed?: boolean;
+    onChange: (value: T) => void;
+}): JSX.Element => {
+    const id = useId();
+    return (
+        <div className={styles.field}>
+            <label htmlFor={id}>{label}</label>
+            <select
+                id={id}
+                value={value}
+                className={`${formStyles.input} ${changed ? settingsStyles.changedInput : ""}`}
+                onChange={(event) => onChange(event.currentTarget.value as T)}
+            >
+                {options.map((v) => (
+                    <option key={v.value as string} value={v.value as string}>
+                        {v.display}
+                    </option>
+                ))}
+            </select>
+        </div>
+    );
+};
+
 const RollCategoryDisplay = ({
     category,
     origCategory,
@@ -190,12 +232,19 @@ const RollCategoryDisplay = ({
                 onChange={(costBasePercent) => onChange(category.name, { costBasePercent })}
             />
             <NumberSetting
-                label="Min. points needed"
+                label={`Min. ${strings.points.toLowerCase()} needed`}
                 value={category.minPointsNeeded}
                 min={0}
                 max={999}
                 changed={category.minPointsNeeded !== origCategory?.minPointsNeeded}
                 onChange={(minPointsNeeded) => onChange(category.name, { minPointsNeeded })}
+            />
+            <SelectInput
+                label="Roll Type"
+                value={category.rollType}
+                options={rolltypeOptions}
+                changed={category.rollType !== origCategory?.rollType}
+                onChange={(rollType) => onChange(category.name, { rollType })}
             />
             <CheckboxInput
                 label="Is need roll"
@@ -473,6 +522,7 @@ const AddonSettingsPage = (): JSX.Element => {
                     costBasePercent: 0,
                     minPointsNeeded: 0,
                     isNeedRoll: false,
+                    rollType: "roll",
                 },
             ],
         }));
@@ -583,15 +633,15 @@ const AddonSettingsPage = (): JSX.Element => {
             <form onSubmit={onSubmit}>
                 <fieldset className={styles.formFields} disabled={!canEdit || saving}>
                     <section>
-                        <h2>Raid Points</h2>
+                        <h2>Raid {strings.points}</h2>
                         <NumberSetting
-                            label="Start points"
+                            label={"Start " + strings.points}
                             value={currentSettings.startPoints}
                             changed={currentSettings.startPoints !== loadedSettings.startPoints}
                             onChange={(startPoints) => updateSettings((settings) => ({ ...settings, startPoints }))}
                         />
                         <NumberSetting
-                            label="End points"
+                            label={"End " + strings.points}
                             value={currentSettings.endPoints}
                             changed={currentSettings.endPoints !== loadedSettings.endPoints}
                             onChange={(endPoints) => updateSettings((settings) => ({ ...settings, endPoints }))}

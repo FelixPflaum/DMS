@@ -123,6 +123,7 @@ end
 ---@field minPointsNeeded number
 ---@field isPointsRoll boolean|nil
 ---@field isNeedRoll boolean|nil
+---@field rollType RollType|nil
 ---@field noButton boolean|nil
 
 local RESPONSE_ID_AUTOPASS = 1
@@ -226,6 +227,7 @@ function Env.Session.CreateLootResponses()
             baseCostPct = buttons[i].costBasePercent,
             minPointsNeeded = buttons[i].minPointsNeeded,
             isNeedRoll = buttons[i].isNeedRoll,
+            rollType = buttons[i].rollType,
             isPointsRoll = buttons[i].costBaseFixed > 0 or buttons[i].costBasePercent > 0
         }
         count = count + 1

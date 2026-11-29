@@ -102,6 +102,7 @@ type AddonRollCatRow = {
     cost_percent: number;
     min_points_needed: number;
     need_roll: number;
+    roll_type: string;
 };
 
 type AddonRollWeightsRow = {

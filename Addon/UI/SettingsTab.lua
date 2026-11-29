@@ -557,98 +557,23 @@ local function CreateOptionTable()
     }
 
     local responseArgs = optionTable.args.hostGroup.args
-    local perRow = 8
+    local perRow = 9
 
     for i = 1, MAX_RESPONSE_BUTTONS do
         if not Env.settings.lootSession.responseButtons[i] then
             Env.settings.lootSession.responseButtons[i] = {
                 response = "Button" .. i,
                 color = { 1, 1, 1 },
+                costBaseFixed = 0,
+                costBasePercent = 0,
+                minPointsNeeded = 0,
+                isNeedRoll = false,
+                rollType = "roll",
             }
         end
 
-        responseArgs["button" .. i] = {
-            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 1,
-            name = L["Button %d"]:format(i),
-            desc = L["Set the response for button %d."]:format(i),
-            type = "input",
-            width = 0.8,
-            get = function() return Env.settings.lootSession.responseButtons[i].response end,
-            set = function(info, value)
-                if value == "" then return end
-                Env.settings.lootSession.responseButtons[i].response = tostring(value)
-            end,
-            hidden = function() return Env.settings.lootSession.responseCount < i end,
-        }
-        responseArgs["color" .. i] = {
-            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 2,
-            name = "", -- L["Color"],
-            desc = L["Color used for response."],
-            width = 0.2,
-            type = "color",
-            get = function() return unpack(Env.settings.lootSession.responseButtons[i].color) end,
-            set = function(info, r, g, b, a) Env.settings.lootSession.responseButtons[i].color = { r, g, b } end,
-            hidden = function() return Env.settings.lootSession.responseCount < i end,
-        }
-        responseArgs["minPoints" .. i] = {
-            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 3,
-            type = "range",
-            min = 0,
-            max = 1000,
-            step = 1,
-            name = L["Min. Points Needed"],
-            desc = L["Minimum points needed to use this category."],
-            width = 0.8,
-            get = function() return Env.settings.lootSession.responseButtons[i].minPointsNeeded end,
-            set = function(info, val)
-                Env.settings.lootSession.responseButtons[i].minPointsNeeded = val
-            end,
-            hidden = function() return Env.settings.lootSession.responseCount < i end,
-        }
-        responseArgs["isNeed" .. i] = {
-            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 4,
-            type = "toggle",
-            name = L["Need Roll"],
-            desc = L["Whether this response counts as a need roll for point deduction."],
-            width = 0.6,
-            get = function() return Env.settings.lootSession.responseButtons[i].isNeedRoll end,
-            set = function(info, val)
-                Env.settings.lootSession.responseButtons[i].isNeedRoll = val
-            end,
-            hidden = function() return Env.settings.lootSession.responseCount < i end,
-        }
-        responseArgs["baseCost" .. i] = {
-            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 5,
-            type = "range",
-            min = 0,
-            max = 1000,
-            step = 1,
-            name = L["Base cost (flat)"],
-            desc = L["Base point cost for this roll category."],
-            width = 0.9,
-            get = function() return Env.settings.lootSession.responseButtons[i].costBaseFixed end,
-            set = function(info, val)
-                Env.settings.lootSession.responseButtons[i].costBaseFixed = val
-            end,
-            hidden = function() return Env.settings.lootSession.responseCount < i end,
-        }
-        responseArgs["baseCostPct" .. i] = {
-            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 6,
-            type = "range",
-            min = 0,
-            max = 1000,
-            step = 1,
-            name = L["Base cost (%)"],
-            desc = L["Base percent point cost for this roll category."],
-            width = 0.9,
-            get = function() return Env.settings.lootSession.responseButtons[i].costBasePercent end,
-            set = function(info, val)
-                Env.settings.lootSession.responseButtons[i].costBasePercent = val
-            end,
-            hidden = function() return Env.settings.lootSession.responseCount < i end,
-        }
         responseArgs["up" .. i] = {
-            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 7,
+            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 1,
             name = "",
             type = "execute",
             width = 0.1,
@@ -666,7 +591,7 @@ local function CreateOptionTable()
             end,
         }
         responseArgs["down" .. i] = {
-            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 8,
+            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 2,
             name = "",
             type = "execute",
             width = 0.1,
@@ -682,6 +607,107 @@ local function CreateOptionTable()
             hidden = function()
                 return Env.settings.lootSession.responseCount < i
             end,
+        }
+        responseArgs["button" .. i] = {
+            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 3,
+            name = L["Button %d"]:format(i),
+            desc = L["Set the response for button %d."]:format(i),
+            type = "input",
+            width = 1,
+            get = function() return Env.settings.lootSession.responseButtons[i].response end,
+            set = function(info, value)
+                if value == "" then return end
+                Env.settings.lootSession.responseButtons[i].response = tostring(value)
+            end,
+            hidden = function() return Env.settings.lootSession.responseCount < i end,
+        }
+        responseArgs["color" .. i] = {
+            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 4,
+            name = "", -- L["Color"],
+            desc = L["Color used for response."],
+            width = 0.15,
+            type = "color",
+            get = function() return unpack(Env.settings.lootSession.responseButtons[i].color) end,
+            set = function(info, r, g, b, a) Env.settings.lootSession.responseButtons[i].color = { r, g, b } end,
+            hidden = function() return Env.settings.lootSession.responseCount < i end,
+        }
+        responseArgs["minPoints" .. i] = {
+            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 5,
+            type = "range",
+            min = 0,
+            max = 100,
+            step = 1,
+            name = L["Min. Points Needed"],
+            desc = L["Minimum points needed to use this category."],
+            width = 1.15,
+            get = function() return Env.settings.lootSession.responseButtons[i].minPointsNeeded end,
+            set = function(info, val)
+                Env.settings.lootSession.responseButtons[i].minPointsNeeded = val
+            end,
+            hidden = function() return Env.settings.lootSession.responseCount < i end,
+        }
+        responseArgs["isNeed" .. i] = {
+            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 6,
+            type = "toggle",
+            name = L["Need Roll"],
+            desc = L["Whether this response counts as a need roll for point deduction."],
+            width = 1.25,
+            get = function() return Env.settings.lootSession.responseButtons[i].isNeedRoll end,
+            set = function(info, val)
+                Env.settings.lootSession.responseButtons[i].isNeedRoll = val
+            end,
+            hidden = function() return Env.settings.lootSession.responseCount < i end,
+        }
+        responseArgs["rollType" .. i] = {
+            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 7,
+            type = "select",
+            values = function()
+                ---@type table<RollType, string>
+                local items = {
+                    roll = "Roll",
+                    points = "Points",
+                    rollAndPoints = "Roll and Points",
+                }
+                return items
+            end,
+            name = L["Roll Type"],
+            desc = L["Just use die, use points or both."],
+            width = 1.25,
+            get = function() return Env.settings.lootSession.responseButtons[i].rollType end,
+            set = function(info, val)
+                Env.settings.lootSession.responseButtons[i].rollType = val
+            end,
+            hidden = function() return Env.settings.lootSession.responseCount < i end,
+        }
+        responseArgs["baseCost" .. i] = {
+            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 8,
+            type = "range",
+            min = 0,
+            max = 1000,
+            step = 1,
+            name = L["Base cost (flat)"],
+            desc = L["Base point cost for this roll category."],
+            width = 1.25,
+            get = function() return Env.settings.lootSession.responseButtons[i].costBaseFixed end,
+            set = function(info, val)
+                Env.settings.lootSession.responseButtons[i].costBaseFixed = val
+            end,
+            hidden = function() return Env.settings.lootSession.responseCount < i end,
+        }
+        responseArgs["baseCostPct" .. i] = {
+            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 9,
+            type = "range",
+            min = 0,
+            max = 1000,
+            step = 1,
+            name = L["Base cost (%)"],
+            desc = L["Base percent point cost for this roll category."],
+            width = 1.25,
+            get = function() return Env.settings.lootSession.responseButtons[i].costBasePercent end,
+            set = function(info, val)
+                Env.settings.lootSession.responseButtons[i].costBasePercent = val
+            end,
+            hidden = function() return Env.settings.lootSession.responseCount < i end,
         }
     end
 

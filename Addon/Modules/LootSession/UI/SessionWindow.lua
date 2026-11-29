@@ -69,7 +69,8 @@ local function UpdateShownItem()
     local tableData = {}
     for _, itemResponse in pairs(item.responses) do
         local points = 0
-        if itemResponse.response and itemResponse.response.isPointsRoll then
+        local response = itemResponse.response
+        if response and (response.rollType == "points" or response.rollType == "rollAndPoints") then
             points = itemResponse.candidate.currentPoints
             if item.awarded and item.awarded.pointsSnapshot and item.awarded.pointsSnapshot[itemResponse.candidate.name] then
                 points = item.awarded.pointsSnapshot[itemResponse.candidate.name]
@@ -583,8 +584,7 @@ do
         if itemResponse.response then
             -- Set different display if point roll is treated as another roll.
             if item and itemResponse.response.isPointsRoll then
-                local points = data[realrow][TABLE_INDICES.SANITY] ---@type integer
-                local doesCount, respReplace = DoesRollCountAsPointRoll(points, itemResponse.response, Client.responses.responses)
+                local doesCount, respReplace = DoesRollCountAsPointRoll(itemResponse.candidate.currentPoints, itemResponse.response, Client.responses.responses)
                 if not doesCount then
                     cellFrame.text:SetText(L["%s (Counts as %s)"]:format(
                         ColorStringFromArray(itemResponse.response.color, itemResponse.response.displayString),
@@ -600,11 +600,12 @@ do
 
     ---Update function for roll cell.
     ---@type ST_CellUpdateFunc
-    local function CellUpdateShowIfNotZero(rowFrame, cellFrame, data, cols, row, realrow, column, fShow, st)
+    local function CellUpdateShowIfRollResponse(rowFrame, cellFrame, data, cols, row, realrow, column, fShow, st)
         ---@cast st SessionWindowScrollingTable
         if not fShow then return end
         local value = data[realrow][column] ---@type number|nil
-        if value and value ~= 0 then
+        local itemResponse = data[realrow][TABLE_INDICES.RESPONSES] ---@type SessionClient_ItemResponse
+        if value and value ~= 0 and (itemResponse.response.rollType == "roll" or itemResponse.response.rollType == "rollAndPoints") then
             cellFrame.text:SetText(tostring(value))
         else
             cellFrame.text:SetText("")
@@ -613,12 +614,32 @@ do
 
     ---Update function for points and total cells. Will color "frozen" if point snapshot exists.
     ---@type ST_CellUpdateFunc
-    local function CellUpdatePointsAndTotal(rowFrame, cellFrame, data, cols, row, realrow, column, fShow, st)
+    local function CellUpdateShowIfCombinedRoll(rowFrame, cellFrame, data, cols, row, realrow, column, fShow, st)
         ---@cast st SessionWindowScrollingTable
         if not fShow then return end
         local value = data[realrow][column] ---@type number|nil
-        cellFrame:ClearNormalTexture()
-        if value and value ~= 0 then
+        local itemResponse = data[realrow][TABLE_INDICES.RESPONSES] ---@type SessionClient_ItemResponse
+        if value and value ~= 0 and itemResponse.response.rollType == "rollAndPoints" then
+            local valueString = tostring(value)
+            local pointsAreSnapshotted = st.item and st.item.awarded and st.item.awarded.pointsSnapshot
+            if pointsAreSnapshotted then
+                valueString = "|cFF70acc0" .. valueString .. "|r"
+            end
+            cellFrame.text:SetText(valueString)
+        else
+            cellFrame.text:SetText("")
+        end
+    end
+
+    ---Update function for points and total cells. Will color "frozen" if point snapshot exists.
+    ---@type ST_CellUpdateFunc
+    local function CellUpdateShowIfPointRoll(rowFrame, cellFrame, data, cols, row, realrow, column, fShow, st)
+        ---@cast st SessionWindowScrollingTable
+        if not fShow then return end
+        local value = data[realrow][column] ---@type number|nil
+        local itemResponse = data[realrow][TABLE_INDICES.RESPONSES] ---@type SessionClient_ItemResponse
+        -- cellFrame:ClearNormalTexture()
+        if value and value ~= 0 and (itemResponse.response.rollType == "points" or itemResponse.response.rollType == "rollAndPoints") then
             local valueString = tostring(value)
             local pointsAreSnapshotted = st.item and st.item.awarded and st.item.awarded.pointsSnapshot
             if pointsAreSnapshotted then
@@ -718,14 +739,12 @@ do
         local resB = itemResB.response
 
         if resA and resA.isPointsRoll then
-            local aPoints = st.data[rowa][TABLE_INDICES.SANITY] ---@type integer
-            local _, respToUse = DoesRollCountAsPointRoll(aPoints, resA, Client.responses.responses)
+            local _, respToUse = DoesRollCountAsPointRoll(itemResA.candidate.currentPoints, resA, Client.responses.responses)
             resA = respToUse
         end
 
         if resB and resB.isPointsRoll then
-            local bPoints = st.data[rowb][TABLE_INDICES.SANITY] ---@type integer
-            local _, respToUse = DoesRollCountAsPointRoll(bPoints, resB, Client.responses.responses)
+            local _, respToUse = DoesRollCountAsPointRoll(itemResB.candidate.currentPoints, resB, Client.responses.responses)
             resB = respToUse
         end
 
@@ -734,8 +753,9 @@ do
 
         if weightA == weightB then
             local nextcolIndex ---@type integer
-
-            if resA and resA.isPointsRoll then
+            if resA and resA.rollType == "points" then
+                nextcolIndex = TABLE_INDICES.SANITY
+            elseif resA and resA.rollType == "rollAndPoints" then
                 -- local colIdxSanity = TABLE_INDICES.SANITY
                 -- local columnSanity = st.cols[colIdxSanity]
                 -- local pointsA, pointsB = st.data[rowa][colIdxSanity], st.data[rowb][colIdxSanity] ---@type integer, integer
@@ -781,9 +801,9 @@ do
         [TABLE_INDICES.ICON] = { name = "", width = TABLE_ROW_HEIGHT, DoCellUpdate = CellUpdateClassIcon },
         [TABLE_INDICES.NAME] = { name = L["Name"], width = 100, DoCellUpdate = CellUpdateName, comparesort = SortCandidate },
         [TABLE_INDICES.RESPONSES] = { name = L["Response"], width = 200, DoCellUpdate = CellUpdateResponse, sort = ScrollingTable.SORT_DSC, comparesort = SortResponse },
-        [TABLE_INDICES.ROLL] = { name = L["Roll"], width = 40, DoCellUpdate = CellUpdateShowIfNotZero, sortnext = TABLE_INDICES.NAME },
-        [TABLE_INDICES.SANITY] = { name = L["Points"], width = 40, DoCellUpdate = CellUpdatePointsAndTotal, sortnext = TABLE_INDICES.ROLL },
-        [TABLE_INDICES.TOTAL] = { name = L["Sum"], width = 40, DoCellUpdate = CellUpdatePointsAndTotal, sortnext = TABLE_INDICES.SANITY },
+        [TABLE_INDICES.ROLL] = { name = L["Roll"], width = 40, DoCellUpdate = CellUpdateShowIfRollResponse, sortnext = TABLE_INDICES.NAME },
+        [TABLE_INDICES.SANITY] = { name = L["Points"], width = 40, DoCellUpdate = CellUpdateShowIfPointRoll, sortnext = TABLE_INDICES.ROLL },
+        [TABLE_INDICES.TOTAL] = { name = L["Sum"], width = 40, DoCellUpdate = CellUpdateShowIfCombinedRoll, sortnext = TABLE_INDICES.SANITY },
         [TABLE_INDICES.CURRENT_GEAR1] = { name = "E1", width = TABLE_ROW_HEIGHT, DoCellUpdate = CellUpdateGearIcon },
         [TABLE_INDICES.CURRENT_GEAR2] = { name = "E2", width = TABLE_ROW_HEIGHT, DoCellUpdate = CellUpdateGearIcon },
     }

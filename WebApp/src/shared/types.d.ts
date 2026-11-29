@@ -166,6 +166,8 @@ type AddonLootHistoryEntry = {
     response: string; // The response / award reason in the format {id,rgb_hexcolor}displayString
 };
 
+type AddonRollType = "roll" | "points" | "rollAndPoints";
+
 type AddonRollCategory = {
     name: string;
     color: string;
@@ -174,6 +176,7 @@ type AddonRollCategory = {
     costBasePercent: number;
     minPointsNeeded: number;
     isNeedRoll: boolean;
+    rollType: AddonRollType;
 };
 
 type AddonCostWeight = {

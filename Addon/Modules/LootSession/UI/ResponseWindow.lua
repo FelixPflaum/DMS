@@ -264,12 +264,13 @@ local function SetitemAtPosition(posIndex, item, currentPoints)
         if not response.noButton and not catDisabledForItem then
             local itemCostInfo = GetItemCosts(response, Client.costWeights, Client.itemOverrides, item.itemId, playerClassId)
             local display = response.displayString
+            local costColor = "|cFF999999"
             if itemCostInfo.effFlatCost > 0 and itemCostInfo.effPctCost > 0 then
-                display = display .. (" |cFF777777(%d + %.1f%%)"):format(itemCostInfo.effFlatCost, itemCostInfo.effPctCost)
+                display = display .. (" %s(%d + %.1f%%)"):format(costColor, itemCostInfo.effFlatCost, itemCostInfo.effPctCost)
             elseif itemCostInfo.effFlatCost > 0 then
-                display = display .. (" |cFF777777(%d)"):format(itemCostInfo.effFlatCost)
+                display = display .. (" %s(%d)"):format(costColor, itemCostInfo.effFlatCost)
             elseif itemCostInfo.effPctCost > 0 then
-                display = display .. (" |cFF777777(%.1f%%)"):format(itemCostInfo.effPctCost)
+                display = display .. (" %s(%.1f%%)"):format(costColor, itemCostInfo.effPctCost)
             end
             local button = rif:GetResponseButton(nextBtnIndex)
             button:SetResponse(display, item.guid, response.id, response.isPointsRoll, response.minPointsNeeded <= currentPoints)

@@ -72,6 +72,7 @@ export const updateDatabase = async (
     if (dbVersion < 5) {
         await conn.query("ALTER TABLE addon_roll_cats ADD COLUMN min_points_needed INT UNSIGNED NOT NULL;");
         await conn.query("ALTER TABLE addon_roll_cats ADD COLUMN need_roll TINYINT(1) UNSIGNED NOT NULL;");
+        await conn.query("ALTER TABLE addon_roll_cats ADD COLUMN roll_type VARCHAR(15) NOT NULL;");
         newDbVersion = 5;
     }
 

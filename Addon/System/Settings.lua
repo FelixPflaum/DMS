@@ -16,6 +16,17 @@ Env.LogLevel = {
 ---@field disabledCats string[]
 ---@field weightMult number
 
+---@alias RollType "roll" | "points" | "rollAndPoints"
+
+---@class (exact) ResponseButtonDef
+---@field response string 
+---@field color [number,number,number] 
+---@field costBaseFixed number
+---@field costBasePercent number
+---@field minPointsNeeded number
+---@field isNeedRoll boolean
+---@field rollType RollType
+
 ---@class SettingsTable
 local defaultSettings = {
     firstStart = true,
@@ -47,7 +58,7 @@ local defaultSettings = {
     lootSession = {
         timeout = 90,
         responseCount = 0,
-        responseButtons = {}, ---@type {response:string, color:[number,number,number], costBaseFixed:number, costBasePercent:number, minPointsNeeded:number, isNeedRoll:boolean}[]
+        responseButtons = {}, ---@type ResponseButtonDef[]
         unveilWaitAllRolls = false,
         slotWeights = {}, ---@type table<Enum.InventoryType, InvTypeWeightEntry>
         itemOverrides = {}, ---@type table<integer, ItemOverrideEntry>

@@ -2,7 +2,7 @@ import type { PoolConnection } from "mysql2/promise";
 import type { DbDeleteResult, DbRowResult, DbRowsResult, DbUpdateResult } from "../database";
 import { queryInsert, querySelect, querySelectSingle, queryUpdateOrInsert, queryDelete, queryDbNoThrow } from "../database";
 import type { AddonItemOverrideRow, AddonRollCatRow, AddonRollWeightsRow, SettingsRow } from "../types";
-import type { AddonCostWeight, AddonItemOverride, AddonRollCategory, AddonSettings } from "@/shared/types";
+import type { AddonCostWeight, AddonItemOverride, AddonRollCategory, AddonRollType, AddonSettings } from "@/shared/types";
 import { Logger } from "@/server/Logger";
 
 const logger = new Logger("Addon Settings DB");
@@ -32,6 +32,7 @@ export const setAddonRollCategory = (cat: AddonRollCategory, conn?: PoolConnecti
             ordernum: cat.ordernum,
             min_points_needed: cat.minPointsNeeded,
             need_roll: cat.isNeedRoll ? 1 : 0,
+            roll_type: cat.rollType,
         },
         conn
     );
@@ -148,6 +149,7 @@ export const getAddonSettingObj = async (
             costBasePercent: cat.cost_percent,
             minPointsNeeded: cat.min_points_needed,
             isNeedRoll: cat.need_roll !== 0,
+            rollType: cat.roll_type as AddonRollType,
         });
     }
 
