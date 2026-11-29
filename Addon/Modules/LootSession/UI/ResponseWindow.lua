@@ -156,6 +156,7 @@ local function GetOrCreateRollItemFrame(posIndex)
     end
 
     ---@class RollItemFrame : Frame
+    ---@field item SessionClient_Item?
     local rollItemFrame = CreateFrame("Frame", nil, frame.Inset)
 
     rollItemFrame:SetSize(MIN_WIDTH, ITEM_ROLL_FRAME_HEIGHT)
@@ -239,6 +240,7 @@ local GetItemCosts = Env.PointLogic.GetItemCosts
 ---@param currentPoints integer
 local function SetitemAtPosition(posIndex, item, currentPoints)
     local rif = GetOrCreateRollItemFrame(posIndex)
+    rif.item = item
     if not item then
         rif:Hide()
         return
@@ -248,6 +250,7 @@ local function SetitemAtPosition(posIndex, item, currentPoints)
     rif:SetItemData(item.itemId, tostring(item.itemId), "...", item.startTime, item.endTime)
     DoWhenItemInfoReady(item.itemId,
         function(_, itemLink, _, _, _, _, itemSubType, _, itemEquipLoc, _, _, classID, subclassID)
+            if rif.item ~= item then return end
             local infoText = Env.UI.GetItemTypeString(classID, subclassID, itemSubType, itemEquipLoc)
             rif:SetItemData(item.itemId, itemLink, infoText, item.startTime, item.endTime)
         end)

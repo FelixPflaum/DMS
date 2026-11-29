@@ -473,6 +473,10 @@ Env:RegisterSlashCommand("restorebackup", "", function(args)
     end
     local backupData = DMS_Backups[num]
     -- Env.Database:MakeBackup("Backup before restoring backup.")
-    Env.ImportDataFromWeb(backupData.data)
+    local importError = Env.ImportDataFromWeb(backupData.data)
+    if importError then
+        Env:PrintError(importError)
+        return
+    end
     print("Restored backup: " .. date("%Y-%m-%d %H:%M:%S", backupData.timestamp) .. ": " .. backupData.description)
 end)

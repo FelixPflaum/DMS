@@ -162,6 +162,8 @@ end
 
 local treatAsValue = {
     responseButtons = true,
+    slotWeights = true,
+    itemOverrides = true,
 }
 
 ---@param data table<string, any>

@@ -53,14 +53,12 @@ function JsonToTable:ReadString(json, start)
     local i = start
     while true do
         char = json:sub(i, i)
-        if not char then
+        if char == "" then
             error("Unexpected end of string when reading string starting at pos: " .. start)
+        elseif isEscape then
+            isEscape = false
         elseif char == "\"" then
-            if isEscape then
-                isEscape = false
-            else
-                return json:sub(start, i - 1), i
-            end
+            return json:sub(start, i - 1), i
         elseif char == "\\" then
             isEscape = true
         end
@@ -123,7 +121,7 @@ function JsonToTable:ReadObject(json, start)
     local afterValue = false
     while true do
         local char = json:sub(i, i);
-        if not char then error("Unexpected end of JSON at pos: " .. i) end
+        if char == "" then error("Unexpected end of JSON at pos: " .. i) end
         if not char:match("%s") then
             if canClose and char == "}" then
                 return resDict, i
