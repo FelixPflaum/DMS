@@ -41,7 +41,9 @@ const sameCategory = (a: AddonRollCategory, b: AddonRollCategory): boolean =>
     a.costBasePercent === b.costBasePercent &&
     a.minPointsNeeded === b.minPointsNeeded &&
     a.isNeedRoll === b.isNeedRoll &&
-    a.rollType === b.rollType;
+    a.rollType === b.rollType &&
+    a.noCompCostBaseFixed === b.noCompCostBaseFixed &&
+    a.noCompCostBasePercent === b.noCompCostBasePercent;
 
 const sameWeight = (a: AddonCostWeight, b: AddonCostWeight): boolean => {
     const overrides = new Map(b.classOverrides.map((override) => [override.classId, override.mult]));
