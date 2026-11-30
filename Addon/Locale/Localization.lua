@@ -10,10 +10,12 @@ local localStrings = setmetatable({}, {
     end
 })
 
+local defaultsSet = false
+
 --- Add localization
 ---@param locale string
 function Env:AddLocalization(locale)
-    if locale ~= clientlocale then
+    if locale ~= clientlocale and defaultsSet then
         return
     end
     return localStrings

@@ -24,6 +24,7 @@ Libs\MSA-DropDownMenu-1.0\MSA-DropDownMenu-1.0.lua
 Utils.lua
 
 Locale/Localization.lua
+Locale/enUS.lua
 
 Classes/EventEmitter.lua
 Classes/UniqueRoll.lua
