@@ -17,7 +17,7 @@ function PointLogic.DoesRollCountAsPointRoll(pointCount, response, responseList)
     if not response.isPointsRoll then
         return false, response, nil
     end
-    if pointCount < response.minPointsNeeded then
+    if response.minPointsNeeded > 0 and pointCount < response.minPointsNeeded then
         -- Get the first response that's either not a point roll or where min points are satisfied.
         local replacementCandidate = responseList[response.id - 1]
         local _, replacement = PointLogic.DoesRollCountAsPointRoll(pointCount, replacementCandidate, responseList)
@@ -130,31 +130,31 @@ end
 
 ---Get how many points should be removed from the given winner.
 ---@param hostItem SessionHost_Item
----@param winnerItemResponse SessionHost_ItemResponse
----@param winnerCurrentPoints integer
+---@param response LootResponse
+---@param candidate SessionHost_Candidate
 ---@param costWeights LootSessionInvTypeCostWeights
 ---@param itemOverrides LootSessionItemCostOverrides
 ---@return PointDeductData? pointsToDeduct Data about points to deduct, nil if not a point roll.
 ---@return DeductReason reason
-function PointLogic.ShouldDeductPoints(hostItem, winnerItemResponse, winnerCurrentPoints, costWeights, itemOverrides)
-    if not winnerItemResponse.response or not winnerItemResponse.response.isPointsRoll then
+function PointLogic.ShouldDeductPoints(hostItem, response, candidate, costWeights, itemOverrides)
+    if not response.isPointsRoll then
         return nil, "notPointRoll"
     end
 
     -- Look for another need roll
     for candidateName, itemResponse in pairs(hostItem.responses) do
-        if candidateName ~= winnerItemResponse.candidate.name then
+        if candidateName ~= candidate.name then
             local ir = itemResponse.response
             -- Have other need or point roll.
             if ir and (ir.isNeedRoll or ir.isPointsRoll) then
-                local costInfo = GetItemCosts(winnerItemResponse.response, costWeights, itemOverrides, hostItem.itemId,
-                    winnerItemResponse.candidate.classId, winnerCurrentPoints, false)
+                local costInfo = GetItemCosts(response, costWeights, itemOverrides, hostItem.itemId,
+                    candidate.classId, candidate.currentPoints, false)
                 return costInfo, "contested"
             end
         end
     end
 
-    local costInfo = GetItemCosts(winnerItemResponse.response, costWeights, itemOverrides, hostItem.itemId,
-        winnerItemResponse.candidate.classId, winnerCurrentPoints, true)
+    local costInfo = GetItemCosts(response, costWeights, itemOverrides, hostItem.itemId,
+        candidate.classId, candidate.currentPoints, true)
     return costInfo, "uncontested"
 end

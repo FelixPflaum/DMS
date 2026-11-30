@@ -519,14 +519,14 @@ function Host:AwardItem(itemGuid, candidateName)
         local candidate = itemResponse.candidate
         local doesCount, useResponse, useReason = Env.PointLogic.DoesRollCountAsPointRoll(candidate.currentPoints,
             chosenResponse, responses.responses)
-        if doesCount then
+        if useResponse.isPointsRoll then
             pointSnapshop = MakePointsSnapshot(item)
-            local pointDeductData, reason = Env.PointLogic.ShouldDeductPoints(item, itemResponse, candidate.currentPoints, costWeights, itemOverrides)
+            local pointDeductData, reason = Env.PointLogic.ShouldDeductPoints(item, useResponse, candidate, costWeights, itemOverrides)
             if pointDeductData then
                 if reason == "contested" then
-                    pointUsageReason = L["Contested item won with points."]
+                    pointUsageReason = L["Contested item."]
                 elseif reason == "uncontested" then
-                    pointUsageReason = L["Uncontested item won with points."]
+                    pointUsageReason = L["Uncontested item."]
                 end
                 pointsUsed = pointDeductData.removePoints
                 candidate.currentPoints = candidate.currentPoints - pointsUsed
