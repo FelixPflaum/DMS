@@ -22,8 +22,11 @@ import styles from "../styles/pageAddonSettings.module.css";
 import { strings } from "@/shared/strings";
 import Tablel from "../components/table/Tablel";
 import type { ColumnDef } from "../components/table/Tablel";
+import { isItemDataLoaded, loadItemData } from "../data/itemStorage";
+import ItemIconLink from "../components/item/ItemIconLink";
 
 // TODO: Clean up this mess (TODO for good conscience)
+// TODO: Tables reorder while typing in input fields. Focused input remains on the same row. Remove live sort while an input is edited.
 
 const rolltypeOptions: { display: string; value: AddonRollType }[] = [
     { value: "roll", display: "Roll" },
@@ -343,7 +346,7 @@ const getRollCatColDefs = (
     return rollCategoryColDefs;
 };
 
-type CostWeightTableEntry = AddonCostWeight & { orig?: AddonCostWeight };
+type CostWeightTableEntry = AddonCostWeight & { orig?: AddonCostWeight; name: string };
 
 const getSlotWeightColDefs = (
     onUpdate: (slot: number, changes: Partial<Omit<AddonCostWeight, "slot">>) => void,
@@ -352,12 +355,7 @@ const getSlotWeightColDefs = (
 ) => {
     const weightColDefs: ColumnDef<CostWeightTableEntry>[] = [
         { name: "Type", dataKey: "slot", canSort: true },
-        {
-            name: "Name",
-            dataKey: "slot",
-            canSort: true,
-            render: (weight) => inventoryTypeNames[weight.slot as InventoryType] ?? `Slot ${weight.slot}`,
-        },
+        { name: "Name", dataKey: "name", canSort: true },
         {
             name: "Default multiplier (%)",
             dataKey: "default",
@@ -481,7 +479,7 @@ const getItemOverrideColDefs = (
     categories: RollCatTableEntry[]
 ) => {
     const weightColDefs: ColumnDef<ItemOverrideTableEntry>[] = [
-        { name: "Item", dataKey: "itemId", canSort: true },
+        { name: "Item", dataKey: "itemId", canSort: true, render: (item) => <ItemIconLink itemId={item.itemId} /> },
         {
             name: "Multiplier (%)",
             dataKey: "weightMult",
@@ -573,6 +571,12 @@ const AddonSettingsPage = (): JSX.Element => {
         setLoadError("");
         loadctx.setLoading(loadingKey, "Loading addon settings...");
         const load = async () => {
+            if (!isItemDataLoaded()) {
+                loadctx.setLoading("loadItemData", "Loading item data...");
+                await loadItemData();
+                loadctx.removeLoading("loadItemData");
+            }
+
             try {
                 const res = await apiGet<ApiAddonSettingRes>("/api/addonsettings");
                 if (!active) return;
@@ -754,7 +758,11 @@ const AddonSettingsPage = (): JSX.Element => {
 
     const weightCols = getSlotWeightColDefs(updateWeight, deleteWeight, canEdit);
     const weights = currentSettings.slotWeights.map((val) => {
-        return { ...val, orig: loadedSettings.slotWeights.find((v) => v.slot === val.slot) };
+        return {
+            ...val,
+            orig: loadedSettings.slotWeights.find((v) => v.slot === val.slot),
+            name: inventoryTypeNames[val.slot as InventoryType] ?? `Slot ${val.slot}`,
+        };
     });
 
     const itemCOls = getItemOverrideColDefs(updateItem, deleteItem, categories);

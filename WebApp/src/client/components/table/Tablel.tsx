@@ -77,10 +77,10 @@ const Tablel = <T extends DataType>({
         }
     };
 
-    for (const columnData of columnDefs) {
+    for (const [i, columnData] of columnDefs.entries()) {
         headers.push(
             <th
-                key={columnData.dataKey as string}
+                key={(columnData.dataKey as string) + i}
                 className={`${styles.tableTh}${columnData.canSort ? " " + styles.sortable : ""}`}
                 onClick={columnData.canSort ? () => changeSort(columnData.dataKey as string) : undefined}
             >
@@ -102,11 +102,11 @@ const Tablel = <T extends DataType>({
     let listKey = 1;
     for (const rowData of data) {
         const tds: JSX.Element[] = [];
-        for (const columnData of columnDefs) {
+        for (const [i, columnData] of columnDefs.entries()) {
             const data = rowData[columnData.dataKey];
             const content = columnData.render ? columnData.render(rowData) : data;
             tds.push(
-                <td key={columnData.dataKey as string} className={styles.tableTd}>
+                <td key={(columnData.dataKey as string) + i} className={styles.tableTd}>
                     {content}
                 </td>
             );
