@@ -232,7 +232,7 @@ end)
 ---------------------------------------------------------------------------
 
 local DoWhenItemInfoReady = Env.Item.DoWhenItemInfoReady
-local GetItemCosts = Env.PointLogic.GetItemCosts
+local GetContestedItemCosts = Env.PointLogic.GetContestedItemCosts
 
 ---Show item at given position.
 ---@param posIndex integer
@@ -262,7 +262,7 @@ local function SetitemAtPosition(posIndex, item, currentPoints)
         local itemOverride = Client.itemOverrides[item.itemId]
         local catDisabledForItem = itemOverride and itemOverride.disabledCats[response.id] == true
         if not response.noButton and not catDisabledForItem then
-            local itemCostInfo = GetItemCosts(response, Client.costWeights, Client.itemOverrides, item.itemId, playerClassId)
+            local itemCostInfo = GetContestedItemCosts(response, Client.costWeights, Client.itemOverrides, item.itemId, playerClassId, 0)
             local display = response.displayString
             local costColor = "|cFF999999"
             if itemCostInfo.effFlatCost > 0 and itemCostInfo.effPctCost > 0 then

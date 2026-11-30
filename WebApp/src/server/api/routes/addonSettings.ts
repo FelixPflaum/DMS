@@ -113,7 +113,9 @@ const validateAddonSettings = (res: Response, settings: Partial<AddonSettings>):
             !isNumber(category.minPointsNeeded) ||
             category.minPointsNeeded < 0 ||
             typeof category.isNeedRoll !== "boolean" ||
-            !isValidRollType(category.rollType)
+            !isValidRollType(category.rollType) ||
+            !isNumber(category.noCompCostBaseFixed) ||
+            !isNumber(category.noCompCostBasePercent)
         ) {
             return invalid(`rollCats[${index}]`);
         }

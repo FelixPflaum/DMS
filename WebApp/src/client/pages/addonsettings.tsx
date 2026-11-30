@@ -292,6 +292,36 @@ const getRollCatColDefs = (
             },
         },
         {
+            name: "No Competition Flat",
+            dataKey: "noCompCostBaseFixed",
+            render: (category) => {
+                return (
+                    <TableNumberSetting
+                        value={category.noCompCostBaseFixed}
+                        min={0}
+                        max={65535}
+                        changed={category.noCompCostBaseFixed !== category.orig?.noCompCostBaseFixed}
+                        onChange={(noCompCostBaseFixed) => onChange(category.name, { noCompCostBaseFixed })}
+                    />
+                );
+            },
+        },
+        {
+            name: "No Competition Percent (%)",
+            dataKey: "noCompCostBasePercent",
+            render: (category) => {
+                return (
+                    <TableNumberSetting
+                        value={category.noCompCostBasePercent}
+                        min={0}
+                        max={255}
+                        changed={category.noCompCostBasePercent !== category.orig?.noCompCostBasePercent}
+                        onChange={(noCompCostBasePercent) => onChange(category.name, { noCompCostBasePercent })}
+                    />
+                );
+            },
+        },
+        {
             name: `Min. ${strings.points.toLowerCase()} needed`,
             dataKey: "minPointsNeeded",
             render: (category) => {
@@ -650,6 +680,8 @@ const AddonSettingsPage = (): JSX.Element => {
                     minPointsNeeded: 0,
                     isNeedRoll: false,
                     rollType: "roll",
+                    noCompCostBaseFixed: 0,
+                    noCompCostBasePercent: 0,
                 },
             ],
         }));

@@ -76,6 +76,12 @@ export const updateDatabase = async (
         newDbVersion = 5;
     }
 
+    if (dbVersion < 6) {
+        await conn.query("ALTER TABLE addon_roll_cats ADD COLUMN nocomp_cost_fixed SMALLINT UNSIGNED NOT NULL;");
+        await conn.query("ALTER TABLE addon_roll_cats ADD COLUMN nocomp_cost_percent TINYINT UNSIGNED NOT NULL;");
+        newDbVersion = 6;
+    }
+
     if (dbVersion !== newDbVersion) {
         await conn.query("UPDATE settings SET svalue=? WHERE skey='database_version'", [newDbVersion]);
     }

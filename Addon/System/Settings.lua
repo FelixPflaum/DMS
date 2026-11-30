@@ -26,6 +26,8 @@ Env.LogLevel = {
 ---@field minPointsNeeded number
 ---@field isNeedRoll boolean
 ---@field rollType RollType
+---@field noCompCostBaseFixed number
+---@field noCompCostBasePercent number
 
 ---@class SettingsTable
 local defaultSettings = {

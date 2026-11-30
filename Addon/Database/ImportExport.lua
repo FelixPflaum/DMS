@@ -236,6 +236,8 @@ local function Import(data)
                 minPointsNeeded = v.minPointsNeeded,
                 isNeedRoll = v.isNeedRoll,
                 rollType = v.rollType,
+                noCompCostBaseFixed = v.noCompCostBaseFixed,
+                noCompCostBasePercent = v.noCompCostBasePercent,
             })
         end
 

@@ -120,6 +120,8 @@ end
 ---@field color [number, number, number]
 ---@field baseCostFlat number
 ---@field baseCostPct number
+---@field noCompBaseCostFlat number
+---@field noCompBaseCostPct number
 ---@field minPointsNeeded number
 ---@field isPointsRoll boolean|nil
 ---@field isNeedRoll boolean|nil
@@ -142,6 +144,8 @@ local defaultResponses = {
         color = { 0.7, 0.7, 0.7 },
         baseCostPct = 0,
         baseCostFlat = 0,
+        noCompBaseCostFlat = 0,
+        noCompBaseCostPct = 0,
         minPointsNeeded = 0,
         noButton = true,
     },
@@ -152,6 +156,8 @@ local defaultResponses = {
         color = { 0.7, 0.7, 0.7 },
         baseCostPct = 0,
         baseCostFlat = 0,
+        noCompBaseCostFlat = 0,
+        noCompBaseCostPct = 0,
         minPointsNeeded = 0,
     },
 }
@@ -225,6 +231,8 @@ function Env.Session.CreateLootResponses()
             color = buttons[i].color,
             baseCostFlat = buttons[i].costBaseFixed,
             baseCostPct = buttons[i].costBasePercent,
+            noCompBaseCostFlat = buttons[i].noCompCostBaseFixed,
+            noCompBaseCostPct = buttons[i].noCompCostBasePercent,
             minPointsNeeded = buttons[i].minPointsNeeded,
             isNeedRoll = buttons[i].isNeedRoll,
             rollType = buttons[i].rollType,

@@ -557,7 +557,7 @@ local function CreateOptionTable()
     }
 
     local responseArgs = optionTable.args.hostGroup.args
-    local perRow = 9
+    local perRow = 11
 
     for i = 1, MAX_RESPONSE_BUTTONS do
         if not Env.settings.lootSession.responseButtons[i] then
@@ -569,6 +569,8 @@ local function CreateOptionTable()
                 minPointsNeeded = 0,
                 isNeedRoll = false,
                 rollType = "roll",
+                noCompCostBaseFixed = 0,
+                noCompCostBasePercent = 0,
             }
         end
 
@@ -706,6 +708,36 @@ local function CreateOptionTable()
             get = function() return Env.settings.lootSession.responseButtons[i].costBasePercent end,
             set = function(info, val)
                 Env.settings.lootSession.responseButtons[i].costBasePercent = val
+            end,
+            hidden = function() return Env.settings.lootSession.responseCount < i end,
+        }
+        responseArgs["baseCostNoComp" .. i] = {
+            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 10,
+            type = "range",
+            min = 0,
+            max = 1000,
+            step = 1,
+            name = L["No competition (flat)"],
+            desc = L["Base point cost for this roll category when no other need roll exists."],
+            width = 1.25,
+            get = function() return Env.settings.lootSession.responseButtons[i].noCompCostBaseFixed end,
+            set = function(info, val)
+                Env.settings.lootSession.responseButtons[i].noCompCostBaseFixed = val
+            end,
+            hidden = function() return Env.settings.lootSession.responseCount < i end,
+        }
+        responseArgs["baseCostPctNoComp" .. i] = {
+            order = ORDER_LAST_RESPONSE_BUTTON - i * perRow + 11,
+            type = "range",
+            min = 0,
+            max = 1000,
+            step = 1,
+            name = L["No competition (%)"],
+            desc = L["Base percent point cost for this roll category when no other need roll exists."],
+            width = 1.25,
+            get = function() return Env.settings.lootSession.responseButtons[i].noCompCostBasePercent end,
+            set = function(info, val)
+                Env.settings.lootSession.responseButtons[i].noCompCostBasePercent = val
             end,
             hidden = function() return Env.settings.lootSession.responseCount < i end,
         }

@@ -56,12 +56,13 @@ local function GetItemMultiplier(costWeights, itemOverrides, itemId, classId)
     end
 end
 
----@class (exact) PointCostInfo
+---@class (exact) PointDeductData
+---@field removePoints integer
+---@field baseCostFlat integer
+---@field baseCostPct integer
+---@field costMultPct integer
 ---@field effFlatCost integer
 ---@field effPctCost number
----@field flatCost integer
----@field pctCost integer
----@field multPct integer
 ---@field isItemOverride boolean
 
 ---@param response LootResponse
@@ -69,35 +70,63 @@ end
 ---@param itemOverrides LootSessionItemCostOverrides
 ---@param itemId integer
 ---@param classId integer
----@return PointCostInfo
-function PointLogic.GetItemCosts(response, costWeights, itemOverrides, itemId, classId)
+---@param currentPoints integer
+---@param isUncontested boolean
+---@return PointDeductData
+local function GetItemCosts(response, costWeights, itemOverrides, itemId, classId, currentPoints, isUncontested)
     local multPct, isItemOverride = GetItemMultiplier(costWeights, itemOverrides, itemId, classId)
-    local flatCost = response.baseCostFlat
-    local pctCost = response.baseCostPct
+    local flatCost = isUncontested and response.noCompBaseCostFlat or response.baseCostFlat
+    local pctCost = isUncontested and response.noCompBaseCostPct or response.baseCostPct
     local mult = multPct / 100
     local effFlatCost = math.floor(flatCost * mult + 0.5)
     local effPctCost = math.floor(pctCost * mult + 0.5)
-    return {
+
+    ---@type PointDeductData
+    local dd = {
+        removePoints = 0,
+        baseCostFlat = flatCost,
+        baseCostPct = pctCost,
+        costMultPct = multPct,
         effFlatCost = effFlatCost,
         effPctCost = effPctCost,
-        flatCost = flatCost,
-        pctCost = pctCost,
-        multPct = multPct,
-        isItemOverride = isItemOverride
+        isItemOverride = isItemOverride,
     }
+
+    local removedPoints = effFlatCost
+    if currentPoints > 0 then
+        removedPoints = removedPoints + currentPoints * (effPctCost / 100)
+    end
+    dd.removePoints = math.ceil(removedPoints)
+
+    return dd
+end
+
+---@param response LootResponse
+---@param costWeights LootSessionInvTypeCostWeights
+---@param itemOverrides LootSessionItemCostOverrides
+---@param itemId integer
+---@param classId integer
+---@param currentPoints integer
+---@return PointDeductData
+function PointLogic.GetContestedItemCosts(response, costWeights, itemOverrides, itemId, classId, currentPoints)
+    return GetItemCosts(response, costWeights, itemOverrides, itemId, classId, currentPoints, false)
+end
+
+---@param response LootResponse
+---@param costWeights LootSessionInvTypeCostWeights
+---@param itemOverrides LootSessionItemCostOverrides
+---@param itemId integer
+---@param classId integer
+---@param currentPoints integer
+---@return PointDeductData
+function PointLogic.GetUncontestedItemCosts(response, costWeights, itemOverrides, itemId, classId, currentPoints)
+    return GetItemCosts(response, costWeights, itemOverrides, itemId, classId, currentPoints, true)
 end
 
 ---@alias DeductReason
 ---| "contested" Other point or need rolls exist for the item.
 ---| "uncontested" This is the only need roll on the item
 ---| "notPointRoll" Is no point roll, nothing should be done.
-
----@class (exact) PointDeductData
----@field removePoints integer
----@field baseCostFlat integer
----@field baseCostPct integer
----@field costMultPct integer
----@field isItemOverride boolean
 
 ---Get how many points should be removed from the given winner.
 ---@param hostItem SessionHost_Item
@@ -112,32 +141,20 @@ function PointLogic.ShouldDeductPoints(hostItem, winnerItemResponse, winnerCurre
         return nil, "notPointRoll"
     end
 
-    local costInfo = PointLogic.GetItemCosts(winnerItemResponse.response, costWeights, itemOverrides, hostItem.itemId, winnerItemResponse.candidate.classId)
-
-    ---@type PointDeductData
-    local dd = {
-        removePoints = 0,
-        baseCostFlat = costInfo.flatCost,
-        baseCostPct = costInfo.pctCost,
-        costMultPct = costInfo.multPct,
-        isItemOverride = costInfo.isItemOverride,
-    }
-
-    -- Look for another point or need roll
+    -- Look for another need roll
     for candidateName, itemResponse in pairs(hostItem.responses) do
         if candidateName ~= winnerItemResponse.candidate.name then
             local ir = itemResponse.response
             -- Have other need or point roll.
             if ir and (ir.isNeedRoll or ir.isPointsRoll) then
-                local removedPoints = costInfo.effFlatCost
-                if winnerCurrentPoints > 0 then
-                    removedPoints = removedPoints + winnerCurrentPoints * (costInfo.effPctCost / 100)
-                end
-                dd.removePoints = math.ceil(removedPoints)
-                return dd, "contested"
+                local costInfo = GetItemCosts(winnerItemResponse.response, costWeights, itemOverrides, hostItem.itemId,
+                    winnerItemResponse.candidate.classId, winnerCurrentPoints, false)
+                return costInfo, "contested"
             end
         end
     end
 
-    return dd, "uncontested"
+    local costInfo = GetItemCosts(winnerItemResponse.response, costWeights, itemOverrides, hostItem.itemId,
+        winnerItemResponse.candidate.classId, winnerCurrentPoints, true)
+    return costInfo, "uncontested"
 end
