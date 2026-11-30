@@ -7,10 +7,10 @@ WOW_PROJECT_CAMELOT = 123
 ---@param index integer
 UnitBuff = function(unit, index) end
 
----@class ButtonFrameTemplate_TitleContainer
+---@class ButtonFrameTemplate_TitleContainer : Frame
 ---@field TitleText FontString
 
----@class ButtonFrameTemplate_PortraitContainer
+---@class ButtonFrameTemplate_PortraitContainer : Frame
 ---@field portrait Texture
 
 ---@class ButtonFrameTemplate : Frame

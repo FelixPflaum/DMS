@@ -327,30 +327,35 @@ local function CreateStatusHeaders(f)
         GameTooltip:SetText(tooltipText, 1, 1, 1, 1)
     end
 
-    local fontLabel = "GameTooltipTextSmall"
-    local fontValue = fontLabel
+    -- The template's border is drawn above regions attached directly to the window.
+    local headerParent = f.TitleContainer or f
+    local headerFont = "GameTooltipTextSmall"
 
-    local hostNameLabel = f:CreateFontString(nil, "OVERLAY", fontLabel)
+    local hostNameLabel = headerParent:CreateFontString(nil, "OVERLAY", headerFont)
     hostNameLabel:SetPoint("TOPLEFT", f, "TOPLEFT", 65, -6)
     hostNameLabel:SetText(L["Host:"])
 
-    local hostName = f:CreateFontString(nil, "OVERLAY", fontValue)
+    local hostName = headerParent:CreateFontString(nil, "OVERLAY", headerFont)
     hostName:SetPoint("TOPLEFT", hostNameLabel, "TOPRIGHT", 10, 0)
     hostName:SetText("---")
 
-    local clientsStatus = f:CreateFontString(nil, "OVERLAY", fontValue)
+    local clientsStatus = headerParent:CreateFontString(nil, "OVERLAY", headerFont)
     clientsStatus:SetPoint("TOPRIGHT", f, "TOPRIGHT", -35, -6)
     clientsStatus:SetText("---")
-    clientsStatus:SetScript("OnEnter", ShowCandidateTooltip)
-    clientsStatus:SetScript("OnLeave", GameTooltip_Hide)
 
-    local sessionStatus = f:CreateFontString(nil, "OVERLAY", fontValue)
+    local clientsStatusHover = CreateFrame("Frame", nil, headerParent)
+    clientsStatusHover:SetAllPoints(clientsStatus)
+    clientsStatusHover:SetMouseMotionEnabled(true)
+    clientsStatusHover:SetScript("OnEnter", ShowCandidateTooltip)
+    clientsStatusHover:SetScript("OnLeave", GameTooltip_Hide)
+
+    local sessionStatus = headerParent:CreateFontString(nil, "OVERLAY", headerFont)
     sessionStatus:SetPoint("TOPRIGHT", clientsStatus, "TOPLEFT", -20, 0)
     sessionStatus:SetText("---")
 
-    local portraitParent = (Env.IS_FOREVER or Env.IS_RETAIL) and f.PortraitContainer or f
-    local ownSanityValue = portraitParent:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge3Outline")
-    ownSanityValue:SetPoint("CENTER", portraitParent.portrait, "CENTER")
+    local portrait = (f.PortraitContainer or f).portrait
+    local ownSanityValue = headerParent:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge3Outline", 1)
+    ownSanityValue:SetPoint("CENTER", portrait, "CENTER")
     ownSanityValue:SetText("")
 
     -- Event Hooks
@@ -891,15 +896,11 @@ local function CreateWindow()
     frame:MakeDraggable() ---@diagnostic disable-line: undefined-field
     frame:SetScript("OnMouseWheel", function(f, d) if IsControlKeyDown() then LibWindow.OnMouseWheel(f, d) end end)
 
-    if Env.IS_FOREVER or Env.IS_RETAIL then
-        frame.TitleContainer.TitleText:SetText(addonName)
-        frame.PortraitContainer.portrait:SetTexture(GetImagePath("logo.png"))
-        frame.CloseButton:SetScript("OnClick", Script_OnCloseClicked)
-    else
-        frame.TitleText:SetText(addonName)
-        frame.portrait:SetTexture(GetImagePath("logo.png"))
-        frame.CloseButton:SetScript("OnClick", Script_OnCloseClicked)
-    end
+    local title = (frame.TitleContainer or frame).TitleText
+    local portrait = (frame.PortraitContainer or frame).portrait
+    title:SetText(addonName)
+    portrait:SetTexture(GetImagePath("logo.png"))
+    frame.CloseButton:SetScript("OnClick", Script_OnCloseClicked)
 
     -- Item details header
 
