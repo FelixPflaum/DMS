@@ -9,6 +9,7 @@ const version = fs.readFileSync(join(base, "/DamagedShards.toc"), "utf8").match(
 function shouldIgnore(file: string, isDir: boolean) {
     if (isDir) {
         if (file == "_dev") return true;
+        if (file == ".vscode") return true;
     } else {
         if (file.endsWith(".psd")) return true;
     }
