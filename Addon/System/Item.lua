@@ -91,19 +91,21 @@ do
     ---@param itemId integer
     ---@param success boolean
     local function OnItemInfoReceived(itemId, success)
+        local callbacks = itemsToWaitFor[itemId]
+        if not callbacks then return end
+
         Env:PrintDebug("Item data for item " .. itemId .. " received. Success:", success)
+        itemsToWaitFor[itemId] = nil
         itemsWaitedOn = itemsWaitedOn - 1
-        local cbs = itemsToWaitFor[itemId]
-        if cbs then
-            local itemName, itemLink, itemQuality, itemLevel, itemMinLevel, itemType, itemSubType, itemStackCount, itemEquipLoc, itemTexture, sellPrice, classID, subclassID, bindType, expansionID, setID, isCraftingReagent =
-                C_Item.GetItemInfo(itemId)
-            for _, cb in ipairs(cbs) do
-                cb(itemName, itemLink, itemQuality, itemLevel, itemMinLevel, itemType, itemSubType, itemStackCount, itemEquipLoc,
-                    itemTexture, sellPrice, classID, subclassID, bindType, expansionID, setID, isCraftingReagent)
-            end
-        end
-        if itemsToWaitFor == 0 then
+        if itemsWaitedOn == 0 then
             Env:UnregisterEvent("ITEM_DATA_LOAD_RESULT", OnItemInfoReceived)
+        end
+
+        local itemName, itemLink, itemQuality, itemLevel, itemMinLevel, itemType, itemSubType, itemStackCount, itemEquipLoc, itemTexture, sellPrice, classID, subclassID, bindType, expansionID, setID, isCraftingReagent =
+            C_Item.GetItemInfo(itemId)
+        for _, callback in ipairs(callbacks) do
+            callback(itemName, itemLink, itemQuality, itemLevel, itemMinLevel, itemType, itemSubType, itemStackCount, itemEquipLoc,
+                itemTexture, sellPrice, classID, subclassID, bindType, expansionID, setID, isCraftingReagent)
         end
     end
 
@@ -123,14 +125,19 @@ do
             return
         end
 
+        local callbacks = itemsToWaitFor[itemId]
+        if callbacks then
+            table.insert(callbacks, onReady)
+            return
+        end
+
         Env:PrintDebug("Item info for item " .. itemId .. " was not ready, waiting for data from server.")
-        itemsToWaitFor[itemId] = itemsToWaitFor[itemId] or {}
-        table.insert(itemsToWaitFor[itemId], onReady)
-        if itemsWaitedOn == 0 then
+        itemsToWaitFor[itemId] = { onReady }
+        itemsWaitedOn = itemsWaitedOn + 1
+        if itemsWaitedOn == 1 then
             Env:RegisterEvent("ITEM_DATA_LOAD_RESULT", OnItemInfoReceived)
         end
         C_Item.RequestLoadItemDataByID(itemId)
-        itemsWaitedOn = itemsWaitedOn + 1
     end
 end
 

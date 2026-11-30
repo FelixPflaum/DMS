@@ -408,7 +408,12 @@ Comm.Events.HMSG_ITEM_ANNOUNCE:RegisterCallback(function(data, sender)
     Comm.Send.CMSG_ITEM_RECEIVED(newItem.guid)
     LogDebug("Item added", newItem.guid)
 
+    local sessionGuid = Client.guid
     Env.Item.DoWhenItemInfoReady(newItem.itemId, function(_, itemLink, _, _, _, _, _, _, itemEquipLoc, _, _, classId, subclassId)
+        if not Client.isRunning or Client.guid ~= sessionGuid or Client.items[newItem.guid] ~= newItem then
+            return
+        end
+
         -- If item is known this will be synchronous and not even show it at all.
         -- TODO: Delay adding/showing item if it needs to be loaded?
         -- Item should be cached at this point though, because client should have seen it drop.
