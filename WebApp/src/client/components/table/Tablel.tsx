@@ -26,6 +26,7 @@ type TablelProps<T extends DataType> = {
     sortCol?: keyof T;
     sortDir?: SortType;
     actions?: ActionDef<T>[];
+    className?: string;
 };
 
 const actionBtnStyleClasses: Record<ActionButtonStyle, string> = {
@@ -53,7 +54,14 @@ function defaultSortFunc(val1: string | number, val2: string | number, sort: Sor
     }
 }
 
-const Tablel = <T extends DataType>({ columnDefs, data, sortCol, sortDir, actions }: TablelProps<T>): JSX.Element => {
+const Tablel = <T extends DataType>({
+    columnDefs,
+    data,
+    sortCol,
+    sortDir,
+    actions,
+    className,
+}: TablelProps<T>): JSX.Element => {
     const [sortData, setSortData] = useState<{ col: keyof T; dir: SortType }>({
         col: sortCol ?? columnDefs[0].dataKey,
         dir: sortDir ?? "asc",
@@ -134,7 +142,7 @@ const Tablel = <T extends DataType>({ columnDefs, data, sortCol, sortDir, action
     }
 
     return (
-        <table className="table">
+        <table className={className ?? "table"}>
             <thead>
                 <tr>{headers}</tr>
             </thead>

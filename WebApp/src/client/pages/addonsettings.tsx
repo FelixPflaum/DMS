@@ -20,6 +20,10 @@ import formStyles from "../components/form/form.module.css";
 import settingsStyles from "../styles/pageSettings.module.css";
 import styles from "../styles/pageAddonSettings.module.css";
 import { strings } from "@/shared/strings";
+import Tablel from "../components/table/Tablel";
+import type { ColumnDef } from "../components/table/Tablel";
+
+// TODO: Clean up this mess (TODO for good conscience)
 
 const rolltypeOptions: { display: string; value: AddonRollType }[] = [
     { value: "roll", display: "Roll" },
@@ -92,7 +96,7 @@ const SettingInput = ({ label, changed, onChange, ...props }: SettingInputProps)
     const id = useId();
     return (
         <div className={styles.field}>
-            <label htmlFor={id}>{label}</label>
+            {label ? <label htmlFor={id}>{label}</label> : null}
             <input
                 {...props}
                 id={id}
@@ -125,308 +129,427 @@ const NumberSetting = ({
     />
 );
 
-const CheckboxInput = ({
-    label,
+type TableSettingInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange"> & {
+    changed?: boolean;
+    onChange: (value: string) => void;
+};
+
+const TableSettingInput = ({ changed, onChange, ...props }: TableSettingInputProps): JSX.Element => {
+    const id = useId();
+    return (
+        <input
+            {...props}
+            id={id}
+            className={`${styles.tableInput} ${changed ? settingsStyles.changedInput : ""} ${props.className ? props.className : ""}`}
+            onChange={(event) => onChange(event.currentTarget.value)}
+        />
+    );
+};
+
+const TableNumberSetting = ({
+    value,
+    onChange,
+    ...props
+}: {
+    value: number;
+    changed?: boolean;
+    min?: number;
+    max?: number;
+    className?: string;
+    onChange: (value: number) => void;
+}): JSX.Element => (
+    <TableSettingInput
+        {...props}
+        type="number"
+        step={1}
+        required
+        value={Number.isFinite(value) ? value : ""}
+        onChange={(value) => onChange(value === "" ? NaN : Number(value))}
+    />
+);
+
+const TableCheckboxInput = ({
     checked,
     changed,
     onChange,
 }: {
-    label: string;
     checked: boolean;
     changed?: boolean;
     onChange: (checekd: boolean) => void;
 }): JSX.Element => {
     const id = useId();
     return (
-        <div className={styles.field}>
-            <label htmlFor={id}>{label}</label>
-            <input
-                type="checkbox"
-                id={id}
-                checked={checked}
-                className={`${formStyles.input} ${changed ? settingsStyles.changedInput : ""}`}
-                onChange={(event) => onChange(event.currentTarget.checked)}
-            />
-        </div>
+        <input
+            type="checkbox"
+            id={id}
+            checked={checked}
+            className={`${styles.tableInput} ${changed ? settingsStyles.changedInput : ""}`}
+            onChange={(event) => onChange(event.currentTarget.checked)}
+        />
     );
 };
 
-const SelectInput = <T,>({
-    label,
+const TableSelectInput = <T,>({
     value,
     options,
     changed,
     onChange,
+    className,
 }: {
-    label: string;
     value: string;
     options: { display: string; value: T }[];
     changed?: boolean;
+    className?: string;
     onChange: (value: T) => void;
 }): JSX.Element => {
     const id = useId();
     return (
-        <div className={styles.field}>
-            <label htmlFor={id}>{label}</label>
-            <select
-                id={id}
-                value={value}
-                className={`${formStyles.input} ${changed ? settingsStyles.changedInput : ""}`}
-                onChange={(event) => onChange(event.currentTarget.value as T)}
-            >
-                {options.map((v) => (
-                    <option key={v.value as string} value={v.value as string}>
-                        {v.display}
-                    </option>
-                ))}
-            </select>
-        </div>
+        <select
+            id={id}
+            value={value}
+            className={`${styles.tableInput} ${changed ? settingsStyles.changedInput : ""} ${className ?? ""}`}
+            onChange={(event) => onChange(event.currentTarget.value as T)}
+        >
+            {options.map((v) => (
+                <option key={v.value as string} value={v.value as string}>
+                    {v.display}
+                </option>
+            ))}
+        </select>
     );
 };
 
-const RollCategoryDisplay = ({
-    category,
-    origCategory,
-    onChange,
-    onDelete,
-}: {
-    category: AddonRollCategory;
-    origCategory?: AddonRollCategory;
-    onChange: (catName: string, changes: Partial<Omit<AddonRollCategory, "name">>) => void;
-    onDelete: (catName: string) => void;
-}) => {
-    return (
-        <fieldset key={category.name} className={styles.record}>
-            <legend className={styles.buttonPreview} style={{ color: "#" + category.color }}>
-                {category.name}
-            </legend>
-            <NumberSetting
-                label="Display order"
-                value={category.ordernum}
-                min={0}
-                max={0xffffffff}
-                changed={category.ordernum !== origCategory?.ordernum}
-                onChange={(ordernum) => onChange(category.name, { ordernum })}
-            />
-            <SettingInput
-                label="Color"
-                type="color"
-                value={`#${category.color}`}
-                changed={category.color !== origCategory?.color}
-                onChange={(color) => onChange(category.name, { color: color.slice(1) })}
-            />
-            <NumberSetting
-                label="Fixed base cost"
-                value={category.costBaseFixed}
-                min={0}
-                max={65535}
-                changed={category.costBaseFixed !== origCategory?.costBaseFixed}
-                onChange={(costBaseFixed) => onChange(category.name, { costBaseFixed })}
-            />
-            <NumberSetting
-                label="Percent base cost (%)"
-                value={category.costBasePercent}
-                min={0}
-                max={255}
-                changed={category.costBasePercent !== origCategory?.costBasePercent}
-                onChange={(costBasePercent) => onChange(category.name, { costBasePercent })}
-            />
-            <NumberSetting
-                label={`Min. ${strings.points.toLowerCase()} needed`}
-                value={category.minPointsNeeded}
-                min={0}
-                max={999}
-                changed={category.minPointsNeeded !== origCategory?.minPointsNeeded}
-                onChange={(minPointsNeeded) => onChange(category.name, { minPointsNeeded })}
-            />
-            <SelectInput
-                label="Roll Type"
-                value={category.rollType}
-                options={rolltypeOptions}
-                changed={category.rollType !== origCategory?.rollType}
-                onChange={(rollType) => onChange(category.name, { rollType })}
-            />
-            <CheckboxInput
-                label="Is need roll"
-                checked={category.isNeedRoll}
-                changed={category.isNeedRoll !== origCategory?.isNeedRoll}
-                onChange={(isNeedRoll) => onChange(category.name, { isNeedRoll })}
-            />
-            <button type="button" className="button" onClick={() => onDelete(category.name)}>
-                Remove
-            </button>
-        </fieldset>
-    );
-};
+type RollCatTableEntry = AddonRollCategory & { orig?: AddonRollCategory };
 
-const SlotWeightDisplay = ({
-    weight,
-    origWeight,
-    canEdit,
-    availableClasses,
-    onUpdate,
-    onDelete,
-}: {
-    weight: AddonCostWeight;
-    origWeight?: AddonCostWeight;
-    canEdit: boolean;
-    availableClasses: [
-        string,
+const getRollCatColDefs = (
+    onChange: (catName: string, changes: Partial<Omit<AddonRollCategory, "name">>) => void,
+    onDelete: (catName: string) => void
+) => {
+    const rollCategoryColDefs: ColumnDef<RollCatTableEntry>[] = [
+        { name: "Name", dataKey: "name", canSort: true },
         {
-            name: string;
-            rgbhex: string;
+            name: "Order",
+            dataKey: "ordernum",
+            canSort: true,
+            defaultSort: "asc",
+            render: (category) => {
+                return (
+                    <TableNumberSetting
+                        value={category.ordernum}
+                        min={0}
+                        max={0xffffffff}
+                        changed={category.ordernum !== category.orig?.ordernum}
+                        onChange={(ordernum) => onChange(category.name, { ordernum })}
+                    />
+                );
+            },
         },
-    ][];
-    onUpdate: (slot: number, changes: Partial<Omit<AddonCostWeight, "slot">>) => void;
-    onDelete: (slot: number) => void;
-}) => {
-    return (
-        <fieldset key={weight.slot} className={styles.record}>
-            <legend>{inventoryTypeNames[weight.slot as InventoryType] ?? `Slot ${weight.slot}`}</legend>
-            <NumberSetting
-                label="Default multiplier (%)"
-                value={weight.default}
-                min={0}
-                max={255}
-                changed={weight.default !== origWeight?.default}
-                onChange={(value) => onUpdate(weight.slot, { default: value })}
-            />
-            <h3>Class Overrides</h3>
-            {!weight.classOverrides.length && <p>All classes use the default multiplier.</p>}
-            {[...weight.classOverrides]
-                .sort((a, b) => a.classId - b.classId)
-                .map((override) => (
-                    <div key={override.classId} className={styles.overrideRow}>
-                        <NumberSetting
-                            label={
-                                classData[override.classId as ClassId]?.name
-                                    ? classData[override.classId as ClassId]?.name + " (%)"
-                                    : `Class ${override.classId} (%)`
-                            }
-                            value={override.mult}
-                            min={0}
-                            max={255}
-                            changed={
-                                override.mult !==
-                                origWeight?.classOverrides.find((entry) => entry.classId === override.classId)?.mult
-                            }
-                            onChange={(mult) =>
-                                onUpdate(weight.slot, {
-                                    classOverrides: weight.classOverrides.map((entry) =>
-                                        entry.classId === override.classId ? { ...entry, mult } : entry
-                                    ),
-                                })
-                            }
-                        />
-                        {canEdit && (
-                            <button
-                                type="button"
-                                className="button"
-                                onClick={() =>
-                                    onUpdate(weight.slot, {
-                                        classOverrides: weight.classOverrides.filter(
-                                            (entry) => entry.classId !== override.classId
-                                        ),
-                                    })
-                                }
-                            >
-                                Remove
-                            </button>
-                        )}
-                    </div>
-                ))}
-            {canEdit && availableClasses.length > 0 && (
-                <label className={styles.field}>
-                    <span>Add class override</span>
-                    <select
-                        className={formStyles.input}
-                        value=""
-                        onChange={(event) =>
-                            onUpdate(weight.slot, {
-                                classOverrides: [
-                                    ...weight.classOverrides,
-                                    {
-                                        classId: Number(event.currentTarget.value),
-                                        mult: weight.default,
-                                    },
-                                ],
-                            })
-                        }
-                    >
-                        <option value="" disabled>
-                            Select a class
-                        </option>
-                        {availableClasses.map(([classId, data]) => (
-                            <option key={classId} value={classId}>
-                                {data.name}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-            )}
-            <button type="button" className="button" onClick={() => onDelete(weight.slot)}>
-                Remove
-            </button>
-        </fieldset>
-    );
+        {
+            name: "Color",
+            dataKey: "color",
+            render: (category) => {
+                return (
+                    <TableSettingInput
+                        type="color"
+                        value={`#${category.color}`}
+                        changed={category.color !== category.orig?.color}
+                        onChange={(color) => onChange(category.name, { color: color.slice(1) })}
+                    />
+                );
+            },
+        },
+        {
+            name: "Flat base cost",
+            dataKey: "costBaseFixed",
+            render: (category) => {
+                return (
+                    <TableNumberSetting
+                        value={category.costBaseFixed}
+                        min={0}
+                        max={65535}
+                        changed={category.costBaseFixed !== category.orig?.costBaseFixed}
+                        onChange={(costBaseFixed) => onChange(category.name, { costBaseFixed })}
+                    />
+                );
+            },
+        },
+        {
+            name: "Percent base cost (%)",
+            dataKey: "costBasePercent",
+            render: (category) => {
+                return (
+                    <TableNumberSetting
+                        value={category.costBasePercent}
+                        min={0}
+                        max={255}
+                        changed={category.costBasePercent !== category.orig?.costBasePercent}
+                        onChange={(costBasePercent) => onChange(category.name, { costBasePercent })}
+                    />
+                );
+            },
+        },
+        {
+            name: `Min. ${strings.points.toLowerCase()} needed`,
+            dataKey: "minPointsNeeded",
+            render: (category) => {
+                return (
+                    <TableNumberSetting
+                        value={category.minPointsNeeded}
+                        min={0}
+                        max={999}
+                        changed={category.minPointsNeeded !== category.orig?.minPointsNeeded}
+                        onChange={(minPointsNeeded) => onChange(category.name, { minPointsNeeded })}
+                    />
+                );
+            },
+        },
+        {
+            name: "Roll Type",
+            dataKey: "rollType",
+            render: (category) => {
+                return (
+                    <TableSelectInput
+                        value={category.rollType}
+                        options={rolltypeOptions}
+                        changed={category.rollType !== category.orig?.rollType}
+                        onChange={(rollType) => onChange(category.name, { rollType })}
+                    />
+                );
+            },
+        },
+        {
+            name: "Need Roll",
+            dataKey: "isNeedRoll",
+            render: (category) => {
+                return (
+                    <TableCheckboxInput
+                        checked={category.isNeedRoll}
+                        changed={category.isNeedRoll !== category.orig?.isNeedRoll}
+                        onChange={(isNeedRoll) => onChange(category.name, { isNeedRoll })}
+                    />
+                );
+            },
+        },
+        {
+            name: "",
+            dataKey: "name",
+            render: (category) => (
+                <button type="button" className="button" onClick={() => onDelete(category.name)}>
+                    Remove
+                </button>
+            ),
+        },
+    ];
+    return rollCategoryColDefs;
 };
 
-const ItemOverrideDisplay = ({
-    item,
-    origItem,
-    categoryNames,
-    onUpdate,
-    onDelete,
-}: {
-    item: AddonItemOverride;
-    origItem?: AddonItemOverride;
-    categoryNames: string[];
-    onUpdate: (itemId: number, changes: Partial<Omit<AddonItemOverride, "itemId">>) => void;
-    onDelete: (itemId: number) => void;
-}) => {
-    return (
-        <fieldset key={item.itemId} className={styles.record}>
-            <legend>Item {item.itemId}</legend>
-            <NumberSetting
-                label="Weight multiplier"
-                value={item.weightMult}
-                min={0}
-                max={255}
-                changed={item.weightMult !== origItem?.weightMult}
-                onChange={(weightMult) => onUpdate(item.itemId, { weightMult })}
-            />
-            <h3>Disabled Categories</h3>
-            {!categoryNames.length && <p>No roll categories configured.</p>}
-            <div className={styles.checkboxes}>
-                {categoryNames.map((name) => (
-                    <label
-                        key={name}
-                        className={
-                            item.disabledCats.includes(name) !== (origItem?.disabledCats.includes(name) ?? false)
-                                ? styles.changedCheckbox
-                                : ""
-                        }
-                    >
-                        <input
-                            type="checkbox"
-                            checked={item.disabledCats.includes(name)}
-                            onChange={(event) =>
-                                onUpdate(item.itemId, {
-                                    disabledCats: event.currentTarget.checked
-                                        ? [...item.disabledCats, name]
-                                        : item.disabledCats.filter((category) => category !== name),
-                                })
-                            }
-                        />
-                        {name}
-                    </label>
-                ))}
-            </div>
-            <button type="button" className="button" onClick={() => onDelete(item.itemId)}>
-                Delete
-            </button>
-        </fieldset>
-    );
+type CostWeightTableEntry = AddonCostWeight & { orig?: AddonCostWeight };
+
+const getSlotWeightColDefs = (
+    onUpdate: (slot: number, changes: Partial<Omit<AddonCostWeight, "slot">>) => void,
+    onDelete: (slot: number) => void,
+    canEdit: boolean
+) => {
+    const weightColDefs: ColumnDef<CostWeightTableEntry>[] = [
+        { name: "Type", dataKey: "slot", canSort: true },
+        {
+            name: "Name",
+            dataKey: "slot",
+            canSort: true,
+            render: (weight) => inventoryTypeNames[weight.slot as InventoryType] ?? `Slot ${weight.slot}`,
+        },
+        {
+            name: "Default multiplier (%)",
+            dataKey: "default",
+            canSort: true,
+            defaultSort: "asc",
+            render: (weight) => {
+                return (
+                    <TableNumberSetting
+                        value={weight.default}
+                        min={0}
+                        max={255}
+                        changed={weight.default !== weight.orig?.default}
+                        onChange={(value) => onUpdate(weight.slot, { default: value })}
+                    />
+                );
+            },
+        },
+        {
+            name: "Class Overrides",
+            dataKey: "classOverrides",
+            render: (weight) => {
+                const availableClasses = Object.entries(classData).filter(
+                    ([classId]) => !weight.classOverrides.some((override) => override.classId === Number(classId))
+                );
+                availableClasses.unshift(["", { name: "Select Class", rgbhex: "" }]);
+                return (
+                    <>
+                        {[...weight.classOverrides]
+                            .sort((a, b) => a.classId - b.classId)
+                            .map((override) => (
+                                <div key={override.classId} className={styles.overrideRow}>
+                                    <label>
+                                        <span className={styles.classOverrideLabel}>
+                                            {classData[override.classId as ClassId]?.name
+                                                ? classData[override.classId as ClassId]?.name + " (%)"
+                                                : `Class ${override.classId} (%)`}
+                                        </span>
+                                        <TableNumberSetting
+                                            className={styles.classOverrideLabel}
+                                            value={override.mult}
+                                            min={0}
+                                            max={255}
+                                            changed={
+                                                override.mult !==
+                                                weight.orig?.classOverrides.find(
+                                                    (entry) => entry.classId === override.classId
+                                                )?.mult
+                                            }
+                                            onChange={(mult) =>
+                                                onUpdate(weight.slot, {
+                                                    classOverrides: weight.classOverrides.map((entry) =>
+                                                        entry.classId === override.classId ? { ...entry, mult } : entry
+                                                    ),
+                                                })
+                                            }
+                                        />
+                                    </label>
+                                    {canEdit && (
+                                        <button
+                                            type="button"
+                                            className="button"
+                                            onClick={() =>
+                                                onUpdate(weight.slot, {
+                                                    classOverrides: weight.classOverrides.filter(
+                                                        (entry) => entry.classId !== override.classId
+                                                    ),
+                                                })
+                                            }
+                                        >
+                                            Remove
+                                        </button>
+                                    )}
+                                </div>
+                            ))}
+                        {canEdit && availableClasses.length > 0 && (
+                            <label>
+                                <span className={styles.classOverrideAddLabel}>Add Class</span>
+                                <TableSelectInput
+                                    className={styles.classOverrideLabel}
+                                    value=""
+                                    options={availableClasses.map(([classId, data]) => ({
+                                        display: data.name,
+                                        value: classId,
+                                    }))}
+                                    onChange={(value) =>
+                                        onUpdate(weight.slot, {
+                                            classOverrides: [
+                                                ...weight.classOverrides,
+                                                {
+                                                    classId: Number(value),
+                                                    mult: weight.default,
+                                                },
+                                            ],
+                                        })
+                                    }
+                                />
+                            </label>
+                        )}
+                    </>
+                );
+            },
+        },
+        {
+            name: "",
+            dataKey: "slot",
+            render: (weight) => (
+                <button type="button" className="button" onClick={() => onDelete(weight.slot)}>
+                    Remove
+                </button>
+            ),
+        },
+    ];
+    return weightColDefs;
+};
+
+type ItemOverrideTableEntry = AddonItemOverride & { orig?: AddonItemOverride };
+
+const getItemOverrideColDefs = (
+    onUpdate: (itemId: number, changes: Partial<Omit<AddonItemOverride, "itemId">>) => void,
+    onDelete: (itemId: number) => void,
+    categories: RollCatTableEntry[]
+) => {
+    const weightColDefs: ColumnDef<ItemOverrideTableEntry>[] = [
+        { name: "Item", dataKey: "itemId", canSort: true },
+        {
+            name: "Multiplier (%)",
+            dataKey: "weightMult",
+            canSort: true,
+            defaultSort: "asc",
+            render: (item) => {
+                return (
+                    <TableNumberSetting
+                        value={item.weightMult}
+                        min={0}
+                        max={255}
+                        changed={item.weightMult !== item.orig?.weightMult}
+                        onChange={(weightMult) => onUpdate(item.weightMult, { weightMult })}
+                    />
+                );
+            },
+        },
+        {
+            name: "Disabled Categories",
+            dataKey: "disabledCats",
+            render: (item) => {
+                const categoryNames = [
+                    ...new Set([...categories.map((category) => category.name), ...[...item.disabledCats].sort()]),
+                ];
+                return (
+                    <>
+                        {!categoryNames.length ? <p>No roll categories configured.</p> : null}
+                        <div className={styles.checkboxes}>
+                            {categoryNames.map((name) => (
+                                <label
+                                    key={name}
+                                    className={
+                                        item.disabledCats.includes(name) !==
+                                        (item.orig?.disabledCats.includes(name) ?? false)
+                                            ? styles.changedCheckbox
+                                            : ""
+                                    }
+                                >
+                                    <input
+                                        type="checkbox"
+                                        checked={item.disabledCats.includes(name)}
+                                        onChange={(event) =>
+                                            onUpdate(item.itemId, {
+                                                disabledCats: event.currentTarget.checked
+                                                    ? [...item.disabledCats, name]
+                                                    : item.disabledCats.filter((category) => category !== name),
+                                            })
+                                        }
+                                    />
+                                    {name}
+                                </label>
+                            ))}
+                        </div>
+                    </>
+                );
+            },
+        },
+        {
+            name: "",
+            dataKey: "itemId",
+            render: (item) => (
+                <button type="button" className="button" onClick={() => onDelete(item.itemId)}>
+                    Remove
+                </button>
+            ),
+        },
+    ];
+    return weightColDefs;
 };
 
 const AddonSettingsPage = (): JSX.Element => {
@@ -624,7 +747,20 @@ const AddonSettingsPage = (): JSX.Element => {
         );
     }
 
-    const categories = [...currentSettings.rollCats].sort((a, b) => a.ordernum - b.ordernum || a.name.localeCompare(b.name));
+    const rollCatCols = getRollCatColDefs(updateCategory, deleteCategory);
+    const categories = currentSettings.rollCats.map((val) => {
+        return { ...val, orig: loadedSettings.rollCats.find((v) => v.name === val.name) };
+    });
+
+    const weightCols = getSlotWeightColDefs(updateWeight, deleteWeight, canEdit);
+    const weights = currentSettings.slotWeights.map((val) => {
+        return { ...val, orig: loadedSettings.slotWeights.find((v) => v.slot === val.slot) };
+    });
+
+    const itemCOls = getItemOverrideColDefs(updateItem, deleteItem, categories);
+    const items = currentSettings.itemOverrides.map((val) => {
+        return { ...val, orig: loadedSettings.itemOverrides.find((v) => v.itemId === val.itemId) };
+    });
 
     return (
         <>
@@ -649,18 +785,14 @@ const AddonSettingsPage = (): JSX.Element => {
                     </section>
                     <section>
                         <h2>Roll Categories</h2>
+                        <Tablel
+                            columnDefs={rollCatCols}
+                            data={categories}
+                            sortCol="ordernum"
+                            sortDir="asc"
+                            className={styles.table}
+                        />
                         {!categories.length && <p>No roll categories configured.</p>}
-                        {categories.map((category) => {
-                            const previous = loadedSettings.rollCats.find((entry) => entry.name === category.name);
-                            return (
-                                <RollCategoryDisplay
-                                    category={category}
-                                    origCategory={previous}
-                                    onChange={updateCategory}
-                                    onDelete={deleteCategory}
-                                />
-                            );
-                        })}
                         {canEdit && (
                             <div className={styles.addRow}>
                                 <SettingInput
@@ -682,26 +814,14 @@ const AddonSettingsPage = (): JSX.Element => {
                     </section>
                     <section>
                         <h2>Slot Weights</h2>
+                        <Tablel
+                            columnDefs={weightCols}
+                            data={weights}
+                            sortCol="slot"
+                            sortDir="asc"
+                            className={styles.table}
+                        />
                         {!currentSettings.slotWeights.length && <p>No slot weights configured.</p>}
-                        {[...currentSettings.slotWeights]
-                            .sort((a, b) => a.slot - b.slot)
-                            .map((weight) => {
-                                const previous = loadedSettings.slotWeights.find((entry) => entry.slot === weight.slot);
-                                const availableClasses = Object.entries(classData).filter(
-                                    ([classId]) =>
-                                        !weight.classOverrides.some((override) => override.classId === Number(classId))
-                                );
-                                return (
-                                    <SlotWeightDisplay
-                                        weight={weight}
-                                        origWeight={previous}
-                                        canEdit={canEdit}
-                                        availableClasses={availableClasses}
-                                        onUpdate={updateWeight}
-                                        onDelete={deleteWeight}
-                                    />
-                                );
-                            })}
                         {canEdit && (
                             <div className={styles.addRow}>
                                 <label className={styles.field}>
@@ -734,27 +854,8 @@ const AddonSettingsPage = (): JSX.Element => {
                     </section>
                     <section>
                         <h2>Item Overrides</h2>
+                        <Tablel className={styles.table} columnDefs={itemCOls} data={items} sortCol="itemId" sortDir="asc" />
                         {!currentSettings.itemOverrides.length && <p>No item overrides configured.</p>}
-                        {[...currentSettings.itemOverrides]
-                            .sort((a, b) => a.itemId - b.itemId)
-                            .map((item) => {
-                                const previous = loadedSettings.itemOverrides.find((entry) => entry.itemId === item.itemId);
-                                const categoryNames = [
-                                    ...new Set([
-                                        ...categories.map((category) => category.name),
-                                        ...[...item.disabledCats].sort(),
-                                    ]),
-                                ];
-                                return (
-                                    <ItemOverrideDisplay
-                                        item={item}
-                                        origItem={previous}
-                                        categoryNames={categoryNames}
-                                        onUpdate={updateItem}
-                                        onDelete={deleteItem}
-                                    />
-                                );
-                            })}
                         {canEdit && (
                             <div className={styles.addRow}>
                                 <SettingInput
