@@ -1,3 +1,5 @@
+-- TODO: Names are now wider in forever than their column in the UI
+
 ---@class AddonEnv
 local Env = select(2, ...)
 

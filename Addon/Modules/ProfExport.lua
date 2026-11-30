@@ -19,13 +19,13 @@ local EXPORT_KEY = "DMSPE"
 local function GetProfessionData()
     if not ProfessionsFrame or not ProfessionsFrame:IsShown()
         or not ProfessionsFrame.CraftingPage:IsShown() then
-        return nil, L["Open a profession before running /dms profexport."]
+        return nil, L["Open a profession before running /ds profexport."]
     end
     if C_TradeSkillUI.IsDataSourceChanging() or not C_TradeSkillUI.IsTradeSkillReady() then
         return nil, L["Profession recipes are still loading. Please try again shortly."]
     end
     if not Professions.InLocalCraftingMode() then
-        return nil, L["Open your own profession before running /dms profexport."]
+        return nil, L["Open your own profession before running /ds profexport."]
     end
 
     -- Check filters that can hide learned recipes. The UI's default-filter check
@@ -34,34 +34,34 @@ local function GetProfessionData()
     -- Numeric searches become item-level filters rather than name filters.
     local recipeList = ProfessionsFrame.CraftingPage.RecipeList
     if (search and search ~= "") or (recipeList and recipeList.SearchBox:GetText() ~= "") then
-        return nil, L["Clear the profession search before running /dms profexport."]
+        return nil, L["Clear the profession search before running /ds profexport."]
     end
     if not C_TradeSkillUI.GetShowLearned() then
-        return nil, L["Enable showing learned recipes before running /dms profexport."]
+        return nil, L["Enable showing learned recipes before running /ds profexport."]
     end
     if C_TradeSkillUI.GetOnlyShowMakeableRecipes() then
-        return nil, L["Disable the makeable recipes filter before running /dms profexport."]
+        return nil, L["Disable the makeable recipes filter before running /ds profexport."]
     end
     if C_TradeSkillUI.GetOnlyShowSkillUpRecipes() then
-        return nil, L["Disable the skill-up recipes filter before running /dms profexport."]
+        return nil, L["Disable the skill-up recipes filter before running /ds profexport."]
     end
     if C_TradeSkillUI.GetOnlyShowFirstCraftRecipes() then
-        return nil, L["Disable the first-craft recipes filter before running /dms profexport."]
+        return nil, L["Disable the first-craft recipes filter before running /ds profexport."]
     end
     if C_TradeSkillUI.AreAnyInventorySlotsFiltered() then
-        return nil, L["Clear the inventory slot filters before running /dms profexport."]
+        return nil, L["Clear the inventory slot filters before running /ds profexport."]
     end
     if C_TradeSkillUI.AnyRecipeCategoriesFiltered() then
-        return nil, L["Clear the recipe category filters before running /dms profexport."]
+        return nil, L["Clear the recipe category filters before running /ds profexport."]
     end
     if not Professions.AreAllSourcesUnfiltered() then
-        return nil, L["Clear the recipe source filters before running /dms profexport."]
+        return nil, L["Clear the recipe source filters before running /ds profexport."]
     end
 
     local professionInfo = C_TradeSkillUI.GetBaseProfessionInfo()
     local skillLineId = professionInfo and professionInfo.professionID
     if not skillLineId or skillLineId == 0 then
-        return nil, L["Open a profession before running /dms profexport."]
+        return nil, L["Open a profession before running /ds profexport."]
     end
 
     local knownRecipeSpells = {} ---@type integer[]

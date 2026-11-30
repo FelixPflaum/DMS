@@ -122,7 +122,7 @@ local function Script_OnCloseClicked()
     else
         frame:Hide()
         if Client.isRunning then
-            Env:PrintWarn(L["Session is still running. You can reopen the window with /dms open"])
+            Env:PrintWarn(L["Session is still running. You can reopen the window with /ds open"])
         end
     end
 end
@@ -990,7 +990,7 @@ Client.OnStart:RegisterCallback(function()
     selectedItemGuid = nil
     if not IsHosting() and Env.settings.autoOpenOnStart ~= "yes" then
         if Env.settings.autoOpenOnStart == "no" then
-            Env:PrintWarn(L["A loot session started. To open the session window use /dms open"])
+            Env:PrintWarn(L["A loot session started. To open the session window use /ds open"])
             return
         end
         if not LibDialog:ActiveDialog(openDialogData) then
