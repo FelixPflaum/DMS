@@ -304,7 +304,9 @@ async function updatePlayers(
 export const importAddonExport = async (data: AddonExport): Promise<{ error?: string; log?: ImportLog }> => {
     const conn = await getConnection();
     try {
-        conn.query("LOCK TABLES players WRITE, pointHistory WRITE, lootHistory WRITE;");
+        conn.query(
+            "LOCK TABLES players WRITE, pointHistory WRITE, lootHistory WRITE, settings WRITE, addon_roll_cats WRITE, addon_item_overrides WRITE, addon_slot_weights WRITE;"
+        );
 
         const lootHistValidationRes = await validateLootHistory(conn, data.lootHistory, data.players);
         if (lootHistValidationRes.error) {
@@ -351,7 +353,9 @@ export const importDataExport = async (data: DataExport): Promise<boolean> => {
     };
 
     try {
-        conn.query("LOCK TABLES players WRITE, pointHistory WRITE, lootHistory WRITE;");
+        conn.query(
+            "LOCK TABLES players WRITE, pointHistory WRITE, lootHistory WRITE, settings WRITE, addon_roll_cats WRITE, addon_item_overrides WRITE, addon_slot_weights WRITE;;"
+        );
         conn.beginTransaction();
 
         const backupSuccess = await makeDataBackup(conn, 0, "before_data_import");
