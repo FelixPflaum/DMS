@@ -1,5 +1,3 @@
--- TODO: Names are now wider in forever than their column in the UI
-
 ---@class AddonEnv
 local Env = select(2, ...)
 
@@ -86,13 +84,13 @@ end
 
 -- Create frame when settings are ready.
 Env:OnAddonLoaded(function()
-    frame = Env.UI.CreateButtonWindow("DMSTradeWindow", L["Version Check"], 111, 111, 0, true, Env.settings.UI.TradeWindow, "RIGHT", -150, 0)
+    frame = Env.UI.CreateButtonWindow("DMSVersionCheckWindow", L["Version Check"], 111, 111, 0, true, Env.settings.UI.TradeWindow, "RIGHT", -150, 0)
     frame:AddLeftButton(L["Group"], CheckGroup)
     frame:AddRightButton(L["Guild"], CheckGuild)
     frame.onTopCloseClicked = CloseWindow
 
     sTable = ScrollingTable:CreateST({
-        [TABLE_INDICES.PLAYER_NAME] = { name = "", width = 85, DoCellUpdate = CellUpdateName },
+        [TABLE_INDICES.PLAYER_NAME] = { name = "", width = 110, DoCellUpdate = CellUpdateName },
         [TABLE_INDICES.VERSION_STRING] = { name = "", width = 75, DoCellUpdate = CellUpdateVersion },
         [TABLE_INDICES.VERSION_NUM] = { name = "", width = 0, sort = ScrollingTable.SORT_DSC, sortnext = TABLE_INDICES.PLAYER_NAME },
         [TABLE_INDICES.IS_OLDER] = { name = "", width = 0, DoCellUpdate = CellUpdateNil },

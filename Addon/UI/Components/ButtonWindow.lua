@@ -6,6 +6,7 @@ local LibWindow = LibStub("LibWindow-1.1")
 ---@class DefaultPanelTemplate : Frame
 ---@field NineSlice any
 ---@field Bg Texture
+---@field TitleContainer Frame
 
 ---@param self ButtonWindow
 ---@param text string
@@ -85,8 +86,22 @@ local function CreateButtonWindow(name, title, width, height, topInsetOffset, ha
     frame.Inset:SetPoint("TOPLEFT", 7, -topInsetOffset)
     frame.Inset:SetPoint("BOTTOMRIGHT", -4, bottomInsetOffset)
 
-    -- Add that close button in the top right.
-    frame.CloseButton = CreateFrame("Button", nil, frame, "UIPanelCloseButtonDefaultAnchors")
+    if Env.IS_FOREVER then
+        local closeButton = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+        closeButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -3, 1)
+        -- The native close button and the panel title use the same frame level on Forever.
+        closeButton:SetFrameLevel(math.max(frame.TitleContainer:GetFrameLevel(), frame.NineSlice:GetFrameLevel()) + 1)
+        if C_Texture.GetAtlasInfo("RedButton-Exit") then
+            closeButton:SetNormalAtlas("RedButton-Exit")
+        else
+            local label = closeButton:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+            label:SetPoint("CENTER")
+            label:SetText("×")
+        end
+        frame.CloseButton = closeButton
+    else
+        frame.CloseButton = CreateFrame("Button", nil, frame, "UIPanelCloseButtonDefaultAnchors")
+    end
     frame.CloseButton:SetScript("OnClick", function()
         if frame.onTopCloseClicked then
             return frame.onTopCloseClicked()
