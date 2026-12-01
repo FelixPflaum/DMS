@@ -64,6 +64,11 @@ Env:RegisterEvent("CHAT_MSG_TEXT_EMOTE", function(...)
 
     local text = select(1, ...)
     local senderGuid = select(12, ...)
+
+    if issecretvalue and issecretvalue(senderGuid) then
+        return
+    end
+
     -- Forever fix. Source name is some random garbage if emote is done by player.
     local sender = (UnitGUID("player") == senderGuid) and UnitName("player") or select(2, ...)
 

@@ -16,13 +16,17 @@ Env.Net:Register("DMSTTS", function(channel, sender, opcode, data, recvSize)
         return
     end
 
-    -- This is the pre DF version in era/anniversary as of now.
-    -- VoiceID: voice 0 should be locale default
-    -- Text
-    -- Destination: 1 = local playback
-    -- Speed: 0 = default
-    -- Volume
-    C_VoiceChat.SpeakText(0, data, 1, 0, 100)
+    if Env.IS_FOREVER then
+        C_VoiceChat.SpeakText(0, data, 1, 100)
+    else
+        -- This is the pre DF version in era/anniversary as of now.
+        -- VoiceID: voice 0 should be locale default
+        -- Text
+        -- Destination: 1 = local playback
+        -- Speed: 0 = default
+        -- Volume
+        C_VoiceChat.SpeakText(0, data, 1, 0, 100)
+    end
 end)
 
 Env:RegisterSlashCommand("tts", "", function(args)
@@ -31,7 +35,7 @@ Env:RegisterSlashCommand("tts", "", function(args)
         return
     end
 
-    local target = args[1]
-    local text = table.concat(args, " ", 2)
+    local target = Env.IS_FOREVER and args[1] .. " " .. args[2] or args[1]
+    local text = Env.IS_FOREVER and table.concat(args, " ", 3) or table.concat(args, " ", 2)
     Env.Net:SendWhisper("DMSTTS", target, 1, "NORMAL", text)
 end)
