@@ -153,7 +153,23 @@ end
 Env:RegisterEvent("TRADE_SHOW", function()
     LogDebug("Trade opened")
     tradeOpen = true
+
+    if #itemList == 0 then
+        return
+    end
+
+    if issecrettable(TradeFrameRecipientNameText) then
+        LogDebug("Trade is secret!")
+        return
+    end
+
     local target = TradeFrameRecipientNameText:GetText()
+
+    if issecretvalue(target) then
+        LogDebug("Trade target is secret!")
+        return
+    end
+
     if not target or target == "" then
         LogDebug("No trade target!")
         return
