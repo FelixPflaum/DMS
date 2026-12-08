@@ -284,8 +284,20 @@ local function CreateOptionTable()
                             ["ask"] = L["Always ask"],
                         }
                     },
-                    autoSwitchToNextItem = {
+                    lootAddKeyMod = {
                         order = 3,
+                        name = L["Add items by click"],
+                        desc = L["Set if and how items are added to a session by clicking them from inventory."],
+                        type = "select",
+                        width = 0.75,
+                        values = {
+                            ["DISABLED"] = L["Disabled"],
+                            ["ALT_LEFTCLICK"] = L["Alt + Leftclick"],
+                            ["ALT_RIGHTCLICK"] = L["Alt + Rightclick"],
+                        }
+                    },
+                    autoSwitchToNextItem = {
+                        order = 4,
                         name = L["Automatically switch to next"],
                         desc = L["Automatically switch to next unawarded item if the currently selected one is awarded."],
                         width = 1.5,

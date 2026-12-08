@@ -19,8 +19,8 @@ Env.LogLevel = {
 ---@alias RollType "roll" | "points" | "rollAndPoints"
 
 ---@class (exact) ResponseButtonDef
----@field response string 
----@field color [number,number,number] 
+---@field response string
+---@field color [number,number,number]
 ---@field costBaseFixed number
 ---@field costBasePercent number
 ---@field minPointsNeeded number
@@ -38,6 +38,7 @@ local defaultSettings = {
     autoOpenOnStart = "yes", ---@type "yes"|"ask"|"no"
     autoCloseOnEnd = "no", ---@type "yes"|"ask"|"no"
     autoSwitchToNextItem = false,
+    lootAddKeyMod = "DISABLED", ---@type "ALT_LEFTCLICK"|"ALT_RIGHTCLICK"|"DISABLED"
     startPermissions = { -- TODO: use this?
         leader = true,
         masterLooter = true,

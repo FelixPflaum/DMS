@@ -102,11 +102,22 @@ Env:RegisterSlashCommand("add", L["Add items to a session."], function(args)
     LootList.OnListUpdate:Trigger(itemList)
 end)
 
+---@param button? string
+local function ShouldAddItemFromClick(button)
+    local mod = Env.settings.lootAddKeyMod
+    if mod == "DISABLED" then
+        return false
+    end
+    button = button or GetMouseButtonClicked()
+    return (mod == "ALT_LEFTCLICK" and IsAltKeyDown() and button == "LeftButton")
+        or (mod == "ALT_RIGHTCLICK" and IsAltKeyDown() and button == "RightButton")
+end
+
 if Env.IS_FOREVER or Env.IS_RETAIL then
     ---@param link string
     ---@param itemLocation table
     hooksecurefunc("HandleModifiedItemClick", function(link, itemLocation)
-        if IsAltKeyDown() then
+        if ShouldAddItemFromClick() then
             local _, linkOptions = LinkUtil.ExtractLink(link)
             local item = { strsplit(":", linkOptions) }
             local itemId = tonumber(item[1])
@@ -118,7 +129,7 @@ else
     ---@param self any
     ---@param button string|"LeftButton"
     hooksecurefunc("ContainerFrameItemButton_OnModifiedClick", function(self, button)
-        if IsAltKeyDown() then
+        if ShouldAddItemFromClick(button) then
             local itemInfo = C_Container.GetContainerItemInfo(self:GetParent():GetID(), self:GetID())
             if itemInfo then
                 table.insert(itemList, itemInfo.itemID)
