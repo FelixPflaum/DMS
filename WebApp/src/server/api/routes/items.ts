@@ -16,7 +16,7 @@ itemRouter.get("/all", async (req: Request, res: Response): Promise<void> => {
     const rowsResult = await getAllItems();
     if (rowsResult.isError) return send500Db(res);
 
-    const itemDbVer = await getSetting("itemDbVersion");
+    const itemDbVer = await getSetting("itemDbUpdated");
     if (itemDbVer.isError) return send500Db(res);
     const idbVer = parseInt(itemDbVer.row?.svalue ?? "0") || 0;
 

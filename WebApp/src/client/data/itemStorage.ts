@@ -44,31 +44,36 @@ export const isItemDataLoaded = (version?: number): boolean => {
  * @returns true if data was loaded successfully, false otherwise.
  */
 export const loadItemData = async (): Promise<boolean> => {
-    if (isLoadingPromise) return await isLoadingPromise;
+    if (isLoadingPromise) return isLoadingPromise;
 
-    let resolver: (value: boolean) => void;
-    isLoadingPromise = new Promise((res) => {
-        resolver = res;
+    isLoadingPromise = fetchItemData().finally(() => {
+        isLoadingPromise = undefined;
     });
+    return isLoadingPromise;
+};
 
-    const itemData = await apiGet<ApiItemListRes>("/api/items/all");
-    if (itemData.error) {
-        alert("Failed to load item data: " + itemData.error);
-        resolver!(false);
+async function fetchItemData(): Promise<boolean> {
+    try {
+        const itemData = await apiGet<ApiItemListRes>("/api/items/all");
+        if (itemData.error) throw new Error(itemData.error);
+
+        for (const item of itemData.list) {
+            itemStorage.items[item.itemId] = item;
+        }
+        itemStorage.version = itemData.version;
+        wasLoaded = true;
+    } catch (error) {
+        alert("Failed to load item data: " + (error instanceof Error ? error.message : String(error)));
         return false;
     }
 
-    for (const item of itemData.list) {
-        itemStorage.items[item.itemId] = item;
+    try {
+        window.localStorage.setItem("itemData", JSON.stringify(itemStorage));
+    } catch (error) {
+        console.warn("Could not cache item data in local storage.", error);
     }
-    itemStorage.version = itemData.version;
-
-    wasLoaded = true;
-    window.localStorage.setItem("itemData", JSON.stringify(itemStorage));
-    resolver!(true);
-    isLoadingPromise = undefined;
     return true;
-};
+}
 
 /**
  * Get data for an item.
