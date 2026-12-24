@@ -3,13 +3,17 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import ts from "typescript";
 
-const source = await readFile(new URL("../src/server/database/tableFunctions/planner.ts", import.meta.url), "utf8");
-const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
-});
-const { deleteSetup, recordSetupAttendance, saveRaidPlayer, saveSetup, unlockSetup } = await import(
-    `data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`
+async function loadModule(path) {
+    const source = await readFile(new URL(path, import.meta.url), "utf8");
+    const { outputText } = ts.transpileModule(source, {
+        compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+    });
+    return import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+}
+const { deleteSetup, recordSetupAttendance, saveAttendance, saveRaidPlayer, saveSetup, unlockSetup } = await loadModule(
+    "../src/server/database/tableFunctions/planner.ts"
 );
+const { indexPlanner, applyPlannerUpdate } = await loadModule("../src/client/data/planner.ts");
 
 const setup = { id: 1, revision: 1, title: "Guild raid", day: "2026-12-24", groupCount: 4, locked: 0 };
 const slot = {
@@ -70,6 +74,37 @@ test("roster names are unique across mains and alts on create and edit, ignoring
     assert.equal(await saveRaidPlayer(conn, 3, 1, [other]), 3);
 });
 
+test("stale attendance edits cannot overwrite or clear a newer cell", async () => {
+    const { conn, calls } = fixture();
+    for (const status of ["absent", "none"]) {
+        await assert.rejects(
+            saveAttendance(conn, { day: setup.day, playerId: 2, status, note: "", revision: 5 }, 7),
+            /entry changed/
+        );
+    }
+    assert.ok(calls.every(({ sql }) => sql.startsWith("SELECT")));
+});
+
+test("live batches apply once, detect gaps and preserve setup history across cascades", () => {
+    const data = indexPlanner({ revision: 1, players: [{ id: 2 }], days: [], attendance: [], setups: [setup] });
+    const entry = { day: setup.day, playerId: 2, status: "attended", revision: 2 };
+    const update = { revision: 2, changes: { day: setup.day, attendance: [entry], setup: { ...setup, locked: true } } };
+    const next = applyPlannerUpdate(data, update);
+    assert.equal(next.attendance.get(setup.day).get(2), entry);
+    assert.equal(next.setups[0].locked, true);
+    assert.equal(data.attendance.size, 0);
+    assert.equal(applyPlannerUpdate(next, update), next);
+    assert.equal(applyPlannerUpdate(next, { ...update, revision: 4 }), undefined);
+    const removed = applyPlannerUpdate(next, { revision: 3, changes: { deletedPlayer: 2 } });
+    assert.equal(removed.attendance.get(setup.day).size, 0);
+    assert.equal(removed.players.length, 0);
+    assert.equal(next.attendance.get(setup.day).size, 1);
+    const noDay = applyPlannerUpdate(next, { revision: 3, changes: { deletedDay: setup.day } });
+    assert.equal(noDay.days.length, 0);
+    assert.equal(noDay.attendance.size, 0);
+    assert.equal(noDay.setups[0].locked, true);
+});
+
 test("editing a date or title keeps the slot snapshot after roster deletion", async () => {
     const { conn, calls } = fixture({ rosterDeleted: true });
     await saveSetup(conn, setup.id, setup.revision, {
@@ -85,12 +120,24 @@ test("editing a date or title keeps the slot snapshot after roster deletion", as
 
 test("recording a setup creates its attendance day, preserves notes, and locks it", async () => {
     const { conn, calls } = fixture();
-    await recordSetupAttendance(conn, setup.id, setup.revision);
+    await recordSetupAttendance(conn, setup.id, setup.revision, 7);
     const writes = calls.filter(({ sql }) => !sql.startsWith("SELECT"));
     assert.match(writes[0].sql, /^INSERT INTO planner_days/);
     assert.deepEqual(writes[0].params, [setup.day]);
-    assert.match(writes[1].sql, /ON DUPLICATE KEY UPDATE status = 'attended', character_id = \?, character_name = \?$/);
-    assert.deepEqual(writes[1].params, [setup.day, slot.playerId, slot.characterId, slot.name, slot.characterId, slot.name]);
+    assert.match(
+        writes[1].sql,
+        /ON DUPLICATE KEY UPDATE status = 'attended', character_id = \?, character_name = \?, revision = \?$/
+    );
+    assert.deepEqual(writes[1].params, [
+        setup.day,
+        slot.playerId,
+        slot.characterId,
+        slot.name,
+        7,
+        slot.characterId,
+        slot.name,
+        7,
+    ]);
     assert.match(writes[2].sql, /^UPDATE planner_setups SET locked = 1, revision = revision \+ 1/);
 });
 
@@ -132,7 +179,7 @@ test("setup deletion keeps shared or populated attendance days and removes an un
     ];
     for (const { options, notice, deletesDay } of examples) {
         const { conn, calls } = fixture(options);
-        assert.match(await deleteSetup(conn, setup.id, setup.revision), notice);
+        assert.match((await deleteSetup(conn, setup.id, setup.revision)).notice, notice);
         assert.equal(
             calls.some(({ sql }) => sql.startsWith("DELETE FROM planner_days")),
             deletesDay

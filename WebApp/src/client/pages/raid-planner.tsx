@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AccPermissions } from "@/shared/permissions";
-import type { PlannerData } from "@/shared/planner";
+import { usePlanner } from "../components/planner/usePlanner";
 import type { ApiPlayerListRes } from "@/shared/types";
 import { useAuthContext } from "../AuthProvider";
 import { apiGet, apiPost } from "../serverApi";
@@ -21,29 +21,12 @@ export default function RaidPlannerPage(): JSX.Element {
     const canSuggest = canView && canManage && hasPermission(AccPermissions.DATA_VIEW);
     const admin = hasPermission(AccPermissions.ADMIN);
     const [section, setSection] = useState<(typeof sections)[number]>("Raid setups");
-    const [data, setData] = useState<PlannerData>();
+    const { data, status, receive } = usePlanner(canView);
     const [suggestions, setSuggestions] = useState<string[]>([]);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
     const inFlight = useRef(false);
-
-    useEffect(() => {
-        if (!canView) return;
-        let active = true;
-        apiGet<PlannerData>(baseUrl)
-            .then((response) => {
-                if (!active) return;
-                if (response.error) setError(response.error);
-                else setData(response);
-            })
-            .catch(() => {
-                if (active) setError("Could not load the raid planner.");
-            });
-        return () => {
-            active = false;
-        };
-    }, [canView]);
 
     useEffect(() => {
         if (!canSuggest) return;
@@ -72,7 +55,7 @@ export default function RaidPlannerPage(): JSX.Element {
                 setError(response.error);
                 return;
             }
-            setData(response);
+            receive.current(response);
             setNotice(response.notice ?? "");
             return response;
         } catch {
@@ -114,8 +97,13 @@ export default function RaidPlannerPage(): JSX.Element {
                 </p>
             )}
             {notice && <p role="status">{notice}</p>}
-            {!data && !error && <p role="status">Loading raid planner…</p>}
-            {data && section === "Raid setups" && <RaidSetups {...actions} {...data} players={players} admin={admin} />}
+            {status && <p role="status">{status}</p>}
+            {!data && !error && !status && <p role="status">Loading raid planner…</p>}
+            {data && (
+                <div hidden={section !== "Raid setups"}>
+                    <RaidSetups {...actions} {...data} players={players} admin={admin} />
+                </div>
+            )}
             {data && section === "Roster" && (
                 <Roster {...actions} players={players} suggestions={canSuggest ? suggestions : []} />
             )}

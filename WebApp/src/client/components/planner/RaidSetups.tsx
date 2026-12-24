@@ -1,20 +1,13 @@
 import { useState } from "react";
-import type {
-    AttendanceEntry,
-    PlannerData,
-    RaidCharacter,
-    RaidPlayer,
-    RaidRole,
-    RaidSetup,
-    RaidSlot,
-} from "@/shared/planner";
+import type { AttendanceEntry, RaidCharacter, RaidPlayer, RaidRole, RaidSetup, RaidSlot } from "@/shared/planner";
 import { raidRoles } from "@/shared/planner";
 import { classData } from "@/shared/wow";
 import type { PlannerActions } from "./PlannerControls";
 import { CharacterLabel, localDay, mainName, PlannerDialog, roleLabels } from "./PlannerControls";
 import styles from "../../styles/pagePlanner.module.css";
 
-type Props = PlannerActions & Pick<PlannerData, "attendance" | "players" | "setups"> & { admin: boolean };
+import type { LivePlanner } from "../../data/planner";
+type Props = PlannerActions & Pick<LivePlanner, "attendance" | "players" | "setups"> & { admin: boolean };
 type PoolCharacter = { player: RaidPlayer; character: RaidCharacter };
 type PoolSort = "player" | "name" | "class" | "role";
 type Draft = Omit<RaidSetup, "id"> & { id: number | null; createAttendanceDay: boolean };
@@ -124,17 +117,20 @@ export default function RaidSetups({ attendance, players, setups, canManage, bus
     ];
     const selected = setups.find((setup) => setup.id === selectedId) ?? upcoming[0] ?? past[0];
     const displayed = draft ?? selected;
+    const currentDraftSetup = setups.find((item) => item.id === draft?.id);
+    const stale = !!draft && draft.id !== null && currentDraftSetup?.revision !== draft.revision;
     const slots = displayed?.slots ?? [];
     const slotByPosition = new Map(slots.map((slot) => [slot.position, slot]));
     const targetSlot = slotByPosition.get(target);
     const absent = new Map(
-        attendance
-            .filter((entry) => entry.day === displayed?.day && entry.status === "absent")
+        Array.from(attendance.get(displayed?.day ?? "")?.values() ?? [])
+            .filter((entry) => entry.status === "absent")
             .map((entry) => [entry.playerId, entry])
     );
     const absentInSetup = slots.filter((slot) => absent.has(slot.playerId));
 
     function edit(setup?: RaidSetup): void {
+        if (setup) setSelectedId(setup.id);
         setTarget(0);
         setDraft(
             setup
@@ -220,7 +216,7 @@ export default function RaidSetups({ attendance, players, setups, canManage, bus
                 <form
                     onSubmit={async (event) => {
                         event.preventDefault();
-                        if (!draft) return;
+                        if (!draft || stale) return;
                         const { id, revision, title, day, groupCount, slots, createAttendanceDay } = draft;
                         const result = await mutate("/setup/save", {
                             id,
@@ -237,7 +233,16 @@ export default function RaidSetups({ attendance, players, setups, canManage, bus
                         }
                     }}
                 >
-                    <fieldset disabled={busy} className={styles.setupForm}>
+                    {stale && !busy && (
+                        <div role="alert" className={styles.warning}>
+                            {currentDraftSetup?.locked ? "This setup was locked." : "This setup was edited or deleted."} Your
+                            draft is shown below.
+                            <button className="button" type="button" onClick={() => setDraft(undefined)}>
+                                Discard draft and view latest
+                            </button>
+                        </div>
+                    )}
+                    <fieldset disabled={busy || stale} className={styles.setupForm}>
                         <legend className={styles.srOnly}>Raid setup</legend>
                         {draft ? (
                             <div className={styles.toolbar}>

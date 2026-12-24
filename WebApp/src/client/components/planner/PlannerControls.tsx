@@ -1,11 +1,11 @@
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
-import type { PlannerData, PlannerResult, RaidPlayer, RaidRole } from "@/shared/planner";
+import type { PlannerResult, RaidPlayer, RaidRole } from "@/shared/planner";
 import type { ClassId } from "@/shared/wow";
 import { classData } from "@/shared/wow";
 import styles from "../../styles/pagePlanner.module.css";
 
-export type PlannerResponse = PlannerData & PlannerResult;
+export type PlannerResponse = PlannerResult;
 export type PlannerActions = {
     canManage: boolean;
     busy: boolean;

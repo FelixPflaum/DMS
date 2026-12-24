@@ -25,12 +25,18 @@ function rolesFromSql(roles: string): RaidRole[] {
     return roles.split(",") as RaidRole[];
 }
 
-async function getPlayers(conn: PoolConnection): Promise<RaidPlayer[]> {
-    const players = await rows<Omit<RaidPlayer, "characters">>(conn, "SELECT id, revision FROM planner_players");
+export async function getPlayers(conn: PoolConnection, id?: number): Promise<RaidPlayer[]> {
+    const params = id === undefined ? [] : [id];
+    const players = await rows<Omit<RaidPlayer, "characters">>(
+        conn,
+        "SELECT id, revision FROM planner_players" + (id === undefined ? "" : " WHERE id = ?"),
+        params
+    );
     const characters = await rows<CharacterRow>(
         conn,
         `SELECT id, player_id AS playerId, name, class_id AS classId,
-        roles, is_main AS isMain FROM planner_characters ORDER BY is_main DESC, name`
+        roles, is_main AS isMain FROM planner_characters ${id === undefined ? "" : "WHERE player_id = ?"} ORDER BY is_main DESC, name`,
+        params
     );
     const roster = new Map(players.map((player) => [player.id, { ...player, characters: [] as RaidCharacter[] }]));
     for (const { playerId, isMain, roles, ...character } of characters) {
@@ -39,7 +45,7 @@ async function getPlayers(conn: PoolConnection): Promise<RaidPlayer[]> {
     return [...roster.values()];
 }
 
-async function getSetups(conn: PoolConnection, id?: number): Promise<RaidSetup[]> {
+export async function getSetups(conn: PoolConnection, id?: number): Promise<RaidSetup[]> {
     const filter = id === undefined ? "" : "WHERE id = ?";
     const slotFilter = id === undefined ? "" : "WHERE setup_id = ?";
     const params = id === undefined ? [] : [id];
@@ -65,20 +71,33 @@ async function getSetups(conn: PoolConnection, id?: number): Promise<RaidSetup[]
     return [...result.values()];
 }
 
+export async function getRevision(conn: PoolConnection): Promise<number> {
+    const [row] = await rows<{ revision: number }>(conn, "SELECT revision FROM planner_write_lock WHERE id = 1");
+    return row.revision;
+}
+
+export async function getAttendance(conn: PoolConnection, day?: string, playerId?: number): Promise<AttendanceEntry[]> {
+    const filter = day === undefined ? "" : playerId === undefined ? "WHERE day = ?" : "WHERE day = ? AND player_id = ?";
+    const params = day === undefined ? [] : playerId === undefined ? [day] : [day, playerId];
+    return rows<AttendanceEntry>(
+        conn,
+        `SELECT revision, DATE_FORMAT(day, '%Y-%m-%d') AS day,
+        player_id AS playerId, status, character_id AS characterId, character_name AS characterName, note
+        FROM planner_attendance ${filter}`,
+        params
+    );
+}
+
 export async function getPlannerData(conn: PoolConnection): Promise<PlannerData> {
+    const revision = await getRevision(conn);
     const players = await getPlayers(conn);
     const days = await rows<{ day: string }>(
         conn,
         "SELECT DATE_FORMAT(day, '%Y-%m-%d') AS day FROM planner_days ORDER BY day DESC"
     );
-    const attendance = await rows<AttendanceEntry>(
-        conn,
-        `SELECT DATE_FORMAT(day, '%Y-%m-%d') AS day,
-        player_id AS playerId, status, character_id AS characterId, character_name AS characterName, note
-        FROM planner_attendance`
-    );
+    const attendance = await getAttendance(conn);
     const setups = await getSetups(conn);
-    return { players, days: days.map(({ day }) => day), attendance, setups };
+    return { revision, players, days: days.map(({ day }) => day), attendance, setups };
 }
 
 export async function saveRaidPlayer(
@@ -157,12 +176,19 @@ export async function deleteAttendanceDay(conn: PoolConnection, day: string): Pr
     await conn.execute("DELETE FROM planner_days WHERE day = ?", [day]);
 }
 
-export async function saveAttendance(conn: PoolConnection, entry: Omit<AttendanceEntry, "characterName">): Promise<void> {
+export async function saveAttendance(
+    conn: PoolConnection,
+    entry: Omit<AttendanceEntry, "characterName">,
+    nextRevision: number
+): Promise<void> {
     const { day, playerId, status, note, characterId } = entry;
     const [attendanceDay] = await rows<{ day: string }>(conn, "SELECT day FROM planner_days WHERE day = ?", [day]);
     if (!attendanceDay) throw new PlannerError("That attendance day was deleted.");
     const [player] = await rows<{ id: number }>(conn, "SELECT id FROM planner_players WHERE id = ?", [playerId]);
     if (!player) throw new PlannerError("That roster player was deleted.");
+    const [current] = await getAttendance(conn, day, playerId);
+    if ((current?.revision ?? 0) !== entry.revision)
+        throw new PlannerError("This attendance entry changed. Reopen it to see the latest version.");
 
     if (status === "none" && !note) {
         await conn.execute("DELETE FROM planner_attendance WHERE day = ? AND player_id = ?", [day, playerId]);
@@ -189,9 +215,9 @@ export async function saveAttendance(conn: PoolConnection, entry: Omit<Attendanc
         }
     }
     await conn.execute(
-        `INSERT INTO planner_attendance (day, player_id, status, character_id, character_name, note)
-        VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE status = ?, character_id = ?, character_name = ?, note = ?`,
-        [day, playerId, status, characterId, name, note, status, characterId, name, note]
+        `INSERT INTO planner_attendance (day, player_id, status, character_id, character_name, note, revision)
+        VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE status = ?, character_id = ?, character_name = ?, note = ?, revision = ?`,
+        [day, playerId, status, characterId, name, note, nextRevision, status, characterId, name, note, nextRevision]
     );
 }
 
@@ -282,25 +308,34 @@ export async function saveSetup(
     return setupId;
 }
 
-export async function deleteSetup(conn: PoolConnection, id: number, revision: number): Promise<string | undefined> {
+export async function deleteSetup(
+    conn: PoolConnection,
+    id: number,
+    revision: number
+): Promise<{ notice?: string; deletedDay?: string }> {
     const { day } = await requireSetup(conn, id, revision);
     await conn.execute("DELETE FROM planner_setups WHERE id = ?", [id]);
     const [attendanceDay] = await rows<{ day: string }>(conn, "SELECT day FROM planner_days WHERE day = ?", [day]);
-    if (!attendanceDay) return;
+    if (!attendanceDay) return {};
     const [other] = await rows<{ id: number }>(conn, "SELECT id FROM planner_setups WHERE day = ? LIMIT 1", [day]);
     const [recorded] = await rows<{ playerId: number }>(
         conn,
         "SELECT player_id AS playerId FROM planner_attendance WHERE day = ? LIMIT 1",
         [day]
     );
-    if (other && recorded) return "Attendance day kept because it has another setup and recorded attendance.";
-    if (other) return "Attendance day kept because another setup uses it.";
-    if (recorded) return "Attendance day kept because it has recorded attendance.";
+    if (other && recorded) return { notice: "Attendance day kept because it has another setup and recorded attendance." };
+    if (other) return { notice: "Attendance day kept because another setup uses it." };
+    if (recorded) return { notice: "Attendance day kept because it has recorded attendance." };
     await deleteAttendanceDay(conn, day);
-    return "The empty attendance day was also deleted.";
+    return { deletedDay: day, notice: "The empty attendance day was also deleted." };
 }
 
-export async function recordSetupAttendance(conn: PoolConnection, id: number, revision: number): Promise<void> {
+export async function recordSetupAttendance(
+    conn: PoolConnection,
+    id: number,
+    revision: number,
+    nextRevision: number
+): Promise<void> {
     const setup = await requireSetup(conn, id, revision);
     if (!setup.slots.length) throw new PlannerError("Add at least one character before recording attendance.");
     const players = await getPlayers(conn);
@@ -315,9 +350,9 @@ export async function recordSetupAttendance(conn: PoolConnection, id: number, re
     await addAttendanceDay(conn, setup.day);
     for (const slot of setup.slots) {
         await conn.execute(
-            `INSERT INTO planner_attendance (day, player_id, status, character_id, character_name, note)
-            VALUES (?, ?, 'attended', ?, ?, '') ON DUPLICATE KEY UPDATE status = 'attended', character_id = ?, character_name = ?`,
-            [setup.day, slot.playerId, slot.characterId, slot.name, slot.characterId, slot.name]
+            `INSERT INTO planner_attendance (day, player_id, status, character_id, character_name, note,revision)
+            VALUES (?, ?, 'attended', ?, ?, '',?) ON DUPLICATE KEY UPDATE status = 'attended', character_id = ?, character_name = ?, revision = ?`,
+            [setup.day, slot.playerId, slot.characterId, slot.name, nextRevision, slot.characterId, slot.name, nextRevision]
         );
     }
     await conn.execute("UPDATE planner_setups SET locked = 1, revision = revision + 1 WHERE id = ?", [id]);

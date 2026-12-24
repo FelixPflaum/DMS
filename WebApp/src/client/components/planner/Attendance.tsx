@@ -1,12 +1,20 @@
 import { useState } from "react";
 import { attendanceStatuses } from "@/shared/planner";
-import type { AttendanceEntry, AttendanceStatus, PlannerData, RaidPlayer } from "@/shared/planner";
+import type { AttendanceEntry, AttendanceStatus, RaidPlayer } from "@/shared/planner";
+import type { LivePlanner } from "../../data/planner";
 import type { PlannerActions } from "./PlannerControls";
 import { localDay, mainName, PlannerDialog } from "./PlannerControls";
 import styles from "../../styles/pagePlanner.module.css";
 
-type Props = PlannerActions & Pick<PlannerData, "attendance" | "days" | "players">;
-type CellDraft = { player: RaidPlayer; day: string; status: AttendanceStatus; characterId: string; note: string };
+type Props = PlannerActions & Pick<LivePlanner, "attendance" | "days" | "players">;
+type CellDraft = {
+    revision: number;
+    player: RaidPlayer;
+    day: string;
+    status: AttendanceStatus;
+    characterId: string;
+    note: string;
+};
 const statusNames: Record<AttendanceStatus, string> = {
     absent: "Absent",
     attended: "Attended",
@@ -22,8 +30,12 @@ function cellLabel(entry?: AttendanceEntry): string {
 export default function Attendance({ players, days, attendance, canManage, busy, error, mutate }: Props): JSX.Element {
     const [day, setDay] = useState(localDay);
     const [draft, setDraft] = useState<CellDraft>();
-    const entries = new Map(attendance.map((entry) => [`${entry.playerId}/${entry.day}`, entry]));
-    const original = draft && entries.get(`${draft.player.id}/${draft.day}`);
+    const original = draft && attendance.get(draft.day)?.get(draft.player.id);
+    const stale =
+        !!draft &&
+        (!days.includes(draft.day) ||
+            (original?.revision ?? 0) !== draft.revision ||
+            players.find((player) => player.id === draft.player.id)?.revision !== draft.player.revision);
     const visibleCharacters = draft && draft.player.characters;
     const oldCharacterMissing =
         original?.characterId && !visibleCharacters?.some((char) => char.id === original.characterId);
@@ -85,7 +97,7 @@ export default function Attendance({ players, days, attendance, canManage, busy,
                                 <tr key={player.id}>
                                     <th scope="row">{mainName(player)}</th>
                                     {days.map((date) => {
-                                        const entry = entries.get(`${player.id}/${date}`);
+                                        const entry = attendance.get(date)?.get(player.id);
                                         const status = entry?.status ?? "none";
                                         const label = `${mainName(player)}, ${date}, ${statusNames[status]}${entry?.characterName ? `, ${entry.characterName}` : ""}${entry?.note ? `, note: ${entry.note}` : ""}`;
                                         const note = entry?.note;
@@ -102,6 +114,7 @@ export default function Attendance({ players, days, attendance, canManage, busy,
                                                         aria-label={label}
                                                         onClick={() =>
                                                             setDraft({
+                                                                revision: entry?.revision ?? 0,
                                                                 player,
                                                                 day: date,
                                                                 status,
@@ -146,8 +159,10 @@ export default function Attendance({ players, days, attendance, canManage, busy,
                     <form
                         onSubmit={async (event) => {
                             event.preventDefault();
+                            if (stale) return;
                             if (
                                 await mutate("/attendance/save", {
+                                    revision: draft.revision,
                                     day: draft.day,
                                     playerId: draft.player.id,
                                     status: draft.status,
@@ -159,6 +174,11 @@ export default function Attendance({ players, days, attendance, canManage, busy,
                         }}
                     >
                         {error && <p role="alert">{error}</p>}
+                        {stale && !busy && (
+                            <p role="alert">
+                                This entry or player changed. Cancel and reopen the cell to see the latest data.
+                            </p>
+                        )}
                         <fieldset className={styles.formFields} disabled={busy}>
                             <legend>Attendance entry</legend>
                             <label>
@@ -206,7 +226,9 @@ export default function Attendance({ players, days, attendance, canManage, busy,
                                 />
                             </label>
                             <div className={styles.actions}>
-                                <button className="button">Save attendance</button>
+                                <button className="button" disabled={stale}>
+                                    Save attendance
+                                </button>
                                 <button type="button" className="button" onClick={() => setDraft(undefined)}>
                                     Cancel
                                 </button>

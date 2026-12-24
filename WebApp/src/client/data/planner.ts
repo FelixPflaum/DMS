@@ -1,0 +1,48 @@
+import type { AttendanceEntry, PlannerData, PlannerUpdate } from "@/shared/planner";
+
+export type LivePlanner = Omit<PlannerData, "attendance"> & { attendance: Map<string, Map<number, AttendanceEntry>> };
+
+export function indexPlanner(data: PlannerData): LivePlanner {
+    const attendance: LivePlanner["attendance"] = new Map();
+    for (const entry of data.attendance) {
+        const cells = attendance.get(entry.day) ?? new Map<number, AttendanceEntry>();
+        cells.set(entry.playerId, entry);
+        attendance.set(entry.day, cells);
+    }
+    return { ...data, attendance };
+}
+
+// An undefined result signals a missed update and requires a fresh snapshot.
+export function applyPlannerUpdate(data: LivePlanner, update: PlannerUpdate): LivePlanner | undefined {
+    if (update.revision <= data.revision) return data;
+    if (update.revision !== data.revision + 1) return;
+    const { player, deletedPlayer, day, deletedDay, setup, deletedSetup, attendance, clearedCell } = update.changes;
+    const next = { ...data, revision: update.revision };
+    if (player) next.players = [...data.players.filter((item) => item.id !== player.id), player];
+    if (deletedPlayer) next.players = data.players.filter((item) => item.id !== deletedPlayer);
+    if (setup)
+        next.setups = [...data.setups.filter((item) => item.id !== setup.id), setup].sort(
+            (a, b) => b.day.localeCompare(a.day) || a.title.localeCompare(b.title) || b.id - a.id
+        );
+    if (deletedSetup) next.setups = data.setups.filter((item) => item.id !== deletedSetup);
+    if (day && !data.days.includes(day)) next.days = [...data.days, day].sort().reverse();
+    if (deletedDay) next.days = data.days.filter((item) => item !== deletedDay);
+    if (attendance || clearedCell || deletedDay || deletedPlayer) {
+        const byDay = new Map(data.attendance);
+        next.attendance = byDay;
+        const editDay = (date: string) => {
+            const cells = byDay.get(date);
+            if (cells && cells !== data.attendance.get(date)) return cells;
+            const copy = new Map(cells);
+            byDay.set(date, copy);
+            return copy;
+        };
+        if (deletedDay) byDay.delete(deletedDay);
+        if (deletedPlayer) {
+            for (const [date, cells] of byDay) if (cells.has(deletedPlayer)) editDay(date).delete(deletedPlayer);
+        }
+        if (clearedCell) editDay(clearedCell.day).delete(clearedCell.playerId);
+        for (const entry of attendance ?? []) editDay(entry.day).set(entry.playerId, entry);
+    }
+    return next;
+}

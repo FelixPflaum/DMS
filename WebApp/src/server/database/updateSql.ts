@@ -90,6 +90,14 @@ export const updateDatabase = async (
         newDbVersion = 7;
     }
 
+    if (dbVersion < 8) {
+        for (const table of ["planner_write_lock", "planner_attendance"]) {
+            const [columns] = await conn.query<RowDataPacket[]>(`SHOW COLUMNS FROM ${table} LIKE 'revision'`);
+            if (!columns.length) await conn.query(`ALTER TABLE ${table} ADD revision BIGINT UNSIGNED NOT NULL DEFAULT 1`);
+        }
+        newDbVersion = 8;
+    }
+
     if (dbVersion !== newDbVersion) {
         await conn.query("UPDATE settings SET svalue=? WHERE skey='database_version'", [newDbVersion]);
     }

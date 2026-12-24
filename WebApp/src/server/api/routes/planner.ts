@@ -6,12 +6,17 @@ import { attendanceStatuses, raidRoles } from "@/shared/planner";
 import type { AttendanceStatus, PlannerResult, RaidCharacter, RaidRole } from "@/shared/planner";
 import { Logger } from "@/server/Logger";
 import { getConnection } from "@/server/database/database";
+import { publishPlannerUpdate, subscribePlanner } from "../plannerEvents";
 import {
     addAttendanceDay,
     deleteAttendanceDay,
     deleteRaidPlayer,
     deleteSetup,
     getPlannerData,
+    getPlayers,
+    getSetups,
+    getAttendance,
+    getRevision,
     PlannerError,
     recordSetupAttendance,
     saveAttendance,
@@ -96,20 +101,27 @@ function parseSetup(body: Partial<SetupInput>): SetupInput {
     return { title: title.trim(), day, groupCount, slots, createAttendanceDay };
 }
 
+type Mutation = Omit<PlannerResult, "revision">;
 async function transaction(
     res: Response,
-    write: boolean,
-    work: (conn: PoolConnection) => Promise<void | PlannerResult>
+    work?: (conn: PoolConnection, revision: number) => Promise<Mutation>
 ): Promise<void> {
     let conn: PoolConnection | undefined;
     try {
         conn = await getConnection();
+        if (!work) await conn.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
         await conn.beginTransaction();
-        if (write) await conn.query("SELECT id FROM planner_write_lock WHERE id = 1 FOR UPDATE");
-        const result = await work(conn);
-        const data = await getPlannerData(conn);
+        if (!work) {
+            const data = await getPlannerData(conn);
+            await conn.commit();
+            return sendApiResponse(res, data);
+        }
+        await conn.query("UPDATE planner_write_lock SET revision = revision + 1 WHERE id = 1");
+        const revision = await getRevision(conn);
+        const result = await work(conn, revision);
         await conn.commit();
-        sendApiResponse(res, { ...data, ...result });
+        publishPlannerUpdate({ revision, changes: result.changes });
+        sendApiResponse<PlannerResult>(res, { revision, ...result });
     } catch (error) {
         if (conn) {
             try {
@@ -133,7 +145,7 @@ type Body = Record<string, unknown>;
 
 function write(
     path: string,
-    operation: (conn: PoolConnection, body: Body) => Promise<void | PlannerResult>,
+    operation: (conn: PoolConnection, body: Body, revision: number) => Promise<Mutation>,
     admin = false
 ): void {
     plannerRouter.post(path, async (req: Request, res: Response) => {
@@ -141,7 +153,7 @@ function write(
         if (!checkAuth(res, auth, admin ? AccPermissions.ADMIN : manage)) return;
         const body = req.body as Body | undefined;
         if (!body || typeof body !== "object" || Array.isArray(body)) return send400(res, "Invalid planner request.");
-        await transaction(res, true, (conn) => operation(conn, body));
+        await transaction(res, (conn, revision) => operation(conn, body, revision));
     });
 }
 
@@ -153,7 +165,18 @@ function version(body: Body, allowNew: boolean): { id: number | null; revision: 
 
 plannerRouter.get("/", async (req, res) => {
     const auth = await getAuthFromRequest(req);
-    if (checkAuth(res, auth, AccPermissions.PLANNER_VIEW)) await transaction(res, false, async () => {});
+    if (checkAuth(res, auth, AccPermissions.PLANNER_VIEW)) await transaction(res);
+});
+
+plannerRouter.get("/events", async (req, res) => {
+    const auth = await getAuthFromRequest(req);
+    if (auth?.isDbError) return send500Db(res);
+    if (!auth?.validLogin || !auth.hasPermission(AccPermissions.PLANNER_VIEW)) {
+        res.set({ "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+        res.end("event: revoked\ndata: {}\n\n");
+        return;
+    }
+    await subscribePlanner(req, res);
 });
 
 write("/roster/save", async (conn, body) => {
@@ -162,61 +185,95 @@ write("/roster/save", async (conn, body) => {
     const characters = body.characters.map(parseCharacter);
     if (characters.filter((character) => character.main).length !== 1)
         throw new PlannerError("Select exactly one main character.");
-    return { id: await saveRaidPlayer(conn, id, revision, characters) };
+    const playerId = await saveRaidPlayer(conn, id, revision, characters);
+    const [player] = await getPlayers(conn, playerId);
+    return { id: playerId, changes: { player } };
 });
 
 function forExisting(
     path: string,
-    operation: (conn: PoolConnection, id: number, revision: number) => Promise<void | PlannerResult>,
+    operation: (conn: PoolConnection, id: number, revision: number, nextRevision: number) => Promise<Mutation>,
     admin = false
 ): void {
     write(
         path,
-        (conn, body) => {
+        (conn, body, nextRevision) => {
             if (!isInteger(body.id, 1) || !isInteger(body.revision, 1))
                 throw new PlannerError("Invalid record or revision.");
-            return operation(conn, body.id, body.revision);
+            return operation(conn, body.id, body.revision, nextRevision);
         },
         admin
     );
 }
 
-forExisting("/roster/delete", deleteRaidPlayer);
+forExisting("/roster/delete", async (conn, id, revision) => {
+    await deleteRaidPlayer(conn, id, revision);
+    return { changes: { deletedPlayer: id } };
+});
 
 write("/day/add", async (conn, { day }) => {
     if (!isDay(day)) throw new PlannerError("Select a valid attendance date.");
     await addAttendanceDay(conn, day);
+    return { changes: { day } };
 });
 
 write("/day/delete", async (conn, { day }) => {
     if (!isDay(day)) throw new PlannerError("Select a valid attendance date.");
     await deleteAttendanceDay(conn, day);
+    return { changes: { deletedDay: day } };
 });
 
-write("/attendance/save", async (conn, { day, playerId, status, characterId, note }) => {
+write("/attendance/save", async (conn, { day, playerId, status, characterId, note, revision }, nextRevision) => {
     if (
         !isDay(day) ||
         !isInteger(playerId, 1) ||
+        !isInteger(revision, 0, Number.MAX_SAFE_INTEGER) ||
         !attendanceStatuses.some((value) => value === status) ||
         !isText(note, 2000) ||
         (status === "attended" && !isCharacterId(characterId))
     ) {
         throw new PlannerError("Invalid attendance entry.");
     }
-    await saveAttendance(conn, {
-        day,
-        playerId,
-        status: status as AttendanceStatus,
-        characterId: status === "attended" ? (characterId as string) : null,
-        note: note.trim(),
-    });
+    await saveAttendance(
+        conn,
+        {
+            day,
+            playerId,
+            status: status as AttendanceStatus,
+            characterId: status === "attended" ? (characterId as string) : null,
+            note: note.trim(),
+            revision,
+        },
+        nextRevision
+    );
+    const attendance = await getAttendance(conn, day, playerId);
+    return { changes: attendance.length ? { attendance } : { clearedCell: { day, playerId } } };
 });
 
 write("/setup/save", async (conn, body) => {
     const { id, revision } = version(body, true);
-    return { id: await saveSetup(conn, id, revision, parseSetup(body)) };
+    const input = parseSetup(body);
+    const setupId = await saveSetup(conn, id, revision, input);
+    const [setup] = await getSetups(conn, setupId);
+    return { id: setupId, changes: { setup, day: input.createAttendanceDay ? setup.day : undefined } };
 });
 
-forExisting("/setup/delete", async (conn, id, revision) => ({ notice: await deleteSetup(conn, id, revision) }));
-forExisting("/setup/attend", recordSetupAttendance);
-forExisting("/setup/unlock", unlockSetup, true);
+forExisting("/setup/delete", async (conn, id, revision) => {
+    const { notice, deletedDay } = await deleteSetup(conn, id, revision);
+    return { notice, changes: { deletedSetup: id, deletedDay } };
+});
+forExisting("/setup/attend", async (conn, id, revision, nextRevision) => {
+    await recordSetupAttendance(conn, id, revision, nextRevision);
+    const [setup] = await getSetups(conn, id);
+    const attendance = (await getAttendance(conn, setup.day)).filter((entry) => entry.revision === nextRevision);
+    return { changes: { setup, day: setup.day, attendance } };
+});
+forExisting(
+    "/setup/unlock",
+    async (conn, id, revision) => {
+        await unlockSetup(conn, id, revision);
+        const [setup] = await getSetups(conn, id);
+        return { changes: { setup } };
+    },
+    true
+);

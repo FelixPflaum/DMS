@@ -17,6 +17,8 @@ function blankCharacter(key: number, main: boolean): EditorCharacter {
 export default function Roster({ players, suggestions, canManage, busy, error: serverError, mutate }: Props): JSX.Element {
     const [draft, setDraft] = useState<PlayerDraft>();
     const [error, setError] = useState("");
+    const stale =
+        !!draft && draft.id !== null && players.find((player) => player.id === draft.id)?.revision !== draft.revision;
 
     function open(player?: RaidPlayer): void {
         setError("");
@@ -131,6 +133,7 @@ export default function Roster({ players, suggestions, canManage, busy, error: s
                     <form
                         onSubmit={async (event) => {
                             event.preventDefault();
+                            if (stale) return;
                             if (draft.characters.some((character) => !character.roles.length)) {
                                 setError("Select at least one role for each character.");
                                 return;
@@ -141,6 +144,11 @@ export default function Roster({ players, suggestions, canManage, busy, error: s
                     >
                         {error && <p role="alert">{error}</p>}
                         {serverError && <p role="alert">{serverError}</p>}
+                        {stale && !busy && (
+                            <p role="alert">
+                                This player was edited or deleted. Cancel and reopen the player to see the latest data.
+                            </p>
+                        )}
                         <datalist id="planner-loot-names">
                             {suggestions.map((name) => (
                                 <option key={name} value={name} />
@@ -231,7 +239,7 @@ export default function Roster({ players, suggestions, canManage, busy, error: s
                                 >
                                     Add alt
                                 </button>
-                                <button className="button" type="submit">
+                                <button className="button" type="submit" disabled={stale}>
                                     Save player
                                 </button>
                                 <button className="button" type="button" onClick={() => setDraft(undefined)}>

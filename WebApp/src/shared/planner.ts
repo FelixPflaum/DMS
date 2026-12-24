@@ -16,6 +16,7 @@ export type RaidCharacter = {
 
 export type RaidPlayer = { id: number; revision: number; characters: RaidCharacter[] };
 export type AttendanceEntry = {
+    revision: number;
     day: string;
     playerId: number;
     status: AttendanceStatus;
@@ -43,9 +44,21 @@ export type RaidSetup = {
     slots: RaidSlot[];
 };
 export type PlannerData = ApiResponse & {
+    revision: number;
     players: RaidPlayer[];
     days: string[];
     attendance: AttendanceEntry[];
     setups: RaidSetup[];
 };
-export type PlannerResult = ApiResponse & { id?: number; notice?: string };
+export type PlannerChanges = {
+    player?: RaidPlayer;
+    deletedPlayer?: number;
+    day?: string;
+    deletedDay?: string;
+    attendance?: AttendanceEntry[];
+    clearedCell?: { day: string; playerId: number };
+    setup?: RaidSetup;
+    deletedSetup?: number;
+};
+export type PlannerUpdate = { revision: number; changes: PlannerChanges };
+export type PlannerResult = ApiResponse & PlannerUpdate & { id?: number; notice?: string };
