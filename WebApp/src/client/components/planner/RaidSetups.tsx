@@ -1,8 +1,8 @@
 import { config } from "../../config";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import type { AttendanceEntry, RaidCharacter, RaidPlayer, RaidRole, RaidSetup, RaidSlot, SlotEdit } from "@/shared/planner";
-import { raidRoles } from "@/shared/planner";
+import { benchPositions, benchStart, raidRoles } from "@/shared/planner";
 import { classData } from "@/shared/wow";
 import type { PlannerActions } from "./PlannerControls";
 import { CharacterLabel, formatDayHeader, localDay, mainName, PlannerDialog, roleLabels } from "./PlannerControls";
@@ -15,6 +15,11 @@ type Props = PlannerActions &
         selectedId?: number;
     };
 type PoolCharacter = { player: RaidPlayer; character: RaidCharacter };
+type DragSource = { character: RaidCharacter } | { slot: SlotEdit };
+type PoolActions = {
+    add: (character: RaidCharacter) => void;
+    drag: (event: React.DragEvent, source: DragSource) => void;
+};
 type PoolSort = "player" | "name" | "class" | "role";
 
 const groupOptions = Array.from({ length: 8 }, (_, index) => (
@@ -125,13 +130,13 @@ function CharacterPool({
     slots,
     absent,
     sort,
-    pick,
+    actions,
 }: {
     players: RaidPlayer[];
     slots: RaidSlot[];
     absent: Map<number, AttendanceEntry>;
     sort: PoolSort;
-    pick?: (item: PoolCharacter) => void;
+    actions?: PoolActions;
 }): JSX.Element {
     const assigned = new Map(slots.map((slot) => [slot.playerId, slot.characterId]));
     const roster = players.flatMap((player) => player.characters.map((character) => ({ player, character })));
@@ -158,8 +163,18 @@ function CharacterPool({
                         const label = <CharacterLabel {...character} owner={character.main ? null : mainName(player)} />;
                         return (
                             <li key={character.id}>
-                                {pick && !blocked && !assigned.has(player.id) ? (
-                                    <button type="button" className={styles.poolButton} onClick={() => pick(item)}>
+                                {actions && !blocked && !assigned.has(player.id) ? (
+                                    <button
+                                        type="button"
+                                        className={styles.poolButton}
+                                        draggable
+                                        title="Drag to a slot or double-click to add"
+                                        onDragStart={(event) => actions.drag(event, { character })}
+                                        onDoubleClick={() => actions.add(character)}
+                                        onClick={(event) => {
+                                            if (event.detail === 0) actions.add(character);
+                                        }}
+                                    >
                                         {label}
                                     </button>
                                 ) : (
@@ -197,12 +212,46 @@ export default function RaidSetups({
     const navigate = useNavigate();
     const [creating, setCreating] = useState(false);
     const [header, setHeader] = useState<{ title: string; day: string; original: RaidSetup }>();
-    const [targetPosition, setTarget] = useState(0);
+    const [drag, setDrag] = useState<DragSource>();
+    const [hover, setHover] = useState<number>();
     const [sort, setSort] = useState<PoolSort>("player");
     const [rolePick, setRolePick] = useState<{ character: RaidCharacter; slot: SlotEdit }>();
     const [assignedRole, setAssignedRole] = useState<RaidRole>();
 
     const selected = setups.find((item) => item.id === selectedId);
+
+    const canEditSlots = canManage && !!selected && !selected.locked && !busy && !header;
+
+    // Only an actual drop on the page removes a character. Escape also fires dragend.
+    useEffect(() => {
+        if (!drag) return;
+        function endDrag() {
+            setDrag(undefined);
+            setHover(undefined);
+        }
+        function outsideDragOver(event: DragEvent) {
+            setHover(undefined);
+            if (drag && "slot" in drag && canEditSlots) {
+                event.preventDefault();
+                if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+            }
+        }
+        function outsideDrop(event: DragEvent) {
+            event.preventDefault();
+            endDrag();
+            if (drag && "slot" in drag && canEditSlots) {
+                mutate("/setup/slots", { id: selectedId, edits: [drag.slot] });
+            }
+        }
+        document.addEventListener("dragover", outsideDragOver);
+        document.addEventListener("drop", outsideDrop);
+        document.addEventListener("dragend", endDrag);
+        return () => {
+            document.removeEventListener("dragover", outsideDragOver);
+            document.removeEventListener("drop", outsideDrop);
+            document.removeEventListener("dragend", endDrag);
+        };
+    }, [drag, canEditSlots, selectedId, mutate]);
 
     function open(id: number): void {
         navigate(`/raid-planner/setup/${id}`);
@@ -227,7 +276,8 @@ export default function RaidSetups({
                                     <time dateTime={setup.day}>{setup.day}</time>
                                     <strong>{setup.title}</strong>
                                     <span>
-                                        {setup.slots.length}/{setup.groupCount * 5} players
+                                        {setup.slots.filter((slot) => slot.position < benchStart).length}/
+                                        {setup.groupCount * 5} players
                                     </span>
                                     {setup.locked && <span>Locked</span>}
                                 </button>
@@ -246,9 +296,16 @@ export default function RaidSetups({
         !!header && (selected.locked || selected.title !== header.original.title || selected.day !== header.original.day);
     const editable = canManage && !selected.locked;
     const slots = selected.slots;
-    const target = Math.min(targetPosition, selected.groupCount * 5 - 1);
+
+    const bench = benchPositions(slots);
+    const groupPositions = Array.from({ length: selected.groupCount * 5 }, (_, i) => i);
+    function slotName(position: number): string {
+        return position >= benchStart
+            ? `Bench, slot ${bench.indexOf(position) + 1}`
+            : `Group ${Math.floor(position / 5) + 1}, slot ${(position % 5) + 1}`;
+    }
     const slotByPosition = new Map(slots.map((slot) => [slot.position, slot]));
-    const targetSlot = slotByPosition.get(target);
+    const firstEmpty = [...groupPositions, ...bench].find((position) => !slotByPosition.has(position));
     const absent = new Map(
         Array.from(attendance.get(selected.day)?.values() ?? [])
             .filter((entry) => entry.status === "absent")
@@ -256,34 +313,100 @@ export default function RaidSetups({
     );
     const absentInSetup = slots.filter((slot) => absent.has(slot.playerId));
 
-    function editSlot(position: number, after: SlotEdit["after"]): SlotEdit {
-        const slot = slotByPosition.get(position);
-        return { position, before: slot ? { characterId: slot.characterId, role: slot.role } : null, after };
-    }
-
-    async function saveSlots(edits: SlotEdit[]) {
-        if (!editable || busy || header) return;
-        return (await mutate("/setup/slots", { id: selectedId, edits }))?.changes.setup;
-    }
-
-    async function assign(slot: SlotEdit, character: RaidCharacter, role: RaidRole): Promise<void> {
-        setRolePick(undefined);
-        const saved = await saveSlots([{ ...slot, after: { characterId: character.id, role } }]);
-        if (!saved) return;
-        const nextTarget = Array.from({ length: saved.groupCount * 5 }, (_, position) => position).find(
-            (position) => !saved.slots.some((slot) => slot.position === position)
-        );
-        if (nextTarget !== undefined) setTarget(nextTarget);
-    }
-
-    function pick(item: PoolCharacter): void {
-        const slot = editSlot(target, null);
-        if (item.character.roles.length === 1) {
-            assign(slot, item.character, item.character.roles[0]);
-        } else {
-            setAssignedRole(undefined);
-            setRolePick({ character: item.character, slot });
+    function startDrag(event: React.DragEvent, source: DragSource): void {
+        if (!canEditSlots) {
+            event.preventDefault();
+            return;
         }
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("application/x-raid-character", "move");
+        setDrag(source);
+    }
+
+    function editSlot(position: number): SlotEdit {
+        const slot = slotByPosition.get(position);
+        return { position, before: slot ? { characterId: slot.characterId, role: slot.role } : null, after: null };
+    }
+
+    function saveSlots(edits: SlotEdit[]): void {
+        if (canEditSlots) mutate("/setup/slots", { id: selectedId, edits });
+    }
+
+    function assign(slot: SlotEdit, character: RaidCharacter, role: RaidRole): void {
+        setRolePick(undefined);
+        saveSlots([{ ...slot, after: { characterId: character.id, role } }]);
+    }
+
+    function pick(character: RaidCharacter, position: number | undefined): void {
+        if (!canEditSlots || position === undefined) return;
+        const slot = editSlot(position);
+        if (character.roles.length === 1) assign(slot, character, character.roles[0]);
+        else {
+            setAssignedRole(undefined);
+            setRolePick({ character, slot });
+        }
+    }
+
+    function drop(event: React.DragEvent, position: number): void {
+        if (!drag) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setHover(undefined);
+        setDrag(undefined);
+        if ("character" in drag) {
+            pick(drag.character, position);
+        } else if (position !== drag.slot.position) {
+            const to = editSlot(position);
+            saveSlots([
+                { ...drag.slot, after: to.before },
+                { ...to, after: drag.slot.before },
+            ]);
+        }
+    }
+
+    function renderSlot(position: number): JSX.Element {
+        const slot = slotByPosition.get(position);
+        const label = slot ? (
+            <CharacterLabel name={slot.name} classId={slot.classId} roles={[slot.role]} owner={slot.mainName} />
+        ) : (
+            <span className={styles.emptySlot}>-</span>
+        );
+        return (
+            <li
+                key={position}
+                className={absent.has(slot?.playerId ?? 0) ? styles.absentSlot : undefined}
+                data-drop-target={hover === position ? true : undefined}
+                onDragOver={(event) => {
+                    if (!drag || !canEditSlots) return;
+                    event.stopPropagation();
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = "move";
+                    setHover(position);
+                }}
+                onDrop={(event) => drop(event, position)}
+            >
+                {editable && slot ? (
+                    <button
+                        type="button"
+                        className={styles.slotButton}
+                        draggable={canEditSlots}
+                        title="Drag to move or double-click to remove"
+                        aria-label={slotName(position) + ", " + slot.name}
+                        onDragStart={(event) => startDrag(event, { slot: editSlot(position) })}
+                        onDoubleClick={() => saveSlots([editSlot(position)])}
+                        onClick={(event) => {
+                            if (event.detail === 0) saveSlots([editSlot(position)]);
+                        }}
+                    >
+                        {label}
+                    </button>
+                ) : (
+                    <div className={styles.slotButton} aria-label={slotName(position)}>
+                        {label}
+                    </div>
+                )}
+            </li>
+        );
     }
 
     function saveSetup({ id, revision, title, day, groupCount, slots }: RaidSetup) {
@@ -389,10 +512,12 @@ export default function RaidSetups({
                                 value={selected.groupCount}
                                 onChange={async (event) => {
                                     const groupCount = Number(event.target.value);
-                                    const removed = slots.filter((slot) => slot.position >= groupCount * 5);
+                                    const removed = slots.filter(
+                                        (slot) => slot.position >= groupCount * 5 && slot.position < benchStart
+                                    );
                                     if (removed.length && !confirm("Remove characters from the groups being removed?"))
                                         return;
-                                    const saved = await mutate("/setup/groups", {
+                                    await mutate("/setup/groups", {
                                         id: selected.id,
                                         previousGroupCount: selected.groupCount,
                                         groupCount,
@@ -402,7 +527,6 @@ export default function RaidSetups({
                                             role,
                                         })),
                                     });
-                                    if (saved) setTarget(Math.min(target, groupCount * 5 - 1));
                                 }}
                             >
                                 {groupOptions}
@@ -432,7 +556,7 @@ export default function RaidSetups({
                                     onClick={() => {
                                         if (
                                             confirm(
-                                                "Mark the slotted players as Attended for this day and lock this setup? Existing statuses for these players will be updated. Notes will be kept."
+                                                "Mark group members as Attended and bench players as Bench for this day and lock this setup? Existing statuses for these players will be updated. Notes will be kept."
                                             )
                                         ) {
                                             mutate("/setup/attend", { id: selected.id, revision: selected.revision });
@@ -483,84 +607,15 @@ export default function RaidSetups({
                     {Array.from({ length: selected.groupCount }, (_, group) => (
                         <section key={group} className={styles.raidGroup}>
                             <h4>Group {group + 1}</h4>
-                            <ol>
-                                {Array.from({ length: 5 }, (_, index) => {
-                                    const position = group * 5 + index;
-                                    const slot = slotByPosition.get(position);
-                                    const label = slot ? (
-                                        <CharacterLabel
-                                            name={slot.name}
-                                            classId={slot.classId}
-                                            roles={[slot.role]}
-                                            owner={slot.mainName}
-                                        />
-                                    ) : (
-                                        <span className={styles.emptySlot}>-</span>
-                                    );
-                                    return (
-                                        <li
-                                            key={position}
-                                            className={absent.has(slot?.playerId ?? 0) ? styles.absentSlot : undefined}
-                                        >
-                                            {editable ? (
-                                                <button
-                                                    type="button"
-                                                    className={styles.slotButton}
-                                                    aria-pressed={target === position}
-                                                    onClick={() => setTarget(position)}
-                                                >
-                                                    {label}
-                                                </button>
-                                            ) : (
-                                                label
-                                            )}
-                                        </li>
-                                    );
-                                })}
-                            </ol>
+                            <ol>{Array.from({ length: 5 }, (_, index) => renderSlot(group * 5 + index))}</ol>
                         </section>
                     ))}
                 </div>
-                {editable && (
-                    <div className={styles.toolbar}>
-                        <strong>
-                            Group {Math.floor(target / 5) + 1}, slot {(target % 5) + 1}
-                        </strong>
-                        {targetSlot && (
-                            <>
-                                <button className="button" type="button" onClick={() => saveSlots([editSlot(target, null)])}>
-                                    Clear slot
-                                </button>
-                                <label>
-                                    Move to{" "}
-                                    <select
-                                        value=""
-                                        onChange={async (event) => {
-                                            const position = Number(event.target.value);
-                                            const from = editSlot(target, null);
-                                            const to = editSlot(position, from.before);
-                                            from.after = to.before;
-                                            if (await saveSlots([from, to])) setTarget(position);
-                                        }}
-                                    >
-                                        <option value="" disabled>
-                                            Select slot
-                                        </option>
-                                        {Array.from(
-                                            { length: selected.groupCount * 5 },
-                                            (_, position) =>
-                                                position !== target && (
-                                                    <option key={position} value={position}>
-                                                        Group {Math.floor(position / 5) + 1}, slot {(position % 5) + 1}
-                                                    </option>
-                                                )
-                                        )}
-                                    </select>
-                                </label>
-                            </>
-                        )}
-                    </div>
-                )}
+
+                <section className={`${styles.raidGroup} ${styles.bench}`}>
+                    <h4>Bench</h4>
+                    <ol className={styles.raidGroups}>{bench.map(renderSlot)}</ol>
+                </section>
                 <div className={styles.toolbar}>
                     <h3>Character pool</h3>
                     <label>
@@ -578,7 +633,7 @@ export default function RaidSetups({
                     slots={slots}
                     absent={absent}
                     sort={sort}
-                    pick={editable ? pick : undefined}
+                    actions={editable ? { add: (character) => pick(character, firstEmpty), drag: startDrag } : undefined}
                 />
             </fieldset>
             {rolePick && editable && (

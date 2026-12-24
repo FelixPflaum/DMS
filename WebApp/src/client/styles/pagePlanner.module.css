@@ -400,6 +400,14 @@ section:has(> .attendanceMenu) .attendanceCell .noteTooltip {
     grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+.bench {
+    margin-top: 0.75rem;
+}
+
+.bench ol {
+    row-gap: 0;
+}
+
 .raidGroup,
 .poolGroup {
     background: var(--planner-panel);
@@ -430,24 +438,34 @@ section:has(> .attendanceMenu) .attendanceCell .noteTooltip {
 
 .slotButton,
 .poolButton {
+    box-sizing: border-box;
     width: 100%;
     padding: 0.3rem;
     border-radius: 0.25rem;
+    user-select: none;
 }
 
-.slotButton[aria-pressed="true"] {
+.slotButton > *,
+.poolButton > * {
+    pointer-events: none;
+}
+
+.raidGroup li[data-drop-target] .slotButton {
     border-color: #91c7ff;
     background: #263d55;
 }
 
-.slotButton:hover,
-.poolButton:hover {
+.slotButton:enabled:hover,
+.poolButton:enabled:hover {
     border-color: #91c7ff;
 }
 
-button.cellButton:not(:disabled),
-.slotButton:not(:disabled),
-.poolButton:not(:disabled) {
+.slotButton:enabled,
+.poolButton:enabled {
+    cursor: grab;
+}
+
+button.cellButton:not(:disabled) {
     cursor: pointer;
 }
 

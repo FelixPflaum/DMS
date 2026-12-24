@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import { benchStart } from "@/shared/planner";
 import type { PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import type {
     AttendanceEntry,
@@ -259,7 +260,7 @@ export async function editSetupGroups(
     const [setup] = await getSetups(conn, id);
     if (!setup || setup.locked) throw new PlannerError("The setup was locked or deleted.");
     const limit = groupCount * 5;
-    const affected = setup.slots.filter((slot) => slot.position >= limit);
+    const affected = setup.slots.filter((slot) => slot.position >= limit && slot.position < benchStart);
     if (
         setup.groupCount !== previousGroupCount ||
         affected.length !== removed.length ||
@@ -273,12 +274,17 @@ export async function editSetupGroups(
     )
         throw new PlannerError("The groups changed. Check the latest setup and try again.");
     await conn.execute("UPDATE planner_setups SET group_count = ?, revision = revision + 1 WHERE id = ?", [groupCount, id]);
-    if (affected.length) await conn.execute("DELETE FROM planner_slots WHERE setup_id = ? AND position >= ?", [id, limit]);
+    if (affected.length)
+        await conn.execute("DELETE FROM planner_slots WHERE setup_id = ? AND position >= ? AND position < ?", [
+            id,
+            limit,
+            benchStart,
+        ]);
     return {
         ...setup,
         revision: setup.revision + 1,
         groupCount,
-        slots: setup.slots.filter((slot) => slot.position < limit),
+        slots: setup.slots.filter((slot) => !affected.includes(slot)),
     };
 }
 
@@ -290,7 +296,7 @@ export async function editSetupSlots(conn: PoolConnection, id: number, edits: Sl
     for (const { position, before, after } of edits) {
         const current = setup.slots.find((slot) => slot.position === position);
         if (
-            position >= setup.groupCount * 5 ||
+            (position >= setup.groupCount * 5 && position < benchStart) ||
             current?.characterId !== before?.characterId ||
             current?.role !== before?.role
         )
@@ -433,10 +439,17 @@ export async function recordSetupAttendance(
     const addedDays = await addAttendanceDays(conn, [setup.day]);
     const previous = addedDays.length ? [] : await getAttendance(conn, setup.day);
     for (const slot of setup.slots) {
+        const bench = slot.position >= benchStart;
+        const values = [
+            bench ? "benched" : "attended",
+            bench ? null : slot.characterId,
+            bench ? null : slot.name,
+            nextRevision,
+        ];
         await conn.execute(
             `INSERT INTO planner_attendance (day, player_id, status, character_id, character_name, note,revision)
-            VALUES (?, ?, 'attended', ?, ?, '',?) ON DUPLICATE KEY UPDATE status = 'attended', character_id = ?, character_name = ?, revision = ?`,
-            [setup.day, slot.playerId, slot.characterId, slot.name, nextRevision, slot.characterId, slot.name, nextRevision]
+            VALUES (?, ?, ?, ?, ?, '',?) ON DUPLICATE KEY UPDATE status = ?, character_id = ?, character_name = ?, revision = ?`,
+            [setup.day, slot.playerId, ...values, ...values]
         );
     }
     await conn.execute("UPDATE planner_setups SET locked = 1, revision = revision + 1 WHERE id = ?", [id]);

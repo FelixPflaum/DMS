@@ -3,12 +3,18 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import ts from "typescript";
 
-async function loadModule(path) {
+async function moduleUrl(path) {
     const source = await readFile(new URL(path, import.meta.url), "utf8");
     const { outputText } = ts.transpileModule(source, {
         compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
     });
-    return import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+    const code = outputText.includes("@/shared/planner") ? outputText.replace("@/shared/planner", sharedUrl) : outputText;
+    return `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
+}
+const sharedUrl = await moduleUrl("../src/shared/planner.ts");
+const { benchPositions, benchStart } = await import(sharedUrl);
+async function loadModule(path) {
+    return import(await moduleUrl(path));
 }
 const {
     addAttendanceDays,
@@ -160,7 +166,7 @@ test("live group changes retain concurrent assignments and remove only confirmed
         next.setups[0].slots.map((item) => item.characterId),
         [slot.characterId]
     );
-    assert.deepEqual(calls.find(({ sql }) => sql.startsWith("DELETE")).params, [setup.id, 15]);
+    assert.deepEqual(calls.find(({ sql }) => sql.startsWith("DELETE")).params, [setup.id, 15, benchStart]);
     const expanded = await editSetupGroups(fixture().conn, setup.id, 4, 8, []);
     assert.equal(applyPlannerUpdate(viewer, { revision: 11, changes: { setup: expanded } }).setups[0].groupCount, 8);
 });
@@ -230,6 +236,39 @@ test("editing a date or title keeps the slot snapshot after roster deletion", as
     assert.ok(!calls.some(({ sql }) => sql.startsWith("INSERT INTO planner_days")));
 });
 
+test("the bench exposes exactly one empty position after additions and removals", () => {
+    const first = { ...slot, position: benchStart };
+    const second = { ...slot, position: benchStart + 1 };
+    assert.deepEqual(benchPositions([slot]), [40]);
+    assert.deepEqual(benchPositions([first]), [40, 41]);
+    assert.deepEqual(benchPositions([first, second]), [40, 41, 42]);
+    assert.deepEqual(benchPositions([second]), [41, 42]);
+    assert.deepEqual(benchPositions([]), [40]);
+});
+
+test("players can move to the bench and remain there when groups shrink", async () => {
+    const { conn, calls } = fixture();
+    await editSetupSlots(conn, setup.id, [
+        { position: 0, before: slot, after: null },
+        { position: benchStart, before: null, after: slot },
+    ]);
+    assert.equal(calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_slots")).params[1], benchStart);
+    const bench = { ...slot, position: benchStart };
+    const resized = await editSetupGroups(fixture({ slots: [bench] }).conn, setup.id, 4, 1, []);
+    assert.equal(resized.slots[0].position, benchStart);
+    await assert.rejects(
+        editSetupSlots(conn, setup.id, [{ position: benchStart, before: null, after: slot }]),
+        /only one slot/i
+    );
+});
+
+test("setup bench attendance records Bench and clears any prior character", async () => {
+    const { conn, calls } = fixture({ slots: [{ ...slot, position: benchStart }] });
+    await recordSetupAttendance(conn, setup.id, setup.revision, 7);
+    const write = calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_attendance"));
+    assert.deepEqual(write.params, [setup.day, slot.playerId, "benched", null, null, 7, "benched", null, null, 7]);
+});
+
 test("recording a setup creates its attendance day, preserves notes, and locks it", async () => {
     const { conn, calls } = fixture();
     await recordSetupAttendance(conn, setup.id, setup.revision, 7);
@@ -238,14 +277,16 @@ test("recording a setup creates its attendance day, preserves notes, and locks i
     assert.deepEqual(writes[0].params, [[[setup.day]]]);
     assert.match(
         writes[1].sql,
-        /ON DUPLICATE KEY UPDATE status = 'attended', character_id = \?, character_name = \?, revision = \?$/
+        /ON DUPLICATE KEY UPDATE status = \?, character_id = \?, character_name = \?, revision = \?$/
     );
     assert.deepEqual(writes[1].params, [
         setup.day,
         slot.playerId,
+        "attended",
         slot.characterId,
         slot.name,
         7,
+        "attended",
         slot.characterId,
         slot.name,
         7,

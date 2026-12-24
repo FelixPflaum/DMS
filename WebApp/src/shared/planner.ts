@@ -35,6 +35,26 @@ export type RaidSlot = {
     mainName: string | null;
     role: RaidRole;
 };
+
+// Reserve all eight groups even when fewer are visible. Slot positions are unsigned TINYINTs.
+export const benchStart = 8 * 5;
+export const maxSlotPosition = 255;
+
+export function benchPositions(slots: RaidSlot[]): number[] {
+    const positions = slots
+        .map((slot) => slot.position)
+        .filter((position) => position >= benchStart)
+        .sort((a, b) => a - b);
+    // Keep occupied positions stable for concurrent edits. Only the empty slot exists locally.
+    let empty = (positions.at(-1) ?? benchStart - 1) + 1;
+    if (empty > maxSlotPosition) {
+        empty = benchStart;
+        while (positions.includes(empty)) empty++;
+    }
+    if (empty <= maxSlotPosition) positions.push(empty);
+    return positions;
+}
+
 export type SlotEdit = {
     position: number;
     before: Pick<RaidSlot, "characterId" | "role"> | null;

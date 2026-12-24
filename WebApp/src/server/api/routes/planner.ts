@@ -2,7 +2,7 @@ import express from "express";
 import type { Request, Response } from "express";
 import type { PoolConnection } from "mysql2/promise";
 import { AccPermissions } from "@/shared/permissions";
-import { attendanceStatuses, raidRoles } from "@/shared/planner";
+import { attendanceStatuses, benchStart, maxSlotPosition, raidRoles } from "@/shared/planner";
 import type { AttendanceEntry, AttendanceStatus, PlannerResult, RaidCharacter, RaidRole, SlotEdit } from "@/shared/planner";
 import { Logger } from "@/server/Logger";
 import { getConnection } from "@/server/database/database";
@@ -87,7 +87,7 @@ function parseSetup(body: Partial<SetupInput>): SetupInput {
         !isInteger(groupCount, 1, 8) ||
         typeof createAttendanceDay !== "boolean" ||
         !Array.isArray(slots) ||
-        slots.length > groupCount * 5
+        slots.length > groupCount * 5 + maxSlotPosition + 1 - benchStart
     ) {
         throw new PlannerError("Enter a title, a valid date, and between one and eight groups.");
     }
@@ -95,7 +95,8 @@ function parseSetup(body: Partial<SetupInput>): SetupInput {
     for (const slot of slots) {
         if (
             !slot ||
-            !isInteger(slot.position, 0, groupCount * 5 - 1) ||
+            !isInteger(slot.position, 0, maxSlotPosition) ||
+            (slot.position >= groupCount * 5 && slot.position < benchStart) ||
             !isCharacterId(slot.characterId) ||
             !isRole(slot.role) ||
             positions.has(slot.position)
@@ -359,7 +360,9 @@ write("/setup/slots", async (conn, body) => {
         !isInteger(id, 1) ||
         !Array.isArray(edits) ||
         !isInteger(edits.length, 1, 2) ||
-        edits.some((edit) => !isInteger(edit?.position, 0, 39) || !validSlot(edit.before) || !validSlot(edit.after)) ||
+        edits.some(
+            (edit) => !isInteger(edit?.position, 0, maxSlotPosition) || !validSlot(edit.before) || !validSlot(edit.after)
+        ) ||
         new Set(edits.map((edit) => edit.position)).size !== edits.length
     )
         throw new PlannerError("Invalid raid slot changes.");
