@@ -10,9 +10,8 @@ async function loadModule(path) {
     });
     return import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 }
-const { deleteSetup, recordSetupAttendance, saveAttendance, saveRaidPlayer, saveSetup, unlockSetup } = await loadModule(
-    "../src/server/database/tableFunctions/planner.ts"
-);
+const { addAttendanceDays, deleteSetup, recordSetupAttendance, saveAttendance, saveRaidPlayer, saveSetup, unlockSetup } =
+    await loadModule("../src/server/database/tableFunctions/planner.ts");
 const { indexPlanner, applyPlannerUpdate } = await loadModule("../src/client/data/planner.ts");
 
 const setup = { id: 1, revision: 1, title: "Guild raid", day: "2026-12-24", groupCount: 4, locked: 0 };
@@ -35,6 +34,7 @@ function fixture(options = {}) {
         conn: {
             async query(sql, params) {
                 calls.push({ sql, params });
+                if (sql.includes("FROM planner_days")) return [options.days ?? []];
                 return [{ affectedRows: 1 }];
             },
             async execute(sql, params) {
@@ -45,7 +45,12 @@ function fixture(options = {}) {
                 if (sql.includes("FROM planner_setups")) return [[{ ...setup, locked: options.locked ?? 0 }]];
                 if (sql.includes("FROM planner_players"))
                     return [options.players ?? (options.rosterDeleted ? [] : [{ id: 2, revision: 1 }])];
-                if (sql.includes("FROM planner_characters")) return [options.characters ?? []];
+                if (sql.includes("FROM planner_characters"))
+                    return [
+                        options.characters ?? [
+                            { playerId: 2, name: "Rook", isMain: 1, roles: "tank", id: slot.characterId },
+                        ],
+                    ];
                 if (sql.includes("FROM planner_days")) return [[{ day: setup.day }]];
                 if (sql.includes("FROM planner_attendance")) return [options.hasAttendance ? [{ playerId: 2 }] : []];
                 throw new Error(`Unexpected SQL: ${sql}`);
@@ -87,6 +92,14 @@ test("stale attendance edits cannot overwrite or clear a newer cell", async () =
         );
     }
     assert.ok(calls.every(({ sql }) => sql.startsWith("SELECT")));
+});
+
+test("only newly inserted attendance dates are returned for auditing", async () => {
+    const { conn, calls } = fixture({ days: [{ day: setup.day }] });
+    const added = await addAttendanceDays(conn, [setup.day, "2026-12-25", "2026-12-25"]);
+    assert.deepEqual(added, ["2026-12-25"]);
+    assert.deepEqual(await addAttendanceDays(conn, [setup.day]), []);
+    assert.equal(calls.filter(({ sql }) => sql.startsWith("INSERT")).length, 1);
 });
 
 test("adding several attendance days keeps existing entries and sorts unique dates newest first", () => {

@@ -1,21 +1,14 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { attendanceStatuses } from "@/shared/planner";
+import AttendanceMenu from "./AttendanceMenu";
+import type { AttendanceCell } from "./AttendanceMenu";
 import type { AttendanceEntry, AttendanceStatus, RaidPlayer } from "@/shared/planner";
 import type { LivePlanner } from "../../data/planner";
 import type { PlannerActions } from "./PlannerControls";
-import { mainName, PlannerDialog } from "./PlannerControls";
+import { mainName } from "./PlannerControls";
 import AddDayDialog from "./AddDayDialog";
 import styles from "../../styles/pagePlanner.module.css";
 
 type Props = PlannerActions & Pick<LivePlanner, "attendance" | "days" | "players">;
-type CellDraft = {
-    revision: number;
-    player: RaidPlayer;
-    day: string;
-    status: AttendanceStatus;
-    characterId: string;
-    note: string;
-};
 const statusNames: Record<AttendanceStatus, string> = {
     absent: "Absent",
     attended: "Attended",
@@ -64,7 +57,7 @@ function makePlayerRow(
     attendance: Map<string, Map<number, AttendanceEntry>>,
     canManage: boolean,
     busy: boolean,
-    onClick: (entry: AttendanceEntry | undefined, date: string, note: string | undefined, status: AttendanceStatus) => void
+    onClick: (cell: AttendanceCell) => void
 ) {
     const attendanceCounts = getAttendanceCounts(player, attendance);
     const percent = attendanceCounts.total
@@ -107,7 +100,16 @@ function makePlayerRow(
                                 type="button"
                                 disabled={busy}
                                 aria-label={label}
-                                onClick={() => onClick(entry, date, note, status)}
+                                aria-haspopup="dialog"
+                                onClick={(event) => {
+                                    const anchor = event.currentTarget;
+                                    const rect = anchor.getBoundingClientRect();
+                                    const offset =
+                                        event.detail > 0
+                                            ? { x: event.clientX - rect.left, y: event.clientY - rect.top }
+                                            : undefined;
+                                    onClick({ anchor, offset, player, day: date, entry });
+                                }}
                             >
                                 {cellLabel(entry)}
                             </button>
@@ -128,7 +130,7 @@ function makePlayerRow(
     );
 }
 
-export default function Attendance({ players, days, attendance, canManage, busy, error, mutate }: Props): JSX.Element {
+export default function Attendance({ players, days, attendance, canManage, busy, mutate }: Props): JSX.Element {
     const tableRef = useRef<HTMLTableElement>(null);
     const hasDays = days.length > 0;
     useLayoutEffect(() => {
@@ -149,16 +151,12 @@ export default function Attendance({ players, days, attendance, canManage, busy,
     }, [hasDays]);
 
     const [addingDays, setAddingDays] = useState(false);
-    const [draft, setDraft] = useState<CellDraft>();
-    const original = draft && attendance.get(draft.day)?.get(draft.player.id);
+    const [cell, setCell] = useState<AttendanceCell>();
     const stale =
-        !!draft &&
-        (!days.includes(draft.day) ||
-            (original?.revision ?? 0) !== draft.revision ||
-            players.find((player) => player.id === draft.player.id)?.revision !== draft.player.revision);
-    const visibleCharacters = draft && draft.player.characters;
-    const oldCharacterMissing =
-        original?.characterId && !visibleCharacters?.some((char) => char.id === original.characterId);
+        !!cell &&
+        (!days.includes(cell.day) ||
+            attendance.get(cell.day)?.get(cell.player.id)?.revision !== cell.entry?.revision ||
+            players.find((player) => player.id === cell.player.id)?.revision !== cell.player.revision);
 
     return (
         <section>
@@ -208,18 +206,7 @@ export default function Attendance({ players, days, attendance, canManage, busy,
                             </tr>
                         </thead>
                         <tbody>
-                            {players.map((player) =>
-                                makePlayerRow(player, days, attendance, canManage, busy, (entry, date, note, status) => {
-                                    setDraft({
-                                        revision: entry?.revision ?? 0,
-                                        player,
-                                        day: date,
-                                        status,
-                                        characterId: entry?.characterId ?? "",
-                                        note: note ?? "",
-                                    });
-                                })
-                            )}
+                            {players.map((player) => makePlayerRow(player, days, attendance, canManage, busy, setCell))}
                         </tbody>
                     </table>
                     {!players.length && <p>Add roster players to record attendance.</p>}
@@ -227,91 +214,15 @@ export default function Attendance({ players, days, attendance, canManage, busy,
             ) : (
                 <p>No attendance days yet.</p>
             )}
-            {draft && (
-                <PlannerDialog
-                    title={`Attendance for ${mainName(draft.player)} on ${draft.day}`}
-                    close={() => !busy && setDraft(undefined)}
-                >
-                    <form
-                        onSubmit={async (event) => {
-                            event.preventDefault();
-                            if (stale) return;
-                            if (
-                                await mutate("/attendance/save", {
-                                    revision: draft.revision,
-                                    day: draft.day,
-                                    playerId: draft.player.id,
-                                    status: draft.status,
-                                    characterId: draft.status === "attended" ? draft.characterId : null,
-                                    note: draft.note,
-                                })
-                            )
-                                setDraft(undefined);
-                        }}
-                    >
-                        {error && <p role="alert">{error}</p>}
-                        {stale && !busy && (
-                            <p role="alert">
-                                This entry or player changed. Cancel and reopen the cell to see the latest data.
-                            </p>
-                        )}
-                        <fieldset className={styles.formFields} disabled={busy}>
-                            <legend>Attendance entry</legend>
-                            <label>
-                                Status{" "}
-                                <select
-                                    value={draft.status}
-                                    onChange={(event) =>
-                                        setDraft({ ...draft, status: event.target.value as AttendanceStatus })
-                                    }
-                                >
-                                    {attendanceStatuses.map((status) => (
-                                        <option key={status} value={status}>
-                                            {statusNames[status]}
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
-                            {draft.status === "attended" && (
-                                <label>
-                                    Character{" "}
-                                    <select
-                                        required
-                                        value={draft.characterId}
-                                        onChange={(event) => setDraft({ ...draft, characterId: event.target.value })}
-                                    >
-                                        <option value="">Select a character</option>
-                                        {oldCharacterMissing && (
-                                            <option value={original.characterId!}>{original.characterName} (removed)</option>
-                                        )}
-                                        {visibleCharacters?.map((character) => (
-                                            <option key={character.id} value={character.id}>
-                                                {character.name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </label>
-                            )}
-                            <label>
-                                Note{" "}
-                                <textarea
-                                    rows={4}
-                                    maxLength={2000}
-                                    value={draft.note}
-                                    onChange={(event) => setDraft({ ...draft, note: event.target.value })}
-                                />
-                            </label>
-                            <div className={styles.actions}>
-                                <button className="button" disabled={stale}>
-                                    Save attendance
-                                </button>
-                                <button type="button" className="button" onClick={() => setDraft(undefined)}>
-                                    Cancel
-                                </button>
-                            </div>
-                        </fieldset>
-                    </form>
-                </PlannerDialog>
+            {cell && canManage && (
+                <AttendanceMenu
+                    key={`${cell.player.id}/${cell.day}`}
+                    cell={cell}
+                    stale={stale}
+                    busy={busy}
+                    mutate={mutate}
+                    close={() => setCell(undefined)}
+                />
             )}
         </section>
     );

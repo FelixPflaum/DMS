@@ -168,33 +168,45 @@ export async function deleteRaidPlayer(conn: PoolConnection, id: number, revisio
     if (!result.affectedRows) throw new PlannerError("The roster player changed. Reload and try again.");
 }
 
-export async function addAttendanceDays(conn: PoolConnection, days: string[]): Promise<void> {
-    await conn.query("INSERT INTO planner_days (day) VALUES ? ON DUPLICATE KEY UPDATE day = day", [
-        days.map((day) => [day]),
-    ]);
+export async function addAttendanceDays(conn: PoolConnection, days: string[]): Promise<string[]> {
+    // The planner write lock keeps this comparison and the insert atomic.
+    const [existing] = await conn.query<RowDataPacket[]>(
+        "SELECT DATE_FORMAT(day, '%Y-%m-%d') AS day FROM planner_days WHERE day IN (?)",
+        [days]
+    );
+    const known = new Set(existing.map((row) => row.day));
+    const added = [...new Set(days)].filter((day) => !known.has(day));
+    if (added.length) await conn.query("INSERT INTO planner_days (day) VALUES ?", [added.map((day) => [day])]);
+    return added;
 }
 
-export async function deleteAttendanceDay(conn: PoolConnection, day: string): Promise<void> {
-    await conn.execute("DELETE FROM planner_days WHERE day = ?", [day]);
+export async function deleteAttendanceDay(conn: PoolConnection, day: string): Promise<boolean> {
+    const [result] = await conn.execute<ResultSetHeader>("DELETE FROM planner_days WHERE day = ?", [day]);
+    return result.affectedRows > 0;
 }
 
 export async function saveAttendance(
     conn: PoolConnection,
     entry: Omit<AttendanceEntry, "characterName">,
     nextRevision: number
-): Promise<void> {
+): Promise<{ previous?: AttendanceEntry; playerName: string }> {
     const { day, playerId, status, note, characterId } = entry;
     const [attendanceDay] = await rows<{ day: string }>(conn, "SELECT day FROM planner_days WHERE day = ?", [day]);
     if (!attendanceDay) throw new PlannerError("That attendance day was deleted.");
-    const [player] = await rows<{ id: number }>(conn, "SELECT id FROM planner_players WHERE id = ?", [playerId]);
+    const [player] = await rows<{ name: string }>(
+        conn,
+        "SELECT name FROM planner_characters WHERE player_id = ? AND is_main = 1",
+        [playerId]
+    );
     if (!player) throw new PlannerError("That roster player was deleted.");
     const [current] = await getAttendance(conn, day, playerId);
     if ((current?.revision ?? 0) !== entry.revision)
         throw new PlannerError("This attendance entry changed. Reopen it to see the latest version.");
 
+    const before = { previous: current, playerName: player.name };
     if (status === "none" && !note) {
         await conn.execute("DELETE FROM planner_attendance WHERE day = ? AND player_id = ?", [day, playerId]);
-        return;
+        return before;
     }
     let name: string | null = null;
     if (status === "attended") {
@@ -221,6 +233,7 @@ export async function saveAttendance(
         VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE status = ?, character_id = ?, character_name = ?, note = ?, revision = ?`,
         [day, playerId, status, characterId, name, note, nextRevision, status, characterId, name, note, nextRevision]
     );
+    return before;
 }
 
 async function requireSetup(conn: PoolConnection, id: number, revision: number, locked = false): Promise<RaidSetup> {
@@ -240,7 +253,7 @@ export async function saveSetup(
     id: number | null,
     revision: number,
     input: SetupInput
-): Promise<number> {
+): Promise<{ setupId: number; addedDays: string[] }> {
     const old = id === null ? undefined : await requireSetup(conn, id, revision);
     const players = await getPlayers(conn);
     const roster = new Map(
@@ -289,7 +302,7 @@ export async function saveSetup(
         );
         await conn.execute("DELETE FROM planner_slots WHERE setup_id = ?", [id]);
     }
-    if (input.createAttendanceDay) await addAttendanceDays(conn, [day]);
+    const addedDays = input.createAttendanceDay ? await addAttendanceDays(conn, [day]) : [];
     for (const slot of slots) {
         await conn.execute(
             `INSERT INTO planner_slots (setup_id, position, player_id, character_id, name, class_id, roles, main_name, role)
@@ -307,7 +320,7 @@ export async function saveSetup(
             ]
         );
     }
-    return setupId;
+    return { setupId, addedDays };
 }
 
 export async function deleteSetup(
@@ -337,19 +350,22 @@ export async function recordSetupAttendance(
     id: number,
     revision: number,
     nextRevision: number
-): Promise<void> {
+): Promise<{ addedDays: string[]; previous: AttendanceEntry[]; playerNames: Map<number, string> }> {
     const setup = await requireSetup(conn, id, revision);
     if (!setup.slots.length) throw new PlannerError("Add at least one character before recording attendance.");
     const players = await getPlayers(conn);
-    const currentPlayers = new Set(players.map((player) => player.id));
+    const playerNames = new Map(
+        players.map((player) => [player.id, player.characters.find((character) => character.main)!.name])
+    );
     for (const slot of setup.slots) {
-        if (!currentPlayers.has(slot.playerId)) {
+        if (!playerNames.has(slot.playerId)) {
             throw new PlannerError(
                 `Remove ${slot.name} from the setup before recording attendance. Their roster player was deleted.`
             );
         }
     }
-    await addAttendanceDays(conn, [setup.day]);
+    const addedDays = await addAttendanceDays(conn, [setup.day]);
+    const previous = addedDays.length ? [] : await getAttendance(conn, setup.day);
     for (const slot of setup.slots) {
         await conn.execute(
             `INSERT INTO planner_attendance (day, player_id, status, character_id, character_name, note,revision)
@@ -358,6 +374,7 @@ export async function recordSetupAttendance(
         );
     }
     await conn.execute("UPDATE planner_setups SET locked = 1, revision = revision + 1 WHERE id = ?", [id]);
+    return { addedDays, previous, playerNames };
 }
 
 export async function unlockSetup(conn: PoolConnection, id: number, revision: number): Promise<void> {

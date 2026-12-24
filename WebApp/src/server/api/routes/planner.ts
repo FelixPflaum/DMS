@@ -3,7 +3,7 @@ import type { Request, Response } from "express";
 import type { PoolConnection } from "mysql2/promise";
 import { AccPermissions } from "@/shared/permissions";
 import { attendanceStatuses, raidRoles } from "@/shared/planner";
-import type { AttendanceStatus, PlannerResult, RaidCharacter, RaidRole } from "@/shared/planner";
+import type { AttendanceEntry, AttendanceStatus, PlannerResult, RaidCharacter, RaidRole } from "@/shared/planner";
 import { Logger } from "@/server/Logger";
 import { getConnection } from "@/server/database/database";
 import { addAuditEntry } from "@/server/database/tableFunctions/audit";
@@ -192,15 +192,42 @@ function describeCharacters(characters: RaidCharacter[]): string {
         .join(" | ");
 }
 
-async function auditRoster(
+async function auditPlanner(conn: PoolConnection, user: RequestAuth["user"], event: string, info: string): Promise<void> {
+    const saved = await addAuditEntry(user.loginId, user.userName, event, info, conn);
+    if (!saved) throw new Error("Failed to record planner audit entry.");
+}
+
+async function auditAttendanceChange(
     conn: PoolConnection,
     user: RequestAuth["user"],
-    id: number,
-    event: string,
-    info: string
+    playerName: string,
+    previous?: AttendanceEntry,
+    current?: AttendanceEntry,
+    setupId?: number
 ): Promise<void> {
-    const saved = await addAuditEntry(user.loginId, user.userName, event, `Roster player #${id} | ${info}`, conn);
-    if (!saved) throw new Error("Failed to record roster audit entry.");
+    const cell = current ?? previous;
+    if (!cell) return;
+    const changes: string[] = [];
+    const before = previous?.status ?? "none";
+    const after = current?.status ?? "none";
+    if (before !== after) changes.push(`Status: ${before} -> ${after}`);
+    if (
+        (previous?.characterId ?? null) !== (current?.characterId ?? null) ||
+        (previous?.characterName ?? "") !== (current?.characterName ?? "")
+    ) {
+        changes.push(`Character: ${previous?.characterName ?? "none"} -> ${current?.characterName ?? "none"}`);
+    }
+    const oldNote = previous?.note ?? "";
+    const newNote = current?.note ?? "";
+    if (oldNote !== newNote) changes.push(`Note: ${JSON.stringify(oldNote)} -> ${JSON.stringify(newNote)}`);
+    if (!changes.length) return;
+    if (setupId) changes.push(`Raid setup #${setupId}`);
+    await auditPlanner(
+        conn,
+        user,
+        "Changed attendance",
+        `${cell.day} | ${playerName} (#${cell.playerId}) | ${changes.join(" | ")}`
+    );
 }
 
 write("/roster/save", async (conn, body, _nextRevision, user) => {
@@ -215,9 +242,14 @@ write("/roster/save", async (conn, body, _nextRevision, user) => {
     const details = describeCharacters(player.characters);
     if (previous) {
         const before = describeCharacters(previous.characters);
-        await auditRoster(conn, user, playerId, "Edited raid roster player", `Before: ${before} -> After: ${details}`);
+        await auditPlanner(
+            conn,
+            user,
+            "Edited raid roster player",
+            `Roster player #${playerId} | Before: ${before} -> After: ${details}`
+        );
     } else {
-        await auditRoster(conn, user, playerId, "Added raid roster player", details);
+        await auditPlanner(conn, user, "Added raid roster player", `Roster player #${playerId} | ${details}`);
     }
     return { id: playerId, changes: { player } };
 });
@@ -247,24 +279,29 @@ function forExisting(
 forExisting("/roster/delete", async (conn, id, revision, _nextRevision, user) => {
     const [player] = await getPlayers(conn, id);
     await deleteRaidPlayer(conn, id, revision);
-    await auditRoster(conn, user, id, "Deleted raid roster player", describeCharacters(player.characters));
+    await auditPlanner(
+        conn,
+        user,
+        "Deleted raid roster player",
+        `Roster player #${id} | ${describeCharacters(player.characters)}`
+    );
     return { changes: { deletedPlayer: id } };
 });
 
-write("/day/add", async (conn, { day, days = [day] }) => {
+write("/day/add", async (conn, { day, days = [day] }, _nextRevision, user) => {
     if (!Array.isArray(days) || !days.length || !days.every(isDay)) throw new PlannerError("Select valid attendance dates.");
-    const addedDays = [...new Set(days)];
-    await addAttendanceDays(conn, addedDays);
+    const addedDays = await addAttendanceDays(conn, days);
+    for (const date of addedDays) await auditPlanner(conn, user, "Added attendance day", date);
     return { changes: addedDays.length === 1 ? { day: addedDays[0] } : { addedDays } };
 });
 
-write("/day/delete", async (conn, { day }) => {
+write("/day/delete", async (conn, { day }, _nextRevision, user) => {
     if (!isDay(day)) throw new PlannerError("Select a valid attendance date.");
-    await deleteAttendanceDay(conn, day);
+    if (await deleteAttendanceDay(conn, day)) await auditPlanner(conn, user, "Deleted attendance day", day);
     return { changes: { deletedDay: day } };
 });
 
-write("/attendance/save", async (conn, { day, playerId, status, characterId, note, revision }, nextRevision) => {
+write("/attendance/save", async (conn, { day, playerId, status, characterId, note, revision }, nextRevision, user) => {
     if (
         !isDay(day) ||
         !isInteger(playerId, 1) ||
@@ -275,7 +312,7 @@ write("/attendance/save", async (conn, { day, playerId, status, characterId, not
     ) {
         throw new PlannerError("Invalid attendance entry.");
     }
-    await saveAttendance(
+    const { previous, playerName } = await saveAttendance(
         conn,
         {
             day,
@@ -288,25 +325,33 @@ write("/attendance/save", async (conn, { day, playerId, status, characterId, not
         nextRevision
     );
     const attendance = await getAttendance(conn, day, playerId);
+    await auditAttendanceChange(conn, user, playerName, previous, attendance[0]);
     return { changes: attendance.length ? { attendance } : { clearedCell: { day, playerId } } };
 });
 
-write("/setup/save", async (conn, body) => {
+write("/setup/save", async (conn, body, _nextRevision, user) => {
     const { id, revision } = version(body, true);
     const input = parseSetup(body);
-    const setupId = await saveSetup(conn, id, revision, input);
+    const { setupId, addedDays } = await saveSetup(conn, id, revision, input);
+    if (addedDays.length) await auditPlanner(conn, user, "Added attendance day", `${input.day} | Raid setup #${setupId}`);
     const [setup] = await getSetups(conn, setupId);
     return { id: setupId, changes: { setup, day: input.createAttendanceDay ? setup.day : undefined } };
 });
 
-forExisting("/setup/delete", async (conn, id, revision) => {
+forExisting("/setup/delete", async (conn, id, revision, _nextRevision, user) => {
     const { notice, deletedDay } = await deleteSetup(conn, id, revision);
+    if (deletedDay) await auditPlanner(conn, user, "Deleted attendance day", `${deletedDay} | Raid setup #${id}`);
     return { notice, changes: { deletedSetup: id, deletedDay } };
 });
-forExisting("/setup/attend", async (conn, id, revision, nextRevision) => {
-    await recordSetupAttendance(conn, id, revision, nextRevision);
+forExisting("/setup/attend", async (conn, id, revision, nextRevision, user) => {
+    const { addedDays, previous, playerNames } = await recordSetupAttendance(conn, id, revision, nextRevision);
     const [setup] = await getSetups(conn, id);
+    if (addedDays.length) await auditPlanner(conn, user, "Added attendance day", `${setup.day} | Raid setup #${id}`);
     const attendance = (await getAttendance(conn, setup.day)).filter((entry) => entry.revision === nextRevision);
+    const byPlayer = new Map(previous.map((entry) => [entry.playerId, entry]));
+    for (const entry of attendance) {
+        await auditAttendanceChange(conn, user, playerNames.get(entry.playerId)!, byPlayer.get(entry.playerId), entry, id);
+    }
     return { changes: { setup, day: setup.day, attendance } };
 });
 forExisting(

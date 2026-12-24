@@ -140,19 +140,79 @@
     min-width: 8rem;
 }
 
+.attendanceMenu {
+    position: fixed;
+    z-index: 10;
+    display: grid;
+    gap: 0.4rem;
+    width: min(11rem, calc(100vw - 1rem));
+    max-height: calc(100dvh - 1rem);
+    box-sizing: border-box;
+    overflow: auto;
+    padding: 0.55rem;
+    background: var(--planner-panel);
+    border: 1px solid #66717e;
+    border-radius: 0.4rem;
+    box-shadow: 0 0.35rem 1rem #0008;
+    outline: none;
+    overflow-wrap: anywhere;
+}
+
+.attendanceMenu button,
+.attendanceMenu textarea {
+    background: #303942;
+    border: 1px solid #ffffff30;
+    border-radius: 0.25rem;
+    padding: 0.4rem;
+    color: inherit;
+    font: inherit;
+    min-width: 0;
+}
+
+.attendanceMenu button:enabled {
+    cursor: pointer;
+}
+
+.attendanceMenu button:enabled:hover {
+    border-color: #fff;
+}
+
+.attendanceMenu button:disabled {
+    opacity: 0.5;
+}
+
+.attendanceMenu textarea {
+    resize: vertical;
+    background: #202428;
+}
+
+.attendanceMenu .clearStatus {
+    font-size: 0.85rem;
+    padding: 0.15rem;
+    background: transparent;
+}
+
+.attendanceMenu [role="alert"] {
+    color: #ffabab;
+}
+
+.attendanceMenu .absent,
 .attendanceCell.absent {
     background: #852c36;
 }
 
+.attendanceMenu .attended,
 .attendanceCell.attended {
     background: #236043;
 }
 
+.attendanceMenu .benched,
 .attendanceCell.benched {
     background: linear-gradient(135deg, #236043 50%, #8b481a 50%);
 }
 
 .hasNote::after {
+    pointer-events: none;
     content: "";
     width: 0;
     height: 0;
@@ -219,6 +279,10 @@
 .attendanceCell:hover .noteTooltip,
 .attendanceCell:focus-within .noteTooltip {
     display: block;
+}
+
+section:has(> .attendanceMenu) .attendanceCell .noteTooltip {
+    display: none;
 }
 
 .character,
