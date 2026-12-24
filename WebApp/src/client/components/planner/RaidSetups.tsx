@@ -17,6 +17,7 @@ import {
 import styles from "../../styles/pagePlanner.module.css";
 
 import type { LivePlanner } from "../../data/planner";
+import { setupSheetText } from "../../data/planner";
 type Props = PlannerActions &
     Pick<LivePlanner, "attendance" | "players" | "setups"> & {
         admin: boolean;
@@ -38,6 +39,47 @@ const groupOptions = Array.from({ length: 8 }, (_, index) => (
         {index + 1}
     </option>
 ));
+
+function ExportSetupDialog({ setup, close }: { setup: RaidSetup; close: () => void }): JSX.Element {
+    const area = useRef<HTMLTextAreaElement>(null);
+    const [status, setStatus] = useState("");
+    const text = setupSheetText(setup);
+
+    async function copy() {
+        try {
+            await navigator.clipboard.writeText(text);
+            setStatus("Copied to clipboard.");
+        } catch {
+            area.current?.select();
+            setStatus("Could not access the clipboard. Copy the selected text manually.");
+        }
+    }
+
+    return (
+        <PlannerDialog title="Export setup" close={close}>
+            <div className={styles.formFields}>
+                <textarea
+                    ref={area}
+                    aria-label="Setup for Google Sheets"
+                    readOnly
+                    wrap="off"
+                    rows={7}
+                    value={text}
+                    onFocus={(event) => event.currentTarget.select()}
+                />
+                <div className={styles.actions}>
+                    <button className="button" type="button" onClick={copy}>
+                        Copy to clipboard
+                    </button>
+                    <button className="button" type="button" onClick={close}>
+                        Close
+                    </button>
+                </div>
+                {status && <span role="status">{status}</span>}
+            </div>
+        </PlannerDialog>
+    );
+}
 
 function NewSetupDialog({
     busy,
@@ -308,6 +350,7 @@ export default function RaidSetups({
 }: Props): JSX.Element {
     const navigate = useNavigate();
     const [creating, setCreating] = useState(false);
+    const [exporting, setExporting] = useState(false);
     const [header, setHeader] = useState<{ title: string; day: string; original: RaidSetup }>();
     const [drag, setDrag] = useState<DragSource>();
     const [hover, setHover] = useState<number>();
@@ -661,6 +704,9 @@ export default function RaidSetups({
                             </select>
                         </label>
                     )}
+                    <button className="button" type="button" onClick={() => setExporting(true)}>
+                        Export
+                    </button>
                     {selected.locked ? (
                         <>
                             <span>Locked</span>
@@ -752,6 +798,7 @@ export default function RaidSetups({
                     }
                 />
             </fieldset>
+            {exporting && <ExportSetupDialog setup={selected} close={() => setExporting(false)} />}
             {roleTarget &&
                 canEditSlots &&
                 menuSlot?.characterId === roleTarget.slot.characterId &&

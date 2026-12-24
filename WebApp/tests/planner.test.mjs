@@ -27,7 +27,25 @@ const {
     saveSetup,
     unlockSetup,
 } = await loadModule("../src/server/database/tableFunctions/planner.ts");
-const { indexPlanner, applyPlannerUpdate } = await loadModule("../src/client/data/planner.ts");
+const { indexPlanner, applyPlannerUpdate, setupSheetText } = await loadModule("../src/client/data/planner.ts");
+
+test("sheet export keeps groups side by side, preserves empty cells and excludes the bench", () => {
+    const text = setupSheetText({
+        groupCount: 3,
+        slots: [
+            { position: benchStart, name: "Bench player" },
+            { position: 14, name: "Last" },
+            { position: 0, name: "First" },
+            { position: 6, name: "Second" },
+        ],
+    });
+    assert.equal(text, "First\t\t\n\tSecond\t\n\t\t\n\t\t\n\t\tLast");
+});
+
+test("sheet export treats character names as single text cells", () => {
+    const text = setupSheetText({ groupCount: 1, slots: [{ position: 0, name: "=1+2\tA\nB" }] });
+    assert.equal(text, "Group 1\n'=1+2 A B\n\n\n\n");
+});
 
 const setup = { id: 1, revision: 1, title: "Guild raid", day: "2026-12-24", groupCount: 4, locked: 0 };
 const slot = {
