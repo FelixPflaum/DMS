@@ -82,11 +82,83 @@
     color: #91c7ff;
 }
 
-.page .deletePlayer:enabled {
+.setupHeader h2 {
+    overflow-wrap: anywhere;
+}
+
+.setupHeader time {
+    color: var(--planner-muted);
+    white-space: nowrap;
+}
+
+.setupIcon {
+    display: grid;
+    place-items: center;
+    padding: 0.3rem;
+    border: 0;
+    border-radius: 0.25rem;
+    color: inherit;
+    background: transparent;
+    cursor: pointer;
+}
+
+.setupIcon:enabled:hover,
+.setupIcon:focus-visible {
+    background: #264365;
+    color: #91c7ff;
+}
+
+.setupIcon svg {
+    width: 1.25rem;
+    height: 1.25rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.setupList {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    max-width: 56rem;
+}
+
+.setupList button {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 1rem;
+    width: 100%;
+    padding: 0.75rem;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+    background: var(--planner-panel);
+    border: 0;
+    border-bottom: 1px solid var(--planner-line);
+    cursor: pointer;
+}
+
+.setupList button:hover,
+.setupList button:focus-visible {
+    background: #303942;
+}
+
+.setupList strong {
+    flex: 1 1 12rem;
+    overflow-wrap: anywhere;
+}
+
+.page .deletePlayer:enabled,
+.page .deleteSetup:enabled {
     background: #ad3038;
 }
 
-.page .deletePlayer:enabled:hover {
+.page .deletePlayer:enabled:hover,
+.page .deleteSetup:enabled:hover {
     background: #cc3943;
     box-shadow: 0 0 0.3em #ff8585;
 }
@@ -541,12 +613,14 @@ button.cellButton:not(:disabled),
 }
 
 .formFields,
+.setupFields,
 .characterEditor {
     display: grid;
     gap: 0.65rem;
     border-color: #66717e;
 }
 
+.setupFields,
 .characterEditor {
     position: relative;
     grid-template-columns: max-content minmax(0, 1fr);
@@ -581,11 +655,13 @@ button.cellButton:not(:disabled),
     padding-right: 2rem;
 }
 
+.setupFields > label,
 .characterEditor > label,
 .characterEditor > .actions {
     grid-column: 1 / -1;
 }
 
+.setupFields > label,
 .characterEditor > label {
     display: grid;
     grid-template-columns: subgrid;

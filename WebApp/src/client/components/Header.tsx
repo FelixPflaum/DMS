@@ -42,7 +42,7 @@ const Header = (): JSX.Element => {
         { elem: <span key="spacer3" className={styles.headerSpacer}></span> },
         { link: { text: "Professions", path: "/professions" } },
         { elem: <span key="spacer4" className={styles.headerSpacer}></span> },
-        { link: { text: "Raid Planner", path: "/raid-planner" }, permission: AccPermissions.PLANNER_VIEW },
+        { link: { text: "Raid Planner", path: "/raid-planner/setups" }, permission: AccPermissions.PLANNER_VIEW },
     ];
 
     const charButtons: JSX.Element[] = [];

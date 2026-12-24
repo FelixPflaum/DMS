@@ -35,6 +35,11 @@ export type RaidSlot = {
     mainName: string | null;
     role: RaidRole;
 };
+export type SlotEdit = {
+    position: number;
+    before: Pick<RaidSlot, "characterId" | "role"> | null;
+    after: Pick<RaidSlot, "characterId" | "role"> | null;
+};
 export type RaidSetup = {
     id: number;
     revision: number;

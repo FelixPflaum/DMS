@@ -1,16 +1,99 @@
+import { config } from "../../config";
 import { useState } from "react";
-import type { AttendanceEntry, RaidCharacter, RaidPlayer, RaidRole, RaidSetup, RaidSlot } from "@/shared/planner";
+import { Navigate, useNavigate } from "react-router-dom";
+import type { AttendanceEntry, RaidCharacter, RaidPlayer, RaidRole, RaidSetup, RaidSlot, SlotEdit } from "@/shared/planner";
 import { raidRoles } from "@/shared/planner";
 import { classData } from "@/shared/wow";
 import type { PlannerActions } from "./PlannerControls";
-import { CharacterLabel, localDay, mainName, PlannerDialog, roleLabels } from "./PlannerControls";
+import { CharacterLabel, formatDayHeader, localDay, mainName, PlannerDialog, roleLabels } from "./PlannerControls";
 import styles from "../../styles/pagePlanner.module.css";
 
 import type { LivePlanner } from "../../data/planner";
-type Props = PlannerActions & Pick<LivePlanner, "attendance" | "players" | "setups"> & { admin: boolean };
+type Props = PlannerActions &
+    Pick<LivePlanner, "attendance" | "players" | "setups"> & {
+        admin: boolean;
+        selectedId?: number;
+    };
 type PoolCharacter = { player: RaidPlayer; character: RaidCharacter };
 type PoolSort = "player" | "name" | "class" | "role";
-type Draft = Omit<RaidSetup, "id"> & { id: number | null; createAttendanceDay: boolean };
+
+const groupOptions = Array.from({ length: 8 }, (_, index) => (
+    <option key={index} value={index + 1}>
+        {index + 1}
+    </option>
+));
+
+function NewSetupDialog({
+    busy,
+    mutate,
+    close,
+    open,
+}: Pick<PlannerActions, "busy" | "mutate"> & { close: () => void; open: (id: number) => void }): JSX.Element {
+    const [error, setError] = useState("");
+    const groups = config.wowheadBranch === "forever" ? 4 : config.wowheadBranch === "classic" ? 8 : 5;
+    return (
+        <PlannerDialog
+            title="New setup"
+            close={() => {
+                if (!busy) close();
+            }}
+        >
+            <form
+                className={styles.formFields}
+                onSubmit={async (event) => {
+                    event.preventDefault();
+                    const fields = new FormData(event.currentTarget);
+                    setError("");
+                    const result = await mutate(
+                        "/setup/save",
+                        {
+                            id: null,
+                            revision: 0,
+                            title: fields.get("title"),
+                            day: fields.get("day"),
+                            groupCount: Number(fields.get("groups")),
+                            createAttendanceDay: fields.has("attendance"),
+                            slots: [],
+                        },
+                        setError
+                    );
+                    if (result?.id) open(result.id);
+                }}
+            >
+                <div className={styles.setupFields}>
+                    <label>
+                        Title <input required name="title" maxLength={120} disabled={busy} />
+                    </label>
+                    <label>
+                        Date <input required name="day" type="date" defaultValue={localDay()} disabled={busy} />
+                    </label>
+                    <label>
+                        Groups{" "}
+                        <select name="groups" defaultValue={groups} disabled={busy}>
+                            {groupOptions}
+                        </select>
+                    </label>
+                </div>
+                <label>
+                    <input type="checkbox" name="attendance" defaultChecked disabled={busy} /> Create attendance day
+                </label>
+                {error && (
+                    <p role="alert" className={styles.warning}>
+                        {error}
+                    </p>
+                )}
+                <div className={styles.actions}>
+                    <button className="button" type="submit" disabled={busy}>
+                        Create
+                    </button>
+                    <button className="button" type="button" disabled={busy} onClick={close}>
+                        Cancel
+                    </button>
+                </div>
+            </form>
+        </PlannerDialog>
+    );
+}
 
 function nameOrder(a: PoolCharacter, b: PoolCharacter): number {
     return a.character.name.localeCompare(b.character.name);
@@ -101,430 +184,410 @@ function CharacterPool({
     );
 }
 
-export default function RaidSetups({ attendance, players, setups, canManage, busy, mutate, admin }: Props): JSX.Element {
-    const [selectedId, setSelectedId] = useState<number>();
-    const [draft, setDraft] = useState<Draft>();
-    const [target, setTarget] = useState(0);
+export default function RaidSetups({
+    attendance,
+    players,
+    setups,
+    canManage,
+    busy,
+    mutate,
+    admin,
+    selectedId,
+}: Props): JSX.Element {
+    const navigate = useNavigate();
+    const [creating, setCreating] = useState(false);
+    const [header, setHeader] = useState<{ title: string; day: string; original: RaidSetup }>();
+    const [targetPosition, setTarget] = useState(0);
     const [sort, setSort] = useState<PoolSort>("player");
-    const [rolePick, setRolePick] = useState<PoolCharacter>();
+    const [rolePick, setRolePick] = useState<{ character: RaidCharacter; slot: SlotEdit }>();
     const [assignedRole, setAssignedRole] = useState<RaidRole>();
-    const today = localDay();
-    const upcoming = setups.filter((setup) => setup.day >= today).sort((a, b) => a.day.localeCompare(b.day));
-    const past = setups.filter((setup) => setup.day < today);
-    const setupLists = [
-        { label: "Upcoming", list: upcoming },
-        { label: "Past", list: past },
-    ];
-    const selected = setups.find((setup) => setup.id === selectedId) ?? upcoming[0] ?? past[0];
-    const displayed = draft ?? selected;
-    const currentDraftSetup = setups.find((item) => item.id === draft?.id);
-    const stale = !!draft && draft.id !== null && currentDraftSetup?.revision !== draft.revision;
-    const slots = displayed?.slots ?? [];
+
+    const selected = setups.find((item) => item.id === selectedId);
+
+    function open(id: number): void {
+        navigate(`/raid-planner/setup/${id}`);
+    }
+    if (selectedId && !selected) return <Navigate to="/raid-planner/setups" replace />;
+    if (!selected)
+        return (
+            <section>
+                <div className={styles.toolbar}>
+                    <h2>Raid setups</h2>
+                    {canManage && (
+                        <button type="button" className="button" disabled={busy} onClick={() => setCreating(true)}>
+                            New setup
+                        </button>
+                    )}
+                </div>
+                {setups.length ? (
+                    <ul className={styles.setupList}>
+                        {setups.map((setup) => (
+                            <li key={setup.id}>
+                                <button type="button" disabled={busy} onClick={() => open(setup.id)}>
+                                    <time dateTime={setup.day}>{setup.day}</time>
+                                    <strong>{setup.title}</strong>
+                                    <span>
+                                        {setup.slots.length}/{setup.groupCount * 5} players
+                                    </span>
+                                    {setup.locked && <span>Locked</span>}
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                ) : (
+                    <p>No raid setups yet.</p>
+                )}
+                {creating && canManage && (
+                    <NewSetupDialog busy={busy} mutate={mutate} close={() => setCreating(false)} open={open} />
+                )}
+            </section>
+        );
+    const stale =
+        !!header && (selected.locked || selected.title !== header.original.title || selected.day !== header.original.day);
+    const editable = canManage && !selected.locked;
+    const slots = selected.slots;
+    const target = Math.min(targetPosition, selected.groupCount * 5 - 1);
     const slotByPosition = new Map(slots.map((slot) => [slot.position, slot]));
     const targetSlot = slotByPosition.get(target);
     const absent = new Map(
-        Array.from(attendance.get(displayed?.day ?? "")?.values() ?? [])
+        Array.from(attendance.get(selected.day)?.values() ?? [])
             .filter((entry) => entry.status === "absent")
             .map((entry) => [entry.playerId, entry])
     );
     const absentInSetup = slots.filter((slot) => absent.has(slot.playerId));
 
-    function edit(setup?: RaidSetup): void {
-        if (setup) setSelectedId(setup.id);
-        setTarget(0);
-        setDraft(
-            setup
-                ? { ...setup, createAttendanceDay: false }
-                : {
-                      id: null,
-                      revision: 0,
-                      title: "",
-                      day: today,
-                      groupCount: 4,
-                      locked: false,
-                      slots: [],
-                      createAttendanceDay: true,
-                  }
-        );
+    function editSlot(position: number, after: SlotEdit["after"]): SlotEdit {
+        const slot = slotByPosition.get(position);
+        return { position, before: slot ? { characterId: slot.characterId, role: slot.role } : null, after };
     }
 
-    function assign({ player, character }: PoolCharacter, role: RaidRole): void {
-        if (!draft || draft.slots.some((slot) => slot.playerId === player.id)) return;
-        const nextSlots = draft.slots.filter((slot) => slot.position !== target);
-        nextSlots.push({
-            position: target,
-            playerId: player.id,
-            characterId: character.id,
-            name: character.name,
-            classId: character.classId,
-            roles: character.roles,
-            role,
-            mainName: character.main ? null : mainName(player),
-        });
-        setDraft({ ...draft, slots: nextSlots });
-        const nextTarget = Array.from({ length: draft.groupCount * 5 }, (_, position) => position).find(
-            (position) => !nextSlots.some((slot) => slot.position === position)
+    async function saveSlots(edits: SlotEdit[]) {
+        if (!editable || busy || header) return;
+        return (await mutate("/setup/slots", { id: selectedId, edits }))?.changes.setup;
+    }
+
+    async function assign(slot: SlotEdit, character: RaidCharacter, role: RaidRole): Promise<void> {
+        setRolePick(undefined);
+        const saved = await saveSlots([{ ...slot, after: { characterId: character.id, role } }]);
+        if (!saved) return;
+        const nextTarget = Array.from({ length: saved.groupCount * 5 }, (_, position) => position).find(
+            (position) => !saved.slots.some((slot) => slot.position === position)
         );
         if (nextTarget !== undefined) setTarget(nextTarget);
-        setRolePick(undefined);
     }
 
     function pick(item: PoolCharacter): void {
+        const slot = editSlot(target, null);
         if (item.character.roles.length === 1) {
-            assign(item, item.character.roles[0]);
+            assign(slot, item.character, item.character.roles[0]);
         } else {
             setAssignedRole(undefined);
-            setRolePick(item);
+            setRolePick({ character: item.character, slot });
         }
+    }
+
+    function saveSetup({ id, revision, title, day, groupCount, slots }: RaidSetup) {
+        return mutate("/setup/save", {
+            id,
+            revision,
+            title,
+            day,
+            groupCount,
+            createAttendanceDay: false,
+            slots: slots.map(({ position, characterId, role }) => ({ position, characterId, role })),
+        });
     }
 
     return (
         <section>
-            <div className={styles.toolbar}>
-                <h2>Raid setups</h2>
-                {selected && !draft && (
-                    <label>
-                        Setup{" "}
-                        <select
-                            value={selected.id}
-                            disabled={busy}
-                            onChange={(event) => setSelectedId(Number(event.target.value))}
-                        >
-                            {setupLists.map(
-                                ({ label, list }) =>
-                                    list.length > 0 && (
-                                        <optgroup key={label} label={label}>
-                                            {list.map((setup) => (
-                                                <option key={setup.id} value={setup.id}>
-                                                    {setup.day} · {setup.title}
-                                                </option>
-                                            ))}
-                                        </optgroup>
-                                    )
-                            )}
-                        </select>
-                    </label>
-                )}
-                {canManage && !draft && (
-                    <button className="button" disabled={busy} onClick={() => edit()}>
-                        New setup
-                    </button>
-                )}
-            </div>
-            {!displayed && <p>No raid setups yet.</p>}
-            {displayed && (
-                <form
-                    onSubmit={async (event) => {
-                        event.preventDefault();
-                        if (!draft || stale) return;
-                        const { id, revision, title, day, groupCount, slots, createAttendanceDay } = draft;
-                        const result = await mutate("/setup/save", {
-                            id,
-                            revision,
-                            title,
-                            day,
-                            groupCount,
-                            createAttendanceDay,
-                            slots: slots.map(({ position, characterId, role }) => ({ position, characterId, role })),
-                        });
-                        if (result) {
-                            setSelectedId(result.id);
-                            setDraft(undefined);
-                        }
+            <div className={`${styles.toolbar} ${styles.setupHeader}`}>
+                <button
+                    type="button"
+                    className={styles.setupIcon}
+                    aria-label="Back to setups"
+                    title="Back to setups"
+                    disabled={busy}
+                    onClick={() => {
+                        if (header && !confirm("Discard unsaved setup changes?")) return;
+
+                        navigate("/raid-planner/setups");
                     }}
                 >
-                    {stale && !busy && (
-                        <div role="alert" className={styles.warning}>
-                            {currentDraftSetup?.locked ? "This setup was locked." : "This setup was edited or deleted."} Your
-                            draft is shown below.
-                            <button className="button" type="button" onClick={() => setDraft(undefined)}>
-                                Discard draft and view latest
+                    <svg aria-hidden="true" viewBox="0 0 24 24">
+                        <path d="M15 3 6 12l9 9" />
+                    </svg>
+                </button>
+                {header ? (
+                    <form
+                        className={styles.actions}
+                        onSubmit={async (event) => {
+                            event.preventDefault();
+                            if (!editable || stale || busy) return;
+                            if (!(await saveSetup({ ...selected, title: header.title, day: header.day }))) return;
+                            setHeader(undefined);
+                        }}
+                    >
+                        <input
+                            aria-label="Title"
+                            required
+                            maxLength={120}
+                            disabled={busy || stale}
+                            value={header.title}
+                            onChange={(event) => setHeader({ ...header, title: event.target.value })}
+                        />
+                        <input
+                            aria-label="Date"
+                            type="date"
+                            required
+                            disabled={busy || stale}
+                            value={header.day}
+                            onChange={(event) => setHeader({ ...header, day: event.target.value })}
+                        />
+                        <button className="button" type="submit" disabled={busy || stale || !header.title.trim()}>
+                            Save
+                        </button>
+                        <button className="button" type="button" disabled={busy} onClick={() => setHeader(undefined)}>
+                            Cancel
+                        </button>
+                    </form>
+                ) : (
+                    <>
+                        <h2>{selected.title}</h2>
+                        <time dateTime={selected.day}>{formatDayHeader(selected.day)}</time>
+                        {editable && (
+                            <button
+                                type="button"
+                                className={styles.setupIcon}
+                                aria-label="Edit title and date"
+                                title="Edit title and date"
+                                disabled={busy || stale}
+                                onClick={() => setHeader({ title: selected.title, day: selected.day, original: selected })}
+                            >
+                                <svg aria-hidden="true" viewBox="0 0 24 24">
+                                    <path d="M3 21l1-5L17 3a2.83 2.83 0 0 1 4 4L8 20zM15 5l4 4" />
+                                </svg>
                             </button>
-                        </div>
+                        )}
+                    </>
+                )}
+            </div>
+
+            {stale && !busy && (
+                <div role="alert" className={styles.warning}>
+                    {selected.locked
+                        ? "This setup was locked."
+                        : "The title or date changed. Cancel to see the latest values."}
+                </div>
+            )}
+            <fieldset disabled={busy || stale || !!header} className={styles.setupForm}>
+                <legend className={styles.srOnly}>Raid setup</legend>
+                <div className={styles.toolbar}>
+                    {editable && (
+                        <label>
+                            Groups{" "}
+                            <select
+                                value={selected.groupCount}
+                                onChange={async (event) => {
+                                    const groupCount = Number(event.target.value);
+                                    const removed = slots.filter((slot) => slot.position >= groupCount * 5);
+                                    if (removed.length && !confirm("Remove characters from the groups being removed?"))
+                                        return;
+                                    const saved = await mutate("/setup/groups", {
+                                        id: selected.id,
+                                        previousGroupCount: selected.groupCount,
+                                        groupCount,
+                                        removed: removed.map(({ position, characterId, role }) => ({
+                                            position,
+                                            characterId,
+                                            role,
+                                        })),
+                                    });
+                                    if (saved) setTarget(Math.min(target, groupCount * 5 - 1));
+                                }}
+                            >
+                                {groupOptions}
+                            </select>
+                        </label>
                     )}
-                    <fieldset disabled={busy || stale} className={styles.setupForm}>
-                        <legend className={styles.srOnly}>Raid setup</legend>
-                        {draft ? (
-                            <div className={styles.toolbar}>
-                                <label>
-                                    Title{" "}
-                                    <input
-                                        required
-                                        maxLength={120}
-                                        value={draft.title}
-                                        onChange={(event) => setDraft({ ...draft, title: event.target.value })}
-                                    />
-                                </label>
-                                <label>
-                                    Date{" "}
-                                    <input
-                                        type="date"
-                                        required
-                                        value={draft.day}
-                                        onChange={(event) => setDraft({ ...draft, day: event.target.value })}
-                                    />
-                                </label>
-                                <label>
-                                    Groups{" "}
-                                    <select
-                                        value={draft.groupCount}
-                                        onChange={(event) => {
-                                            const groupCount = Number(event.target.value);
-                                            if (
-                                                draft.slots.some((slot) => slot.position >= groupCount * 5) &&
-                                                !confirm("Remove characters from the groups being removed?")
+                    {selected.locked ? (
+                        <>
+                            <span>Locked</span>
+                            {admin && (
+                                <button
+                                    type="button"
+                                    className="button"
+                                    onClick={() => mutate("/setup/unlock", { id: selected.id, revision: selected.revision })}
+                                >
+                                    Unlock setup
+                                </button>
+                            )}
+                        </>
+                    ) : (
+                        canManage && (
+                            <>
+                                <button
+                                    type="button"
+                                    className="button"
+                                    disabled={!slots.length}
+                                    onClick={() => {
+                                        if (
+                                            confirm(
+                                                "Mark the slotted players as Attended for this day and lock this setup? Existing statuses for these players will be updated. Notes will be kept."
                                             )
-                                                return;
-                                            setDraft({
-                                                ...draft,
-                                                groupCount,
-                                                slots: draft.slots.filter((slot) => slot.position < groupCount * 5),
+                                        ) {
+                                            mutate("/setup/attend", { id: selected.id, revision: selected.revision });
+                                        }
+                                    }}
+                                >
+                                    Set attendance from setup
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`button ${styles.deleteSetup}`}
+                                    onClick={async () => {
+                                        if (
+                                            confirm(
+                                                `Delete the setup “${selected.title}” on ${selected.day}? An empty attendance day will also be removed if no other setup uses it.`
+                                            )
+                                        ) {
+                                            const result = await mutate("/setup/delete", {
+                                                id: selected.id,
+                                                revision: selected.revision,
                                             });
-                                            setTarget(Math.min(target, groupCount * 5 - 1));
+                                            if (result) {
+                                                navigate("/raid-planner/setups", { replace: true });
+                                            }
+                                        }
+                                    }}
+                                >
+                                    Delete setup
+                                </button>
+                            </>
+                        )
+                    )}
+                </div>
+                {absentInSetup.length > 0 && (
+                    <p className={styles.warning} role="status">
+                        Absent players in this setup:{" "}
+                        {absentInSetup
+                            .map((slot) =>
+                                absent.get(slot.playerId)?.note
+                                    ? `${slot.name} (${absent.get(slot.playerId)?.note})`
+                                    : slot.name
+                            )
+                            .join(", ")}
+                        .
+                    </p>
+                )}
+                <div className={styles.raidGroups}>
+                    {Array.from({ length: selected.groupCount }, (_, group) => (
+                        <section key={group} className={styles.raidGroup}>
+                            <h4>Group {group + 1}</h4>
+                            <ol>
+                                {Array.from({ length: 5 }, (_, index) => {
+                                    const position = group * 5 + index;
+                                    const slot = slotByPosition.get(position);
+                                    const label = slot ? (
+                                        <CharacterLabel
+                                            name={slot.name}
+                                            classId={slot.classId}
+                                            roles={[slot.role]}
+                                            owner={slot.mainName}
+                                        />
+                                    ) : (
+                                        <span className={styles.emptySlot}>-</span>
+                                    );
+                                    return (
+                                        <li
+                                            key={position}
+                                            className={absent.has(slot?.playerId ?? 0) ? styles.absentSlot : undefined}
+                                        >
+                                            {editable ? (
+                                                <button
+                                                    type="button"
+                                                    className={styles.slotButton}
+                                                    aria-pressed={target === position}
+                                                    onClick={() => setTarget(position)}
+                                                >
+                                                    {label}
+                                                </button>
+                                            ) : (
+                                                label
+                                            )}
+                                        </li>
+                                    );
+                                })}
+                            </ol>
+                        </section>
+                    ))}
+                </div>
+                {editable && (
+                    <div className={styles.toolbar}>
+                        <strong>
+                            Group {Math.floor(target / 5) + 1}, slot {(target % 5) + 1}
+                        </strong>
+                        {targetSlot && (
+                            <>
+                                <button className="button" type="button" onClick={() => saveSlots([editSlot(target, null)])}>
+                                    Clear slot
+                                </button>
+                                <label>
+                                    Move to{" "}
+                                    <select
+                                        value=""
+                                        onChange={async (event) => {
+                                            const position = Number(event.target.value);
+                                            const from = editSlot(target, null);
+                                            const to = editSlot(position, from.before);
+                                            from.after = to.before;
+                                            if (await saveSlots([from, to])) setTarget(position);
                                         }}
                                     >
-                                        {Array.from({ length: 8 }, (_, index) => (
-                                            <option key={index} value={index + 1}>
-                                                {index + 1}
-                                            </option>
-                                        ))}
+                                        <option value="" disabled>
+                                            Select slot
+                                        </option>
+                                        {Array.from(
+                                            { length: selected.groupCount * 5 },
+                                            (_, position) =>
+                                                position !== target && (
+                                                    <option key={position} value={position}>
+                                                        Group {Math.floor(position / 5) + 1}, slot {(position % 5) + 1}
+                                                    </option>
+                                                )
+                                        )}
                                     </select>
                                 </label>
-                                {draft.id === null && (
-                                    <label>
-                                        <input
-                                            type="checkbox"
-                                            checked={draft.createAttendanceDay}
-                                            onChange={(event) =>
-                                                setDraft({ ...draft, createAttendanceDay: event.target.checked })
-                                            }
-                                        />{" "}
-                                        Create attendance day
-                                    </label>
-                                )}
-                                <button className="button" type="submit">
-                                    Save setup
-                                </button>
-                                <button className="button" type="button" onClick={() => setDraft(undefined)}>
-                                    Cancel
-                                </button>
-                            </div>
-                        ) : (
-                            selected && (
-                                <>
-                                    <h3>{selected.title}</h3>
-                                    <div className={styles.toolbar}>
-                                        <time dateTime={selected.day}>{selected.day}</time>
-                                        {selected.locked ? (
-                                            <>
-                                                <span>Locked</span>
-                                                {admin && (
-                                                    <button
-                                                        type="button"
-                                                        className="button"
-                                                        onClick={() =>
-                                                            mutate("/setup/unlock", {
-                                                                id: selected.id,
-                                                                revision: selected.revision,
-                                                            })
-                                                        }
-                                                    >
-                                                        Unlock setup
-                                                    </button>
-                                                )}
-                                            </>
-                                        ) : (
-                                            canManage && (
-                                                <>
-                                                    <button type="button" className="button" onClick={() => edit(selected)}>
-                                                        Edit setup
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="button"
-                                                        disabled={!selected.slots.length}
-                                                        onClick={() => {
-                                                            if (
-                                                                confirm(
-                                                                    "Mark the slotted players as Attended for this day and lock this setup? Existing statuses for these players will be updated. Notes will be kept."
-                                                                )
-                                                            ) {
-                                                                mutate("/setup/attend", {
-                                                                    id: selected.id,
-                                                                    revision: selected.revision,
-                                                                });
-                                                            }
-                                                        }}
-                                                    >
-                                                        Add to attendance
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="button"
-                                                        onClick={() => {
-                                                            if (
-                                                                confirm(
-                                                                    `Delete the setup “${selected.title}” on ${selected.day}?`
-                                                                )
-                                                            ) {
-                                                                mutate("/setup/delete", {
-                                                                    id: selected.id,
-                                                                    revision: selected.revision,
-                                                                });
-                                                            }
-                                                        }}
-                                                    >
-                                                        Delete setup
-                                                    </button>
-                                                </>
-                                            )
-                                        )}
-                                    </div>
-                                </>
-                            )
+                            </>
                         )}
-                        {absentInSetup.length > 0 && (
-                            <p className={styles.warning} role="status">
-                                Absent players in this setup:{" "}
-                                {absentInSetup
-                                    .map((slot) =>
-                                        absent.get(slot.playerId)?.note
-                                            ? `${slot.name} (${absent.get(slot.playerId)?.note})`
-                                            : slot.name
-                                    )
-                                    .join(", ")}
-                                .
-                            </p>
-                        )}
-                        <div className={styles.raidGroups}>
-                            {Array.from({ length: displayed.groupCount }, (_, group) => (
-                                <section key={group} className={styles.raidGroup}>
-                                    <h4>Group {group + 1}</h4>
-                                    <ol>
-                                        {Array.from({ length: 5 }, (_, index) => {
-                                            const position = group * 5 + index;
-                                            const slot = slotByPosition.get(position);
-                                            const label = slot ? (
-                                                <CharacterLabel
-                                                    name={slot.name}
-                                                    classId={slot.classId}
-                                                    roles={[slot.role]}
-                                                    owner={slot.mainName}
-                                                />
-                                            ) : (
-                                                <span className={styles.emptySlot}>Empty slot</span>
-                                            );
-                                            return (
-                                                <li
-                                                    key={position}
-                                                    className={
-                                                        absent.has(slot?.playerId ?? 0) ? styles.absentSlot : undefined
-                                                    }
-                                                >
-                                                    {draft ? (
-                                                        <button
-                                                            type="button"
-                                                            className={styles.slotButton}
-                                                            aria-pressed={target === position}
-                                                            onClick={() => setTarget(position)}
-                                                        >
-                                                            {label}
-                                                        </button>
-                                                    ) : (
-                                                        label
-                                                    )}
-                                                </li>
-                                            );
-                                        })}
-                                    </ol>
-                                </section>
-                            ))}
-                        </div>
-                        {draft && (
-                            <div className={styles.toolbar}>
-                                <strong>
-                                    Group {Math.floor(target / 5) + 1}, slot {(target % 5) + 1}
-                                </strong>
-                                {targetSlot && (
-                                    <>
-                                        <button
-                                            className="button"
-                                            type="button"
-                                            onClick={() =>
-                                                setDraft({
-                                                    ...draft,
-                                                    slots: slots.filter((slot) => slot.position !== target),
-                                                })
-                                            }
-                                        >
-                                            Clear slot
-                                        </button>
-                                        <label>
-                                            Move to{" "}
-                                            <select
-                                                value=""
-                                                onChange={(event) => {
-                                                    const position = Number(event.target.value);
-                                                    setDraft({
-                                                        ...draft,
-                                                        slots: slots.map((slot) => {
-                                                            if (slot.position === target) return { ...slot, position };
-                                                            return slot.position === position
-                                                                ? { ...slot, position: target }
-                                                                : slot;
-                                                        }),
-                                                    });
-                                                    setTarget(position);
-                                                }}
-                                            >
-                                                <option value="" disabled>
-                                                    Select slot
-                                                </option>
-                                                {Array.from(
-                                                    { length: draft.groupCount * 5 },
-                                                    (_, position) =>
-                                                        position !== target && (
-                                                            <option key={position} value={position}>
-                                                                Group {Math.floor(position / 5) + 1}, slot{" "}
-                                                                {(position % 5) + 1}
-                                                            </option>
-                                                        )
-                                                )}
-                                            </select>
-                                        </label>
-                                    </>
-                                )}
-                            </div>
-                        )}
-                        <div className={styles.toolbar}>
-                            <h3>Character pool</h3>
-                            <label>
-                                Group by{" "}
-                                <select value={sort} onChange={(event) => setSort(event.target.value as PoolSort)}>
-                                    <option value="player">Player</option>
-                                    <option value="name">Name</option>
-                                    <option value="class">Class</option>
-                                    <option value="role">Role</option>
-                                </select>
-                            </label>
-                        </div>
-                        <CharacterPool
-                            players={players}
-                            slots={slots}
-                            absent={absent}
-                            sort={sort}
-                            pick={draft ? pick : undefined}
-                        />
-                    </fieldset>
-                </form>
-            )}
-            {rolePick && (
+                    </div>
+                )}
+                <div className={styles.toolbar}>
+                    <h3>Character pool</h3>
+                    <label>
+                        Group by{" "}
+                        <select value={sort} onChange={(event) => setSort(event.target.value as PoolSort)}>
+                            <option value="player">Player</option>
+                            <option value="name">Name</option>
+                            <option value="class">Class</option>
+                            <option value="role">Role</option>
+                        </select>
+                    </label>
+                </div>
+                <CharacterPool
+                    players={players}
+                    slots={slots}
+                    absent={absent}
+                    sort={sort}
+                    pick={editable ? pick : undefined}
+                />
+            </fieldset>
+            {rolePick && editable && (
                 <PlannerDialog title={`Assign a role to ${rolePick.character.name}`} close={() => setRolePick(undefined)}>
                     <form
                         className={styles.formFields}
                         onSubmit={(event) => {
                             event.preventDefault();
-                            if (assignedRole) assign(rolePick, assignedRole);
+                            if (assignedRole) assign(rolePick.slot, rolePick.character, assignedRole);
                         }}
                     >
                         <label>

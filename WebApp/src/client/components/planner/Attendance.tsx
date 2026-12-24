@@ -4,7 +4,7 @@ import type { AttendanceCell } from "./AttendanceMenu";
 import type { AttendanceEntry, AttendanceStatus, RaidPlayer } from "@/shared/planner";
 import type { LivePlanner } from "../../data/planner";
 import type { PlannerActions } from "./PlannerControls";
-import { mainName } from "./PlannerControls";
+import { formatDayHeader, mainName } from "./PlannerControls";
 import AddDayDialog from "./AddDayDialog";
 import styles from "../../styles/pagePlanner.module.css";
 
@@ -15,14 +15,6 @@ const statusNames: Record<AttendanceStatus, string> = {
     benched: "Benched",
     none: "None",
 };
-
-const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: "short", timeZone: "UTC" });
-
-function formatDayHeader(date: string): string {
-    const weekday = weekdayFormat.format(new Date(date)).replace(/\.$/, "");
-    const [year, month, day] = date.split("-");
-    return `${weekday}. ${day}.${month}.${year.slice(-2)}`;
-}
 
 function cellLabel(entry?: AttendanceEntry): string {
     if (entry?.status === "attended") return entry.characterName ?? "Attended";

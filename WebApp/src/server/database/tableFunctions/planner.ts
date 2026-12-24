@@ -8,6 +8,7 @@ import type {
     RaidRole,
     RaidSetup,
     RaidSlot,
+    SlotEdit,
 } from "@/shared/planner";
 
 type CharacterRow = Omit<RaidCharacter, "main" | "roles"> & { playerId: number; isMain: number; roles: string };
@@ -248,6 +249,57 @@ export type SetupInput = Pick<RaidSetup, "title" | "day" | "groupCount"> & {
     slots: Pick<RaidSlot, "position" | "characterId" | "role">[];
 };
 
+export async function editSetupGroups(
+    conn: PoolConnection,
+    id: number,
+    previousGroupCount: number,
+    groupCount: number,
+    removed: SetupInput["slots"]
+): Promise<RaidSetup> {
+    const [setup] = await getSetups(conn, id);
+    if (!setup || setup.locked) throw new PlannerError("The setup was locked or deleted.");
+    const limit = groupCount * 5;
+    const affected = setup.slots.filter((slot) => slot.position >= limit);
+    if (
+        setup.groupCount !== previousGroupCount ||
+        affected.length !== removed.length ||
+        affected.some(
+            (slot) =>
+                !removed.some(
+                    (item) =>
+                        item.position === slot.position && item.characterId === slot.characterId && item.role === slot.role
+                )
+        )
+    )
+        throw new PlannerError("The groups changed. Check the latest setup and try again.");
+    await conn.execute("UPDATE planner_setups SET group_count = ?, revision = revision + 1 WHERE id = ?", [groupCount, id]);
+    if (affected.length) await conn.execute("DELETE FROM planner_slots WHERE setup_id = ? AND position >= ?", [id, limit]);
+    return {
+        ...setup,
+        revision: setup.revision + 1,
+        groupCount,
+        slots: setup.slots.filter((slot) => slot.position < limit),
+    };
+}
+
+// The planner transaction serializes writes. Compare only the slots the editor actually touched.
+export async function editSetupSlots(conn: PoolConnection, id: number, edits: SlotEdit[]): Promise<void> {
+    const [setup] = await getSetups(conn, id);
+    if (!setup || setup.locked) throw new PlannerError("The setup was locked or deleted.");
+    const slots: SetupInput["slots"] = setup.slots.filter((slot) => !edits.some((edit) => edit.position === slot.position));
+    for (const { position, before, after } of edits) {
+        const current = setup.slots.find((slot) => slot.position === position);
+        if (
+            position >= setup.groupCount * 5 ||
+            current?.characterId !== before?.characterId ||
+            current?.role !== before?.role
+        )
+            throw new PlannerError("A selected slot changed. Check the latest setup and try again.");
+        if (after) slots.push({ position, characterId: after.characterId, role: after.role });
+    }
+    await persistSetup(conn, setup, { ...setup, slots, createAttendanceDay: false });
+}
+
 export async function saveSetup(
     conn: PoolConnection,
     id: number | null,
@@ -255,7 +307,18 @@ export async function saveSetup(
     input: SetupInput
 ): Promise<{ setupId: number; addedDays: string[] }> {
     const old = id === null ? undefined : await requireSetup(conn, id, revision);
-    const players = await getPlayers(conn);
+    return persistSetup(conn, old, input);
+}
+
+async function persistSetup(
+    conn: PoolConnection,
+    old: RaidSetup | undefined,
+    input: SetupInput
+): Promise<{ setupId: number; addedDays: string[] }> {
+    const needsRoster = input.slots.some(
+        ({ characterId, role }) => !old?.slots.some((slot) => slot.characterId === characterId && slot.role === role)
+    );
+    const players = needsRoster ? await getPlayers(conn) : [];
     const roster = new Map(
         players.flatMap((player) => player.characters.map((character) => [character.id, { player, character }] as const))
     );
@@ -264,7 +327,7 @@ export async function saveSetup(
         const previous = old?.slots.find((slot) => slot.characterId === characterId && slot.role === role);
         let slot: RaidSlot;
         if (previous) {
-            slot = { ...previous, position };
+            slot = previous.position === position ? previous : { ...previous, position };
         } else {
             const entry = roster.get(characterId);
             if (!entry || !entry.character.roles.includes(role))
@@ -288,22 +351,25 @@ export async function saveSetup(
 
     const { title, day, groupCount } = input;
     let setupId: number;
-    if (id === null) {
+    if (!old) {
         const [result] = await conn.execute<ResultSetHeader>(
             "INSERT INTO planner_setups (title, day, group_count) VALUES (?, ?, ?)",
             [title, day, groupCount]
         );
         setupId = result.insertId;
     } else {
-        setupId = id;
+        setupId = old.id;
         await conn.execute(
             "UPDATE planner_setups SET title = ?, day = ?, group_count = ?, revision = revision + 1 WHERE id = ?",
-            [title, day, groupCount, id]
+            [title, day, groupCount, setupId]
         );
-        await conn.execute("DELETE FROM planner_slots WHERE setup_id = ?", [id]);
+        const removed = old.slots.filter((slot) => !slots.includes(slot)).map((slot) => slot.position);
+        if (removed.length)
+            await conn.query("DELETE FROM planner_slots WHERE setup_id = ? AND position IN (?)", [setupId, removed]);
     }
     const addedDays = input.createAttendanceDay ? await addAttendanceDays(conn, [day]) : [];
     for (const slot of slots) {
+        if (old?.slots.includes(slot)) continue;
         await conn.execute(
             `INSERT INTO planner_slots (setup_id, position, player_id, character_id, name, class_id, roles, main_name, role)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,

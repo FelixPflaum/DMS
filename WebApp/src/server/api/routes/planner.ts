@@ -3,7 +3,7 @@ import type { Request, Response } from "express";
 import type { PoolConnection } from "mysql2/promise";
 import { AccPermissions } from "@/shared/permissions";
 import { attendanceStatuses, raidRoles } from "@/shared/planner";
-import type { AttendanceEntry, AttendanceStatus, PlannerResult, RaidCharacter, RaidRole } from "@/shared/planner";
+import type { AttendanceEntry, AttendanceStatus, PlannerResult, RaidCharacter, RaidRole, SlotEdit } from "@/shared/planner";
 import { Logger } from "@/server/Logger";
 import { getConnection } from "@/server/database/database";
 import { addAuditEntry } from "@/server/database/tableFunctions/audit";
@@ -15,6 +15,8 @@ import {
     deleteAttendanceDay,
     deleteRaidPlayer,
     deleteSetup,
+    editSetupGroups,
+    editSetupSlots,
     getPlannerData,
     getPlayers,
     getSetups,
@@ -327,6 +329,43 @@ write("/attendance/save", async (conn, { day, playerId, status, characterId, not
     const attendance = await getAttendance(conn, day, playerId);
     await auditAttendanceChange(conn, user, playerName, previous, attendance[0]);
     return { changes: attendance.length ? { attendance } : { clearedCell: { day, playerId } } };
+});
+
+write("/setup/groups", async (conn, body) => {
+    const { id, previousGroupCount, groupCount, removed } = body;
+    if (
+        !isInteger(id, 1) ||
+        !isInteger(previousGroupCount, 1, 8) ||
+        !isInteger(groupCount, 1, 8) ||
+        !Array.isArray(removed) ||
+        removed.length > Math.max(0, previousGroupCount - groupCount) * 5 ||
+        removed.some(
+            (slot) =>
+                !isInteger(slot?.position, groupCount * 5, previousGroupCount * 5 - 1) ||
+                !isCharacterId(slot.characterId) ||
+                !isRole(slot.role)
+        )
+    )
+        throw new PlannerError("Invalid raid group change.");
+    const setup = await editSetupGroups(conn, id, previousGroupCount, groupCount, removed);
+    return { changes: { setup } };
+});
+
+write("/setup/slots", async (conn, body) => {
+    const { id, edits } = body;
+    const validSlot = (slot: SlotEdit["before"]) =>
+        slot === null || (isCharacterId(slot?.characterId) && isRole(slot?.role));
+    if (
+        !isInteger(id, 1) ||
+        !Array.isArray(edits) ||
+        !isInteger(edits.length, 1, 2) ||
+        edits.some((edit) => !isInteger(edit?.position, 0, 39) || !validSlot(edit.before) || !validSlot(edit.after)) ||
+        new Set(edits.map((edit) => edit.position)).size !== edits.length
+    )
+        throw new PlannerError("Invalid raid slot changes.");
+    await editSetupSlots(conn, id, edits);
+    const [setup] = await getSetups(conn, id);
+    return { changes: { setup } };
 });
 
 write("/setup/save", async (conn, body, _nextRevision, user) => {

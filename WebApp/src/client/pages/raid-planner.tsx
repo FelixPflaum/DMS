@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Navigate, useMatch, useNavigate, useParams } from "react-router-dom";
 import { AccPermissions } from "@/shared/permissions";
 import { usePlanner } from "../components/planner/usePlanner";
 import type { ApiPlayerListRes } from "@/shared/types";
@@ -11,7 +12,11 @@ import type { PlannerResponse } from "../components/planner/PlannerControls";
 import { mainName } from "../components/planner/PlannerControls";
 import styles from "../styles/pagePlanner.module.css";
 
-const sections = ["Raid setups", "Roster", "Attendance"] as const;
+const sections = [
+    { path: "setups", name: "Raid setups" },
+    { path: "roster", name: "Roster" },
+    { path: "attendance", name: "Attendance" },
+];
 const baseUrl = "/api/planner";
 
 export default function RaidPlannerPage(): JSX.Element {
@@ -20,7 +25,11 @@ export default function RaidPlannerPage(): JSX.Element {
     const canManage = hasPermission(AccPermissions.PLANNER_MANAGE);
     const canSuggest = canView && canManage && hasPermission(AccPermissions.DATA_VIEW);
     const admin = hasPermission(AccPermissions.ADMIN);
-    const [section, setSection] = useState<(typeof sections)[number]>("Raid setups");
+    const navigate = useNavigate();
+    const path = useParams()["*"]?.replace(/\/+$/, "");
+    const editor = useMatch("/raid-planner/setup/:id");
+    const setupId = editor ? Number(editor.params.id) : undefined;
+    const section = editor ? "setups" : path;
     const { data, status, receive } = usePlanner(canView);
     const [suggestions, setSuggestions] = useState<ApiPlayerListRes["list"]>([]);
     const [busy, setBusy] = useState(false);
@@ -73,6 +82,8 @@ export default function RaidPlannerPage(): JSX.Element {
     }
 
     if (!canView) return <p>You do not have permission to view the raid planner.</p>;
+    if (!sections.some((tab) => tab.path === section) || (editor && !/^[1-9]\d*$/.test(editor.params.id ?? "")))
+        return <Navigate to="/raid-planner/setups" replace />;
     const players = data ? [...data.players].sort((a, b) => mainName(a).localeCompare(mainName(b))) : [];
     const actions = { canManage, busy, error, mutate };
 
@@ -80,15 +91,15 @@ export default function RaidPlannerPage(): JSX.Element {
         <div className={styles.page}>
             <h1 className="pageHeading">Raid Planner</h1>
             <nav aria-label="Raid planner sections" className={styles.tabs}>
-                {sections.map((name) => (
+                {sections.map(({ path, name }) => (
                     <button
                         className="button"
                         type="button"
                         key={name}
                         disabled={busy || !data}
-                        aria-current={section === name ? "page" : undefined}
+                        aria-current={section === path ? "page" : undefined}
                         onClick={() => {
-                            setSection(name);
+                            if (section !== path || editor) navigate(`/raid-planner/${path}`);
                             setError("");
                             setNotice("");
                         }}
@@ -105,15 +116,20 @@ export default function RaidPlannerPage(): JSX.Element {
             {notice && <p role="status">{notice}</p>}
             {status && <p role="status">{status}</p>}
             {!data && !error && !status && <p role="status">Loading raid planner…</p>}
-            {data && (
-                <div hidden={section !== "Raid setups"}>
-                    <RaidSetups {...actions} {...data} players={players} admin={admin} />
-                </div>
+            {data && section === "setups" && (
+                <RaidSetups
+                    key={setupId ?? "list"}
+                    {...actions}
+                    {...data}
+                    players={players}
+                    admin={admin}
+                    selectedId={setupId}
+                />
             )}
-            {data && section === "Roster" && (
+            {data && section === "roster" && (
                 <Roster {...actions} players={players} suggestions={canSuggest ? suggestions : []} />
             )}
-            {data && section === "Attendance" && <Attendance {...actions} {...data} players={players} />}
+            {data && section === "attendance" && <Attendance {...actions} {...data} players={players} />}
         </div>
     );
 }

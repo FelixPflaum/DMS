@@ -10,8 +10,17 @@ async function loadModule(path) {
     });
     return import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 }
-const { addAttendanceDays, deleteSetup, recordSetupAttendance, saveAttendance, saveRaidPlayer, saveSetup, unlockSetup } =
-    await loadModule("../src/server/database/tableFunctions/planner.ts");
+const {
+    addAttendanceDays,
+    deleteSetup,
+    editSetupGroups,
+    editSetupSlots,
+    recordSetupAttendance,
+    saveAttendance,
+    saveRaidPlayer,
+    saveSetup,
+    unlockSetup,
+} = await loadModule("../src/server/database/tableFunctions/planner.ts");
 const { indexPlanner, applyPlannerUpdate } = await loadModule("../src/client/data/planner.ts");
 
 const setup = { id: 1, revision: 1, title: "Guild raid", day: "2026-12-24", groupCount: 4, locked: 0 };
@@ -40,7 +49,7 @@ function fixture(options = {}) {
             async execute(sql, params) {
                 calls.push({ sql, params });
                 if (!sql.startsWith("SELECT")) return [{ affectedRows: 1 }];
-                if (sql.includes("FROM planner_slots")) return [[slot]];
+                if (sql.includes("FROM planner_slots")) return [options.slots ?? [slot]];
                 if (sql.includes("FROM planner_setups WHERE day")) return [options.otherSetup ? [{ id: 3 }] : []];
                 if (sql.includes("FROM planner_setups")) return [[{ ...setup, locked: options.locked ?? 0 }]];
                 if (sql.includes("FROM planner_players"))
@@ -131,6 +140,81 @@ test("live batches apply once, detect gaps and preserve setup history across cas
     assert.equal(noDay.days.length, 0);
     assert.equal(noDay.attendance.size, 0);
     assert.equal(noDay.setups[0].locked, true);
+});
+
+test("live group changes retain concurrent assignments and remove only confirmed slots", async () => {
+    const last = { ...slot, position: 19, characterId: "last", playerId: 3 };
+    const { conn, calls } = fixture({ slots: [slot, last] });
+    const viewer = indexPlanner({
+        revision: 10,
+        players: [],
+        days: [],
+        attendance: [],
+        setups: [{ ...setup, slots: [last] }],
+    });
+    const updated = await editSetupGroups(conn, setup.id, 4, 3, [last]);
+    const next = applyPlannerUpdate(viewer, { revision: 11, changes: { setup: updated } });
+    assert.equal(next.setups[0].groupCount, 3);
+    assert.equal(next.setups[0].revision, 2);
+    assert.deepEqual(
+        next.setups[0].slots.map((item) => item.characterId),
+        [slot.characterId]
+    );
+    assert.deepEqual(calls.find(({ sql }) => sql.startsWith("DELETE")).params, [setup.id, 15]);
+    const expanded = await editSetupGroups(fixture().conn, setup.id, 4, 8, []);
+    assert.equal(applyPlannerUpdate(viewer, { revision: 11, changes: { setup: expanded } }).setups[0].groupCount, 8);
+});
+
+test("group changes reject conflicting counts, new assignments in removed groups and locked setups", async () => {
+    const { conn, calls } = fixture({ slots: [{ ...slot, position: 19 }] });
+    await assert.rejects(editSetupGroups(conn, setup.id, 5, 6, []), /groups changed/);
+    await assert.rejects(editSetupGroups(conn, setup.id, 4, 3, []), /groups changed/);
+    await assert.rejects(editSetupGroups(fixture({ locked: 1 }).conn, setup.id, 4, 5, []), /locked/);
+    assert.ok(calls.every(({ sql }) => sql.startsWith("SELECT")));
+});
+
+test("assigning a character leaves another editor's slot untouched", async () => {
+    const { conn, calls } = fixture({
+        players: [{ id: 3 }],
+        characters: [{ id: "new", name: "Oak", playerId: 3, isMain: 1, roles: "heal", classId: 5 }],
+    });
+    await editSetupSlots(conn, setup.id, [{ position: 1, before: null, after: { characterId: "new", role: "heal" } }]);
+    assert.ok(!calls.some(({ sql }) => sql.startsWith("DELETE")));
+    const inserts = calls.filter(({ sql }) => sql.startsWith("INSERT INTO planner_slots"));
+    assert.deepEqual(
+        inserts.map(({ params }) => params.slice(0, 4)),
+        [[1, 1, 3, "new"]]
+    );
+});
+
+test("swapping slots writes both positions and preserves historical characters", async () => {
+    const other = { ...slot, position: 1, playerId: 3, characterId: "other", name: "Other" };
+    const { conn, calls } = fixture({ slots: [slot, other], rosterDeleted: true });
+    await editSetupSlots(conn, setup.id, [
+        { position: 0, before: slot, after: other },
+        { position: 1, before: other, after: slot },
+    ]);
+    assert.deepEqual(calls.find(({ sql }) => sql.startsWith("DELETE FROM planner_slots")).params, [1, [0, 1]]);
+    const inserts = calls.filter(({ sql }) => sql.startsWith("INSERT INTO planner_slots"));
+    assert.deepEqual(
+        inserts.map(({ params }) => params.slice(1, 3)),
+        [
+            [0, 3],
+            [1, 2],
+        ]
+    );
+});
+
+test("a conflicting move, removed group or locked setup rejects the entire edit", async () => {
+    const { conn, calls } = fixture();
+    const move = [
+        { position: 0, before: slot, after: null },
+        { position: 1, before: slot, after: slot },
+    ];
+    await assert.rejects(editSetupSlots(conn, setup.id, move), /slot changed/);
+    await assert.rejects(editSetupSlots(conn, setup.id, [{ position: 20, before: null, after: slot }]), /slot changed/);
+    await assert.rejects(editSetupSlots(fixture({ locked: 1 }).conn, setup.id, move), /locked/);
+    assert.ok(calls.every(({ sql }) => sql.startsWith("SELECT")));
 });
 
 test("editing a date or title keeps the slot snapshot after roster deletion", async () => {
