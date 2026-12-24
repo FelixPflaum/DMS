@@ -63,11 +63,13 @@ export function CharacterLabel({
     classId,
     roles,
     owner,
+    multipleRoles,
 }: {
     name: string;
     classId: ClassId;
     roles?: RaidRole[];
     owner?: string | null;
+    multipleRoles?: boolean;
 }): JSX.Element {
     const className = classData[classId].name;
     return (
@@ -82,9 +84,14 @@ export function CharacterLabel({
                         .join("")}
                 </span>
             )}
-            <span className={`classId${classId}`}>{name}</span>
+            <span className={`${styles.characterName} classId${classId}`}>{name}</span>
             {roles && <RoleIcons roles={roles} />}
-            {owner && <small>(alt: {owner})</small>}
+            {multipleRoles && <strong aria-label="Multiple roles">*</strong>}
+            {owner && (
+                <small className={styles.altBadge} title="" data-main={owner} aria-label={`Alt of ${owner}`}>
+                    Alt
+                </small>
+            )}
         </span>
     );
 }

@@ -1,11 +1,19 @@
 import { config } from "../../config";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import type { AttendanceEntry, RaidCharacter, RaidPlayer, RaidRole, RaidSetup, RaidSlot, SlotEdit } from "@/shared/planner";
-import { benchPositions, benchStart, raidRoles } from "@/shared/planner";
+import { benchPositions, benchStart } from "@/shared/planner";
 import { classData } from "@/shared/wow";
 import type { PlannerActions } from "./PlannerControls";
-import { CharacterLabel, formatDayHeader, localDay, mainName, PlannerDialog, roleLabels } from "./PlannerControls";
+import {
+    CharacterLabel,
+    formatDayHeader,
+    localDay,
+    mainName,
+    PlannerDialog,
+    RoleIcons,
+    roleLabels,
+} from "./PlannerControls";
 import styles from "../../styles/pagePlanner.module.css";
 
 import type { LivePlanner } from "../../data/planner";
@@ -14,13 +22,16 @@ type Props = PlannerActions &
         admin: boolean;
         selectedId?: number;
     };
-type PoolCharacter = { player: RaidPlayer; character: RaidCharacter };
-type DragSource = { character: RaidCharacter } | { slot: SlotEdit };
+
+type PoolChoice = { character: RaidCharacter; previous?: RaidSlot };
+type RoleTarget = { slot: RaidSlot; x: number; y: number };
+type DragSource = PoolChoice | { slot: SlotEdit };
 type PoolActions = {
-    add: (character: RaidCharacter) => void;
+    add: (choice: PoolChoice) => void;
     drag: (event: React.DragEvent, source: DragSource) => void;
 };
-type PoolSort = "player" | "name" | "class" | "role";
+const poolRoles: RaidRole[] = ["tank", "heal", "dps"];
+const poolTypes = ["Mains", "Alts", "Both"] as const;
 
 const groupOptions = Array.from({ length: 8 }, (_, index) => (
     <option key={index} value={index + 1}>
@@ -100,101 +111,176 @@ function NewSetupDialog({
     );
 }
 
-function nameOrder(a: PoolCharacter, b: PoolCharacter): number {
-    return a.character.name.localeCompare(b.character.name);
-}
-
-function poolGroups(available: PoolCharacter[], sort: PoolSort): [string, PoolCharacter[]][] {
-    const sorted = [...available].sort(nameOrder);
-    if (sort === "name") return [["Available characters", sorted]];
-    if (sort === "role")
-        return raidRoles.map((role) => [roleLabels[role], sorted.filter(({ character }) => character.roles.includes(role))]);
-    const groups = new Map<string, PoolCharacter[]>();
-    for (const entry of sorted) {
-        const label = sort === "player" ? mainName(entry.player) : classData[entry.character.classId].name;
-        const key = sort === "player" ? `${entry.player.id}/${label}` : label;
-        const group = groups.get(key) ?? [];
-        group.push(entry);
-        groups.set(key, group);
-    }
-    return [...groups.values()]
-        .map((group): [string, PoolCharacter[]] => [
-            sort === "player" ? mainName(group[0].player) : classData[group[0].character.classId].name,
-            group,
-        ])
-        .sort(([a], [b]) => a.localeCompare(b));
-}
-
 function CharacterPool({
     players,
     slots,
     absent,
-    sort,
     actions,
 }: {
     players: RaidPlayer[];
     slots: RaidSlot[];
     absent: Map<number, AttendanceEntry>;
-    sort: PoolSort;
     actions?: PoolActions;
 }): JSX.Element {
-    const assigned = new Map(slots.map((slot) => [slot.playerId, slot.characterId]));
-    const roster = players.flatMap((player) => player.characters.map((character) => ({ player, character })));
-    const available: PoolCharacter[] = [];
-    const absentCharacters: PoolCharacter[] = [];
-    const otherCharacters: PoolCharacter[] = [];
-    for (const item of roster) {
-        const assignedCharacter = assigned.get(item.player.id);
-        if (assignedCharacter === item.character.id) continue;
-        if (absent.has(item.player.id)) absentCharacters.push(item);
-        if (assignedCharacter) otherCharacters.push(item);
-        if (!assignedCharacter && !absent.has(item.player.id)) available.push(item);
-    }
-
-    function renderGroup(label: string, characters: PoolCharacter[], key: string, blocked = false): JSX.Element | null {
-        if (!characters.length) return null;
-        return (
-            <section key={key} className={styles.poolGroup}>
-                <h4>{label}</h4>
-                <ul>
-                    {characters.map((item) => {
-                        const { player, character } = item;
-                        const absenceNote = absent.get(player.id)?.note;
-                        const label = <CharacterLabel {...character} owner={character.main ? null : mainName(player)} />;
-                        return (
-                            <li key={character.id}>
-                                {actions && !blocked && !assigned.has(player.id) ? (
-                                    <button
-                                        type="button"
-                                        className={styles.poolButton}
-                                        draggable
-                                        title="Drag to a slot or double-click to add"
-                                        onDragStart={(event) => actions.drag(event, { character })}
-                                        onDoubleClick={() => actions.add(character)}
-                                        onClick={(event) => {
-                                            if (event.detail === 0) actions.add(character);
-                                        }}
-                                    >
-                                        {label}
-                                    </button>
-                                ) : (
-                                    label
-                                )}
-                                {absenceNote && <small className={styles.absenceNote}>{absenceNote}</small>}
-                            </li>
-                        );
-                    })}
-                </ul>
-            </section>
+    const [roles, setRoles] = useState<RaidRole[]>([]);
+    const [type, setType] = useState<(typeof poolTypes)[number]>("Mains");
+    const assigned = new Map(slots.map((slot) => [slot.playerId, slot]));
+    const characters = players
+        .flatMap((player) =>
+            player.characters
+                .filter(
+                    (character) =>
+                        character.id !== assigned.get(player.id)?.characterId &&
+                        (type === "Both" || character.main === (type === "Mains")) &&
+                        (!roles.length || character.roles.some((role) => roles.includes(role)))
+                )
+                .map((character) => ({ player, character, absence: absent.get(player.id) }))
+        )
+        .sort(
+            (a, b) =>
+                Number(!!a.absence) - Number(!!b.absence) ||
+                poolRoles.indexOf(a.character.roles[0]) - poolRoles.indexOf(b.character.roles[0]) ||
+                classData[a.character.classId].name.localeCompare(classData[b.character.classId].name) ||
+                a.character.name.localeCompare(b.character.name)
         );
+
+    function toggleRole(role: RaidRole): void {
+        const next = roles.includes(role) ? roles.filter((item) => item !== role) : [...roles, role];
+        setRoles(next.length === poolRoles.length ? [] : next);
     }
 
     return (
-        <div className={styles.pool}>
-            {poolGroups(available, sort).map(([label, chars], index) => renderGroup(label, chars, `${sort}-${index}`))}
-            {renderGroup("Absent", absentCharacters.sort(nameOrder), "absent")}
-            {renderGroup("Other character in setup", otherCharacters.sort(nameOrder), "other", true)}
-            {!available.length && !absentCharacters.length && !otherCharacters.length && <p>No unassigned characters.</p>}
+        <>
+            <div className={styles.toolbar}>
+                <h3>Character pool</h3>
+                <div className={styles.poolFilters} role="group" aria-label="Main or offspec roles">
+                    <button type="button" className="button" aria-pressed={!roles.length} onClick={() => setRoles([])}>
+                        All roles
+                    </button>
+                    {poolRoles.map((role) => (
+                        <button
+                            type="button"
+                            className="button"
+                            key={role}
+                            aria-pressed={roles.includes(role)}
+                            onClick={() => toggleRole(role)}
+                        >
+                            {roleLabels[role]}
+                        </button>
+                    ))}
+                </div>
+                <div className={styles.poolFilters} role="group" aria-label="Character type">
+                    {poolTypes.map((option) => (
+                        <button
+                            type="button"
+                            className="button"
+                            key={option}
+                            aria-pressed={type === option}
+                            onClick={() => setType(option)}
+                        >
+                            {option}
+                        </button>
+                    ))}
+                </div>
+            </div>
+            {characters.length ? (
+                <ul className={styles.pool}>
+                    {characters.map(({ player, character, absence }) => {
+                        const previous = assigned.get(player.id);
+                        const choice = { character, previous };
+                        const label = <CharacterLabel {...character} owner={character.main ? null : mainName(player)} />;
+                        return (
+                            <Fragment key={character.id}>
+                                <li data-absent={absence ? true : undefined} data-assigned={previous ? true : undefined}>
+                                    {actions ? (
+                                        <button
+                                            type="button"
+                                            className={styles.poolButton}
+                                            draggable
+                                            title={
+                                                previous
+                                                    ? `Drag or double-click to replace ${previous.name}`
+                                                    : "Drag to a slot or double-click to add"
+                                            }
+                                            onDragStart={(event) => actions.drag(event, choice)}
+                                            onDoubleClick={() => actions.add(choice)}
+                                            onClick={(event) => {
+                                                if (event.detail === 0) actions.add(choice);
+                                            }}
+                                        >
+                                            {label}
+                                        </button>
+                                    ) : (
+                                        <div
+                                            className={styles.poolButton}
+                                            title={previous ? "Player already in setup" : undefined}
+                                        >
+                                            {label}
+                                        </div>
+                                    )}
+                                    {absence?.note && <small className={styles.absenceNote}>{absence.note}</small>}
+                                </li>
+                            </Fragment>
+                        );
+                    })}
+                </ul>
+            ) : (
+                <p>No characters match these filters.</p>
+            )}
+        </>
+    );
+}
+
+function RoleMenu({
+    target,
+    roles,
+    choose,
+    close,
+}: {
+    target: RoleTarget;
+    roles: RaidRole[];
+    choose: (role: RaidRole) => void;
+    close: () => void;
+}): JSX.Element {
+    const panel = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        const menu = panel.current!;
+        menu.style.left = Math.max(8, Math.min(target.x, window.innerWidth - menu.offsetWidth - 8)) + "px";
+        menu.style.top = Math.max(8, Math.min(target.y, window.innerHeight - menu.offsetHeight - 8)) + "px";
+        menu.querySelector<HTMLButtonElement>("button:enabled")?.focus({ preventScroll: true });
+    }, [target, roles]);
+    useEffect(() => {
+        function outside(event: PointerEvent) {
+            if (!panel.current?.contains(event.target as Node)) close();
+        }
+        document.addEventListener("pointerdown", outside, true);
+        window.addEventListener("scroll", close, true);
+        window.addEventListener("resize", close);
+        return () => {
+            document.removeEventListener("pointerdown", outside, true);
+            window.removeEventListener("scroll", close, true);
+            window.removeEventListener("resize", close);
+        };
+    }, [close]);
+    return (
+        <div
+            ref={panel}
+            className={`${styles.attendanceMenu} ${styles.roleMenu}`}
+            role="dialog"
+            aria-label={`Role for ${target.slot.name}`}
+            onKeyDown={(event) => {
+                if (event.key === "Escape") close();
+            }}
+            onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) close();
+            }}
+        >
+            {roles.map((role) => (
+                <button type="button" key={role} disabled={role === target.slot.role} onClick={() => choose(role)}>
+                    <RoleIcons roles={[role]} />
+                    {roleLabels[role]}
+                </button>
+            ))}
         </div>
     );
 }
@@ -214,9 +300,7 @@ export default function RaidSetups({
     const [header, setHeader] = useState<{ title: string; day: string; original: RaidSetup }>();
     const [drag, setDrag] = useState<DragSource>();
     const [hover, setHover] = useState<number>();
-    const [sort, setSort] = useState<PoolSort>("player");
-    const [rolePick, setRolePick] = useState<{ character: RaidCharacter; slot: SlotEdit }>();
-    const [assignedRole, setAssignedRole] = useState<RaidRole>();
+    const [roleTarget, setRoleTarget] = useState<RoleTarget>();
 
     const selected = setups.find((item) => item.id === selectedId);
 
@@ -305,7 +389,14 @@ export default function RaidSetups({
             : `Group ${Math.floor(position / 5) + 1}, slot ${(position % 5) + 1}`;
     }
     const slotByPosition = new Map(slots.map((slot) => [slot.position, slot]));
-    const firstEmpty = [...groupPositions, ...bench].find((position) => !slotByPosition.has(position));
+    const rolesByCharacter = new Map(
+        players.flatMap((player) => player.characters.map((character) => [character.id, character.roles] as const))
+    );
+    const menuSlot = roleTarget && slotByPosition.get(roleTarget.slot.position);
+    const menuRoles = menuSlot && rolesByCharacter.get(menuSlot.characterId);
+    const emptyBench = bench.find((position) => !slotByPosition.has(position));
+    const visibleBench = bench.length === 1 ? bench : bench.filter((position) => position !== emptyBench);
+    const firstEmpty = groupPositions.find((position) => !slotByPosition.has(position)) ?? emptyBench;
     const absent = new Map(
         Array.from(attendance.get(selected.day)?.values() ?? [])
             .filter((entry) => entry.status === "absent")
@@ -332,30 +423,36 @@ export default function RaidSetups({
         if (canEditSlots) mutate("/setup/slots", { id: selectedId, edits });
     }
 
-    function assign(slot: SlotEdit, character: RaidCharacter, role: RaidRole): void {
-        setRolePick(undefined);
-        saveSlots([{ ...slot, after: { characterId: character.id, role } }]);
-    }
-
-    function pick(character: RaidCharacter, position: number | undefined): void {
+    function pick({ character, previous }: PoolChoice, position: number | undefined): void {
         if (!canEditSlots || position === undefined) return;
-        const slot = editSlot(position);
-        if (character.roles.length === 1) assign(slot, character, character.roles[0]);
-        else {
-            setAssignedRole(undefined);
-            setRolePick({ character, slot });
+        const destination = editSlot(position);
+        const edits: SlotEdit[] = [{ ...destination, after: { characterId: character.id, role: character.roles[0] } }];
+        if (previous) {
+            const before = { characterId: previous.characterId, role: previous.role };
+            if (previous.position === destination.position) edits[0].before = before;
+            else edits.push({ position: previous.position, before, after: null });
         }
+        saveSlots(edits);
     }
 
-    function drop(event: React.DragEvent, position: number): void {
+    function dragOver(event: React.DragEvent, position: number | undefined): void {
+        if (!drag || !canEditSlots) return;
+        event.stopPropagation();
+        event.preventDefault();
+        event.dataTransfer.dropEffect = position === undefined ? "none" : "move";
+        setHover(position);
+    }
+
+    function drop(event: React.DragEvent, position: number | undefined): void {
         if (!drag) return;
         event.preventDefault();
         event.stopPropagation();
         setHover(undefined);
         setDrag(undefined);
+        if (position === undefined) return;
         if ("character" in drag) {
-            pick(drag.character, position);
-        } else if (position !== drag.slot.position) {
+            pick(drag, position);
+        } else if (position !== drag.slot.position && !(position >= benchStart && drag.slot.position >= benchStart)) {
             const to = editSlot(position);
             saveSlots([
                 { ...drag.slot, after: to.before },
@@ -366,8 +463,15 @@ export default function RaidSetups({
 
     function renderSlot(position: number): JSX.Element {
         const slot = slotByPosition.get(position);
+        const multipleRoles = slot && (rolesByCharacter.get(slot.characterId) ?? slot.roles).length > 1;
         const label = slot ? (
-            <CharacterLabel name={slot.name} classId={slot.classId} roles={[slot.role]} owner={slot.mainName} />
+            <CharacterLabel
+                name={slot.name}
+                classId={slot.classId}
+                roles={[slot.role]}
+                owner={slot.mainName}
+                multipleRoles={multipleRoles}
+            />
         ) : (
             <span className={styles.emptySlot}>-</span>
         );
@@ -376,21 +480,24 @@ export default function RaidSetups({
                 key={position}
                 className={absent.has(slot?.playerId ?? 0) ? styles.absentSlot : undefined}
                 data-drop-target={hover === position ? true : undefined}
-                onDragOver={(event) => {
-                    if (!drag || !canEditSlots) return;
-                    event.stopPropagation();
-                    event.preventDefault();
-                    event.dataTransfer.dropEffect = "move";
-                    setHover(position);
-                }}
-                onDrop={(event) => drop(event, position)}
+                onDragOver={position < benchStart ? (event) => dragOver(event, position) : undefined}
+                onDrop={position < benchStart ? (event) => drop(event, position) : undefined}
             >
                 {editable && slot ? (
                     <button
                         type="button"
                         className={styles.slotButton}
                         draggable={canEditSlots}
-                        title="Drag to move or double-click to remove"
+                        title={
+                            multipleRoles
+                                ? "Right-click to change role, drag to move or double-click to remove"
+                                : "Drag to move or double-click to remove"
+                        }
+                        onContextMenu={(event) => {
+                            if (!canEditSlots || !multipleRoles || !rolesByCharacter.has(slot.characterId)) return;
+                            event.preventDefault();
+                            setRoleTarget({ slot, x: event.clientX, y: event.clientY });
+                        }}
                         aria-label={slotName(position) + ", " + slot.name}
                         onDragStart={(event) => startDrag(event, { slot: editSlot(position) })}
                         onDoubleClick={() => saveSlots([editSlot(position)])}
@@ -422,7 +529,7 @@ export default function RaidSetups({
     }
 
     return (
-        <section>
+        <section className={styles.setupEditor}>
             <div className={`${styles.toolbar} ${styles.setupHeader}`}>
                 <button
                     type="button"
@@ -612,65 +719,44 @@ export default function RaidSetups({
                     ))}
                 </div>
 
-                <section className={`${styles.raidGroup} ${styles.bench}`}>
+                <section
+                    className={`${styles.raidGroup} ${styles.bench}`}
+                    data-drop-target={hover !== undefined && hover === emptyBench ? true : undefined}
+                    onDragOver={(event) => dragOver(event, emptyBench)}
+                    onDrop={(event) => drop(event, emptyBench)}
+                >
                     <h4>Bench</h4>
-                    <ol className={styles.raidGroups}>{bench.map(renderSlot)}</ol>
+                    <ol className={styles.raidGroups}>{visibleBench.map(renderSlot)}</ol>
                 </section>
-                <div className={styles.toolbar}>
-                    <h3>Character pool</h3>
-                    <label>
-                        Group by{" "}
-                        <select value={sort} onChange={(event) => setSort(event.target.value as PoolSort)}>
-                            <option value="player">Player</option>
-                            <option value="name">Name</option>
-                            <option value="class">Class</option>
-                            <option value="role">Role</option>
-                        </select>
-                    </label>
-                </div>
                 <CharacterPool
                     players={players}
                     slots={slots}
                     absent={absent}
-                    sort={sort}
-                    actions={editable ? { add: (character) => pick(character, firstEmpty), drag: startDrag } : undefined}
+                    actions={
+                        editable
+                            ? { add: (choice) => pick(choice, firstEmpty ?? choice.previous?.position), drag: startDrag }
+                            : undefined
+                    }
                 />
             </fieldset>
-            {rolePick && editable && (
-                <PlannerDialog title={`Assign a role to ${rolePick.character.name}`} close={() => setRolePick(undefined)}>
-                    <form
-                        className={styles.formFields}
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            if (assignedRole) assign(rolePick.slot, rolePick.character, assignedRole);
+            {roleTarget &&
+                canEditSlots &&
+                menuSlot?.characterId === roleTarget.slot.characterId &&
+                menuSlot.role === roleTarget.slot.role &&
+                menuRoles &&
+                menuRoles.length > 1 && (
+                    <RoleMenu
+                        target={roleTarget}
+                        roles={menuRoles}
+                        close={() => setRoleTarget(undefined)}
+                        choose={(role) => {
+                            setRoleTarget(undefined);
+                            saveSlots([
+                                { ...editSlot(menuSlot.position), after: { characterId: menuSlot.characterId, role } },
+                            ]);
                         }}
-                    >
-                        <label>
-                            Role{" "}
-                            <select
-                                required
-                                value={assignedRole ?? ""}
-                                onChange={(event) => setAssignedRole(event.target.value as RaidRole)}
-                            >
-                                <option value="">Select a role</option>
-                                {rolePick.character.roles.map((role) => (
-                                    <option key={role} value={role}>
-                                        {roleLabels[role]}
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
-                        <div className={styles.actions}>
-                            <button className="button" type="submit">
-                                Assign character
-                            </button>
-                            <button className="button" type="button" onClick={() => setRolePick(undefined)}>
-                                Cancel
-                            </button>
-                        </div>
-                    </form>
-                </PlannerDialog>
-            )}
+                    />
+                )}
         </section>
     );
 }

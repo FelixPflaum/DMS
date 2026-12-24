@@ -193,6 +193,25 @@ test("assigning a character leaves another editor's slot untouched", async () =>
     );
 });
 
+test("replacing a main with an alt on the bench clears the old slot in the same edit", async () => {
+    const { conn, calls } = fixture({
+        characters: [
+            { id: slot.characterId, playerId: 2, name: "Rook", classId: 1, roles: "tank", isMain: 1 },
+            { id: "alt", playerId: 2, name: "Finch", classId: 3, roles: "dps", isMain: 0 },
+        ],
+    });
+    await editSetupSlots(conn, setup.id, [
+        { position: benchStart, before: null, after: { characterId: "alt", role: "dps" } },
+        { position: 0, before: slot, after: null },
+    ]);
+    assert.deepEqual(calls.find(({ sql }) => sql.startsWith("DELETE FROM planner_slots")).params, [1, [0]]);
+    const inserts = calls.filter(({ sql }) => sql.startsWith("INSERT INTO planner_slots"));
+    assert.deepEqual(
+        inserts.map(({ params }) => params.slice(1, 5)),
+        [[benchStart, 2, "alt", "Finch"]]
+    );
+});
+
 test("swapping slots writes both positions and preserves historical characters", async () => {
     const other = { ...slot, position: 1, playerId: 3, characterId: "other", name: "Other" };
     const { conn, calls } = fixture({ slots: [slot, other], rosterDeleted: true });
