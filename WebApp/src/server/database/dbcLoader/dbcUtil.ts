@@ -91,11 +91,11 @@ async function loadListfileIcons(logger: Logger): Promise<Record<number, string>
     return icons;
 }
 
-// Items and professions share one listfile request/cache check during startup.
+// Manual item updates can revalidate the cached listfile without restarting the server.
 let listfileIcons: Promise<Record<number, string>> | undefined;
 
-export function getListfileIcons(logger: Logger): Promise<Record<number, string>> {
-    if (!listfileIcons) {
+export function getListfileIcons(logger: Logger, refresh = false): Promise<Record<number, string>> {
+    if (refresh || !listfileIcons) {
         listfileIcons = loadListfileIcons(logger).catch((error: unknown) => {
             listfileIcons = undefined;
             throw error;

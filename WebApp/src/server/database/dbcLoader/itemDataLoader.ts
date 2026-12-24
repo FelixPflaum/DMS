@@ -1,50 +1,26 @@
-import { readDBCSVtoMap } from "./dbcReader";
 import { Logger } from "@/server/Logger";
 import { queryDb } from "../database";
 import type { ItemDataRow } from "../types";
-import { getSetting, setSetting } from "../tableFunctions/settings";
 import { getAllItems } from "../tableFunctions/itemData";
-import { checkAndUpdateDb, downloadDbc, getCurrentDbcBuild, getListfileIcons } from "./dbcUtil";
+import { getCurrentDbcBuild, getListfileIcons, loadDbc } from "./dbcUtil";
 
-async function update(logger: Logger, force: boolean): Promise<boolean> {
+export async function updateItemDb(): Promise<void> {
+    const logger = new Logger("Item DB");
     logger.log("Getting current build number...");
     const { build: currentBuild, version } = await getCurrentDbcBuild("ItemSparse");
     logger.log("Current build is " + currentBuild);
 
-    const settingResult = await getSetting("itemDbVersion");
-    if (settingResult.isError) {
-        logger.logError("Getting setting from DB failed.");
-        process.exit(1);
-    }
-    if (!force && settingResult.row && parseInt(settingResult.row.svalue) >= currentBuild) {
-        logger.log("Build is up to date.");
-        return true;
-    }
-    logger.log("Installed build is " + (settingResult.row?.svalue ?? "none"));
-
-    logger.log("Gettings ItemSparse data");
-    const csvSparse = await downloadDbc("ItemSparse", version);
-
-    logger.log("Gettings Item data");
-    const csvItem = await downloadDbc("Item", version);
-
-    let iconNames: Record<number, string>;
-    try {
-        iconNames = await getListfileIcons(logger);
-    } catch (error) {
-        logger.logError("Could not load listfile icon mappings: " + String(error));
-        return false;
-    }
-
-    const csvMapItem = readDBCSVtoMap<{ ID: number; IconFileDataID: number }>(csvItem, "ID");
-
-    const csvMapItemSparse = readDBCSVtoMap<{ ID: number; Display_lang: string; OverallQualityID: number }>(csvSparse, "ID");
+    const csvMapItemSparse = await loadDbc<{ ID: number; Display_lang: string; OverallQualityID: number }>(
+        "ItemSparse",
+        version,
+        ["ID", "Display_lang", "OverallQualityID"]
+    );
+    const csvMapItem = await loadDbc<{ ID: number; IconFileDataID: number }>("Item", version, ["ID", "IconFileDataID"]);
+    const iconNames = await getListfileIcons(logger, true);
 
     const dbItemsRes = await getAllItems();
-    if (dbItemsRes.isError) {
-        logger.logError("Getting items from DB failed.");
-        process.exit(1);
-    }
+    if (dbItemsRes.isError) throw new Error("Getting items from DB failed.");
+    const existingItems = new Map(dbItemsRes.rows.map((item) => [item.itemId, item]));
 
     logger.log(`Have ${csvMapItemSparse.size} items from file.`);
     logger.log(`Have ${dbItemsRes.rows.length} items from DB.`);
@@ -64,35 +40,24 @@ async function update(logger: Logger, force: boolean): Promise<boolean> {
             logger.log(`Item icon ${itemData.IconFileDataID} not in listfile! ` + newItemSparse.ID);
         }
 
-        let found = false;
-        for (const oldItem of dbItemsRes.rows) {
-            if (oldItem.itemId == newItemSparse.ID) {
-                found = true;
-                if (
-                    oldItem.itemName != newItemSparse.Display_lang ||
-                    oldItem.qualityId != newItemSparse.OverallQualityID ||
-                    oldItem.iconName != itemIconName ||
-                    oldItem.iconId != itemData.IconFileDataID
-                ) {
-                    itemsToUpdate.push({
-                        itemId: newItemSparse.ID,
-                        itemName: newItemSparse.Display_lang,
-                        qualityId: newItemSparse.OverallQualityID,
-                        iconName: itemIconName,
-                        iconId: itemData.IconFileDataID,
-                    });
-                }
-                break;
-            }
+        const item: ItemDataRow = {
+            itemId: newItemSparse.ID,
+            itemName: newItemSparse.Display_lang,
+            qualityId: newItemSparse.OverallQualityID,
+            iconName: itemIconName,
+            iconId: itemData.IconFileDataID,
+        };
+        const oldItem = existingItems.get(item.itemId);
+        if (!oldItem) {
+            itemsToInsert.push(item);
+        } else if (
+            oldItem.itemName != item.itemName ||
+            oldItem.qualityId != item.qualityId ||
+            oldItem.iconName != item.iconName ||
+            oldItem.iconId != item.iconId
+        ) {
+            itemsToUpdate.push(item);
         }
-        if (!found)
-            itemsToInsert.push({
-                itemId: newItemSparse.ID,
-                itemName: newItemSparse.Display_lang,
-                qualityId: newItemSparse.OverallQualityID,
-                iconName: itemIconName,
-                iconId: itemData.IconFileDataID,
-            });
     }
 
     logger.log(`Need to insert ${itemsToInsert.length} items and update ${itemsToUpdate.length} items...`);
@@ -125,20 +90,9 @@ async function update(logger: Logger, force: boolean): Promise<boolean> {
     }
     logger.log(`Updated ${count} of ${itemsToUpdate.length} items.`);
 
-    const setRes = await setSetting("itemDbVersion", currentBuild.toString());
-    if (setRes.isError) {
-        logger.logError("Could not update itemDbVersion settings value to " + currentBuild);
-        process.exit(1);
-    }
-
-    const setResTime = await setSetting("itemDbUpdated", Date.now().toString());
-    if (setResTime.isError) {
-        logger.logError("Could not update itemDbUpdated settings value to " + currentBuild);
-        process.exit(1);
-    }
-    return true;
+    await queryDb(
+        `INSERT INTO settings (skey, svalue) VALUES ('itemDbVersion', ?), ('itemDbUpdated', ?)
+         ON DUPLICATE KEY UPDATE svalue = VALUES(svalue)`,
+        [currentBuild.toString(), Date.now().toString()]
+    );
 }
-
-export const checkAndUpdateItemDb = async (afterDbUpdate: boolean): Promise<void> => {
-    await checkAndUpdateDb(new Logger("Item DB"), "itemDb", "itemforceupdate", update, afterDbUpdate);
-};

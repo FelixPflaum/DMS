@@ -4,7 +4,15 @@ import TextInput from "../components/form/TextInput";
 import NumberInput from "../components/form/NumberInput";
 import { useLoadOverlayCtx } from "../LoadOverlayProvider";
 import { apiGet, apiPost } from "../serverApi";
-import type { ApiBackupListRes, ApiDynSettings, ApiMakeBackupRes, ApiSetSettingReq, ApiSettingRes } from "@/shared/types";
+import type {
+    ApiBackupListRes,
+    ApiDynSettings,
+    ApiItemDbStatusRes,
+    ApiItemDbUpdateRes,
+    ApiMakeBackupRes,
+    ApiSetSettingReq,
+    ApiSettingRes,
+} from "@/shared/types";
 import StaticFormRow from "../components/form/StaticFormRow";
 import styles from "../styles/pageSettings.module.css";
 import DateTimeInput from "../components/form/DateTimeInput";
@@ -12,6 +20,73 @@ import FileList from "../components/fileList/FileList";
 import StringArrayInput from "../components/form/StringArrayInput";
 import PermissionInput from "../components/form/PermissionInput";
 import { useToaster } from "../components/toaster/Toaster";
+import { useAuthContext } from "../AuthProvider";
+import { AccPermissions } from "@/shared/permissions";
+
+const ItemDatabase = (): JSX.Element => {
+    const auth = useAuthContext();
+    const toaster = useToaster();
+    const [status, setStatus] = useState<ApiItemDbStatusRes>();
+    const [starting, setStarting] = useState(false);
+
+    useEffect(() => {
+        let cancelled = false;
+        let timer: number;
+        const refresh = async () => {
+            try {
+                const data = await apiGet<ApiItemDbStatusRes>("/api/items/status");
+                if (cancelled) return;
+                if (data.error) throw new Error(data.error);
+                setStatus(data);
+                if (data.state === "running") timer = window.setTimeout(refresh, 3000);
+            } catch (error) {
+                if (cancelled) return;
+                setStatus(undefined);
+                toaster.addToast("Could not load item database status", String(error), "error");
+            }
+        };
+        if (!starting) refresh();
+        return () => {
+            cancelled = true;
+            window.clearTimeout(timer);
+        };
+    }, [starting]);
+
+    const update = async () => {
+        setStarting(true);
+        try {
+            const res = await apiPost<ApiItemDbUpdateRes>("/api/items/update", {});
+            if (res.error) throw new Error(res.error);
+            if (res.alreadyRunning) toaster.addToast("Item Database", "An update is already running.", "info");
+        } catch (error) {
+            toaster.addToast("Could not start item database update", String(error), "error");
+        } finally {
+            setStarting(false);
+        }
+    };
+
+    const running = starting || status?.state === "running";
+    return (
+        <div>
+            <h2 className="pageheading2">Item Database</h2>
+            {status && (
+                <>
+                    <StaticFormRow label="Version" value={status.version ?? "Not installed"} />
+                    <StaticFormRow
+                        label="Last updated"
+                        value={status.updated ? new Date(status.updated).toLocaleString() : "Never"}
+                    />
+                </>
+            )}
+            {running ? <p>Update in progress...</p> : status?.state === "failed" && <p>Last update failed.</p>}
+            {auth.hasPermission(AccPermissions.ADMIN) && (
+                <button className="button" disabled={running} onClick={update}>
+                    Update Item Database
+                </button>
+            )}
+        </div>
+    );
+};
 
 const SettingsPage = (): JSX.Element => {
     const loadctx = useLoadOverlayCtx();
@@ -230,6 +305,7 @@ const SettingsPage = (): JSX.Element => {
                     </button>
                 </div>
             </form>
+            <ItemDatabase />
             <div>
                 <h2 className="pageheading2">Backups</h2>
                 <button className="button" onClick={makeBackup}>

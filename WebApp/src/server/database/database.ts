@@ -3,7 +3,6 @@ import mysql from "mysql2/promise";
 import { creationSqlQueries } from "./createSql";
 import { getConfig } from "../config";
 import { Logger } from "../Logger";
-import { checkAndUpdateItemDb } from "./dbcLoader/itemDataLoader";
 import { checkAndUpdateProfessionDb } from "./dbcLoader/professionDataLoader";
 import { updateDatabase } from "./updateSql";
 
@@ -337,7 +336,6 @@ export const checkDb = async (): Promise<boolean> => {
             }
         }
         const updateRes = await updateDatabase(conn);
-        await checkAndUpdateItemDb(updateRes.wasUpdated);
         await checkAndUpdateProfessionDb(updateRes.wasUpdated);
     } catch (error) {
         await conn.rollback();

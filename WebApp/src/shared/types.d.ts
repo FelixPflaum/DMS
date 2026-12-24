@@ -273,6 +273,14 @@ type ApiBackupListRes = ApiResponse & {
 
 type ApiMakeBackupRes = ApiResponse & { file: string };
 
+type ApiItemDbStatusRes = ApiResponse & {
+    version: string | null;
+    updated: number | null;
+    state: "idle" | "running" | "failed";
+};
+
+type ApiItemDbUpdateRes = ApiResponse & { alreadyRunning: boolean };
+
 type ApiItemListRes = ApiResponse & {
     list: ApiItemEntry[];
     version: number;
