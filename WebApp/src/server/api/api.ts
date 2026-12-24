@@ -13,6 +13,7 @@ import { settingsRouter } from "./routes/settings";
 import { addonSettingsRouter } from "./routes/addonSettings";
 import { backupRouter } from "./routes/backup";
 import { professionsRouter } from "./routes/professions";
+import { plannerRouter } from "./routes/planner";
 import { getConfig } from "../config";
 import { Logger } from "../Logger";
 import { existsSync } from "fs";
@@ -40,6 +41,7 @@ apiRouter.use("/settings", settingsRouter);
 apiRouter.use("/addonsettings", addonSettingsRouter);
 apiRouter.use("/backup", backupRouter);
 apiRouter.use("/professions", professionsRouter);
+apiRouter.use("/planner", plannerRouter);
 
 app.use("/api", apiRouter);
 

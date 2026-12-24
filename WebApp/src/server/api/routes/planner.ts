@@ -1,0 +1,222 @@
+import express from "express";
+import type { Request, Response } from "express";
+import type { PoolConnection } from "mysql2/promise";
+import { AccPermissions } from "@/shared/permissions";
+import { attendanceStatuses, raidRoles } from "@/shared/planner";
+import type { AttendanceStatus, PlannerResult, RaidCharacter, RaidRole } from "@/shared/planner";
+import { Logger } from "@/server/Logger";
+import { getConnection } from "@/server/database/database";
+import {
+    addAttendanceDay,
+    deleteAttendanceDay,
+    deleteRaidPlayer,
+    deleteSetup,
+    getPlannerData,
+    PlannerError,
+    recordSetupAttendance,
+    saveAttendance,
+    saveRaidPlayer,
+    saveSetup,
+    unlockSetup,
+} from "@/server/database/tableFunctions/planner";
+import type { SetupInput } from "@/server/database/tableFunctions/planner";
+import { getAuthFromRequest } from "../auth";
+import { checkAuth, send400, send500Db, sendApiResponse } from "../util";
+
+export const plannerRouter = express.Router();
+const logger = new Logger("API Raid Planner");
+const manage = AccPermissions.PLANNER_VIEW | AccPermissions.PLANNER_MANAGE;
+
+function isInteger(value: unknown, min: number, max = 0xffffffff): value is number {
+    return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
+}
+
+function isText(value: unknown, max: number): value is string {
+    return typeof value === "string" && Array.from(value).length <= max;
+}
+
+function isDay(value: unknown): value is string {
+    if (typeof value !== "string" || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return false;
+    const parsed = new Date(value + "T00:00:00Z");
+    return Number.isFinite(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function isRole(value: unknown): value is RaidRole {
+    return raidRoles.some((role) => role === value);
+}
+
+function isCharacterId(value: unknown): value is string {
+    return typeof value === "string" && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(value);
+}
+
+function parseCharacter(value: unknown): RaidCharacter {
+    const char = value as Partial<RaidCharacter> | null;
+    if (
+        !char ||
+        (char.id !== "" && !isCharacterId(char.id)) ||
+        !isText(char.name, 25) ||
+        !char.name.trim() ||
+        !isInteger(char.classId, 1, 13) ||
+        typeof char.main !== "boolean" ||
+        !Array.isArray(char.roles) ||
+        !char.roles.length ||
+        char.roles.some((role) => !isRole(role)) ||
+        new Set(char.roles).size !== char.roles.length
+    ) {
+        throw new PlannerError("Each character needs a name of up to 25 characters, a class, and at least one role.");
+    }
+    return { id: char.id, name: char.name.trim(), classId: char.classId, main: char.main, roles: char.roles };
+}
+
+function parseSetup(body: Partial<SetupInput>): SetupInput {
+    const { title, day, groupCount, slots, createAttendanceDay } = body;
+    if (
+        !isText(title, 120) ||
+        !title.trim() ||
+        !isDay(day) ||
+        !isInteger(groupCount, 1, 8) ||
+        typeof createAttendanceDay !== "boolean" ||
+        !Array.isArray(slots) ||
+        slots.length > groupCount * 5
+    ) {
+        throw new PlannerError("Enter a title, a valid date, and between one and eight groups.");
+    }
+    const positions = new Set<number>();
+    for (const slot of slots) {
+        if (
+            !slot ||
+            !isInteger(slot.position, 0, groupCount * 5 - 1) ||
+            !isCharacterId(slot.characterId) ||
+            !isRole(slot.role) ||
+            positions.has(slot.position)
+        )
+            throw new PlannerError("Invalid raid slots.");
+        positions.add(slot.position);
+    }
+    return { title: title.trim(), day, groupCount, slots, createAttendanceDay };
+}
+
+async function transaction(
+    res: Response,
+    write: boolean,
+    work: (conn: PoolConnection) => Promise<void | PlannerResult>
+): Promise<void> {
+    let conn: PoolConnection | undefined;
+    try {
+        conn = await getConnection();
+        await conn.beginTransaction();
+        if (write) await conn.query("SELECT id FROM planner_write_lock WHERE id = 1 FOR UPDATE");
+        const result = await work(conn);
+        const data = await getPlannerData(conn);
+        await conn.commit();
+        sendApiResponse(res, { ...data, ...result });
+    } catch (error) {
+        if (conn) {
+            try {
+                await conn.rollback();
+            } catch (rollbackError) {
+                logger.logError("Planner rollback failed.", rollbackError);
+            }
+        }
+        if (error instanceof PlannerError) {
+            send400(res, error.message);
+        } else {
+            logger.logError("Planner database operation failed.", error);
+            send500Db(res);
+        }
+    } finally {
+        conn?.release();
+    }
+}
+
+type Body = Record<string, unknown>;
+
+function write(
+    path: string,
+    operation: (conn: PoolConnection, body: Body) => Promise<void | PlannerResult>,
+    admin = false
+): void {
+    plannerRouter.post(path, async (req: Request, res: Response) => {
+        const auth = await getAuthFromRequest(req);
+        if (!checkAuth(res, auth, admin ? AccPermissions.ADMIN : manage)) return;
+        const body = req.body as Body | undefined;
+        if (!body || typeof body !== "object" || Array.isArray(body)) return send400(res, "Invalid planner request.");
+        await transaction(res, true, (conn) => operation(conn, body));
+    });
+}
+
+function version(body: Body, allowNew: boolean): { id: number | null; revision: number } {
+    if (allowNew && body.id === null) return { id: null, revision: 0 };
+    if (!isInteger(body.id, 1) || !isInteger(body.revision, 1)) throw new PlannerError("Invalid record or revision.");
+    return { id: body.id, revision: body.revision };
+}
+
+plannerRouter.get("/", async (req, res) => {
+    const auth = await getAuthFromRequest(req);
+    if (checkAuth(res, auth, AccPermissions.PLANNER_VIEW)) await transaction(res, false, async () => {});
+});
+
+write("/roster/save", async (conn, body) => {
+    const { id, revision } = version(body, true);
+    if (!Array.isArray(body.characters) || !body.characters.length) throw new PlannerError("Add at least one character.");
+    const characters = body.characters.map(parseCharacter);
+    if (characters.filter((character) => character.main).length !== 1)
+        throw new PlannerError("Select exactly one main character.");
+    return { id: await saveRaidPlayer(conn, id, revision, characters) };
+});
+
+function forExisting(
+    path: string,
+    operation: (conn: PoolConnection, id: number, revision: number) => Promise<void | PlannerResult>,
+    admin = false
+): void {
+    write(
+        path,
+        (conn, body) => {
+            if (!isInteger(body.id, 1) || !isInteger(body.revision, 1))
+                throw new PlannerError("Invalid record or revision.");
+            return operation(conn, body.id, body.revision);
+        },
+        admin
+    );
+}
+
+forExisting("/roster/delete", deleteRaidPlayer);
+
+write("/day/add", async (conn, { day }) => {
+    if (!isDay(day)) throw new PlannerError("Select a valid attendance date.");
+    await addAttendanceDay(conn, day);
+});
+
+write("/day/delete", async (conn, { day }) => {
+    if (!isDay(day)) throw new PlannerError("Select a valid attendance date.");
+    await deleteAttendanceDay(conn, day);
+});
+
+write("/attendance/save", async (conn, { day, playerId, status, characterId, note }) => {
+    if (
+        !isDay(day) ||
+        !isInteger(playerId, 1) ||
+        !attendanceStatuses.some((value) => value === status) ||
+        !isText(note, 2000) ||
+        (status === "attended" && !isCharacterId(characterId))
+    ) {
+        throw new PlannerError("Invalid attendance entry.");
+    }
+    await saveAttendance(conn, {
+        day,
+        playerId,
+        status: status as AttendanceStatus,
+        characterId: status === "attended" ? (characterId as string) : null,
+        note: note.trim(),
+    });
+});
+
+write("/setup/save", async (conn, body) => {
+    const { id, revision } = version(body, true);
+    return { id: await saveSetup(conn, id, revision, parseSetup(body)) };
+});
+
+forExisting("/setup/delete", async (conn, id, revision) => ({ notice: await deleteSetup(conn, id, revision) }));
+forExisting("/setup/attend", recordSetupAttendance);
+forExisting("/setup/unlock", unlockSetup, true);

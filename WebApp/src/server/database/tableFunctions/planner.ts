@@ -1,0 +1,329 @@
+import { randomUUID } from "crypto";
+import type { PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/promise";
+import type {
+    AttendanceEntry,
+    PlannerData,
+    RaidCharacter,
+    RaidPlayer,
+    RaidRole,
+    RaidSetup,
+    RaidSlot,
+} from "@/shared/planner";
+
+type CharacterRow = Omit<RaidCharacter, "main" | "roles"> & { playerId: number; isMain: number; roles: string };
+type SlotRow = Omit<RaidSlot, "roles"> & { setupId: number; roles: string };
+type SetupRow = Omit<RaidSetup, "slots" | "locked"> & { locked: number };
+
+export class PlannerError extends Error {}
+
+async function rows<T>(conn: PoolConnection, sql: string, values: (string | number)[] = []): Promise<T[]> {
+    const [result] = await conn.execute<(RowDataPacket & T)[]>(sql, values);
+    return result;
+}
+
+function rolesFromSql(roles: string): RaidRole[] {
+    return roles.split(",") as RaidRole[];
+}
+
+async function getPlayers(conn: PoolConnection): Promise<RaidPlayer[]> {
+    const players = await rows<Omit<RaidPlayer, "characters">>(conn, "SELECT id, revision FROM planner_players");
+    const characters = await rows<CharacterRow>(
+        conn,
+        `SELECT id, player_id AS playerId, name, class_id AS classId,
+        roles, is_main AS isMain FROM planner_characters ORDER BY is_main DESC, name`
+    );
+    const roster = new Map(players.map((player) => [player.id, { ...player, characters: [] as RaidCharacter[] }]));
+    for (const { playerId, isMain, roles, ...character } of characters) {
+        roster.get(playerId)?.characters.push({ ...character, main: Boolean(isMain), roles: rolesFromSql(roles) });
+    }
+    return [...roster.values()];
+}
+
+async function getSetups(conn: PoolConnection, id?: number): Promise<RaidSetup[]> {
+    const filter = id === undefined ? "" : "WHERE id = ?";
+    const slotFilter = id === undefined ? "" : "WHERE setup_id = ?";
+    const params = id === undefined ? [] : [id];
+    const setups = await rows<SetupRow>(
+        conn,
+        `SELECT id, revision, title, DATE_FORMAT(day, '%Y-%m-%d') AS day,
+        group_count AS groupCount, locked FROM planner_setups ${filter} ORDER BY day DESC, title, id DESC`,
+        params
+    );
+    const slots = await rows<SlotRow>(
+        conn,
+        `SELECT setup_id AS setupId, position, player_id AS playerId,
+        character_id AS characterId, name, class_id AS classId, roles, main_name AS mainName, role
+        FROM planner_slots ${slotFilter} ORDER BY position`,
+        params
+    );
+    const result = new Map(
+        setups.map((setup) => [setup.id, { ...setup, locked: Boolean(setup.locked), slots: [] as RaidSlot[] }])
+    );
+    for (const { setupId, roles, ...slot } of slots) {
+        result.get(setupId)?.slots.push({ ...slot, roles: rolesFromSql(roles) });
+    }
+    return [...result.values()];
+}
+
+export async function getPlannerData(conn: PoolConnection): Promise<PlannerData> {
+    const players = await getPlayers(conn);
+    const days = await rows<{ day: string }>(
+        conn,
+        "SELECT DATE_FORMAT(day, '%Y-%m-%d') AS day FROM planner_days ORDER BY day DESC"
+    );
+    const attendance = await rows<AttendanceEntry>(
+        conn,
+        `SELECT DATE_FORMAT(day, '%Y-%m-%d') AS day,
+        player_id AS playerId, status, character_id AS characterId, character_name AS characterName, note
+        FROM planner_attendance`
+    );
+    const setups = await getSetups(conn);
+    return { players, days: days.map(({ day }) => day), attendance, setups };
+}
+
+export async function saveRaidPlayer(
+    conn: PoolConnection,
+    id: number | null,
+    revision: number,
+    characters: RaidCharacter[]
+): Promise<number> {
+    // The planner write lock covers both this roster read and the subsequent save.
+    const roster = await getPlayers(conn);
+    const names = new Set<string>();
+    for (const player of roster) {
+        if (player.id === id) continue;
+        for (const character of player.characters) names.add(character.name.toLowerCase());
+    }
+    for (const character of characters) {
+        const name = character.name.toLowerCase();
+        if (names.has(name)) throw new PlannerError(`Character name "${character.name}" is already in the roster.`);
+        names.add(name);
+    }
+
+    let playerId: number;
+    let oldCharacters: RaidCharacter[] = [];
+    if (id === null) {
+        const [result] = await conn.execute<ResultSetHeader>("INSERT INTO planner_players (revision) VALUES (1)");
+        playerId = result.insertId;
+    } else {
+        const current = roster.find((player) => player.id === id);
+        if (!current || current.revision !== revision)
+            throw new PlannerError("The roster player changed. Reload and try again.");
+        oldCharacters = current.characters;
+        playerId = id;
+        await conn.execute("UPDATE planner_players SET revision = revision + 1 WHERE id = ?", [id]);
+    }
+
+    const knownIds = new Set(oldCharacters.map((character) => character.id));
+    const retainedIds = characters.filter((character) => character.id).map((character) => character.id);
+    if (new Set(retainedIds).size !== retainedIds.length || retainedIds.some((charId) => !knownIds.has(charId))) {
+        throw new PlannerError("Invalid character selection.");
+    }
+    for (const oldCharacter of oldCharacters) {
+        if (!retainedIds.includes(oldCharacter.id)) {
+            await conn.execute("DELETE FROM planner_characters WHERE id = ?", [oldCharacter.id]);
+        }
+    }
+    for (const character of characters) {
+        const values = [character.name, character.classId, character.roles.join(","), Number(character.main)];
+        if (character.id) {
+            await conn.execute("UPDATE planner_characters SET name = ?, class_id = ?, roles = ?, is_main = ? WHERE id = ?", [
+                ...values,
+                character.id,
+            ]);
+        } else {
+            await conn.execute(
+                "INSERT INTO planner_characters (name, class_id, roles, is_main, id, player_id) VALUES (?, ?, ?, ?, ?, ?)",
+                [...values, randomUUID(), playerId]
+            );
+        }
+    }
+    return playerId;
+}
+
+export async function deleteRaidPlayer(conn: PoolConnection, id: number, revision: number): Promise<void> {
+    const [result] = await conn.execute<ResultSetHeader>("DELETE FROM planner_players WHERE id = ? AND revision = ?", [
+        id,
+        revision,
+    ]);
+    if (!result.affectedRows) throw new PlannerError("The roster player changed. Reload and try again.");
+}
+
+export async function addAttendanceDay(conn: PoolConnection, day: string): Promise<void> {
+    await conn.execute("INSERT INTO planner_days (day) VALUES (?) ON DUPLICATE KEY UPDATE day = day", [day]);
+}
+
+export async function deleteAttendanceDay(conn: PoolConnection, day: string): Promise<void> {
+    await conn.execute("DELETE FROM planner_days WHERE day = ?", [day]);
+}
+
+export async function saveAttendance(conn: PoolConnection, entry: Omit<AttendanceEntry, "characterName">): Promise<void> {
+    const { day, playerId, status, note, characterId } = entry;
+    const [attendanceDay] = await rows<{ day: string }>(conn, "SELECT day FROM planner_days WHERE day = ?", [day]);
+    if (!attendanceDay) throw new PlannerError("That attendance day was deleted.");
+    const [player] = await rows<{ id: number }>(conn, "SELECT id FROM planner_players WHERE id = ?", [playerId]);
+    if (!player) throw new PlannerError("That roster player was deleted.");
+
+    if (status === "none" && !note) {
+        await conn.execute("DELETE FROM planner_attendance WHERE day = ? AND player_id = ?", [day, playerId]);
+        return;
+    }
+    let name: string | null = null;
+    if (status === "attended") {
+        const [character] = await rows<{ name: string }>(
+            conn,
+            "SELECT name FROM planner_characters WHERE id = ? AND player_id = ?",
+            [characterId ?? "", playerId]
+        );
+        if (!character) {
+            const [previous] = await rows<{ characterName: string | null }>(
+                conn,
+                `SELECT character_name AS characterName
+                FROM planner_attendance WHERE day = ? AND player_id = ? AND character_id = ? AND status = 'attended'`,
+                [day, playerId, characterId ?? ""]
+            );
+            if (!previous?.characterName) throw new PlannerError("Select a character belonging to that player.");
+            name = previous.characterName;
+        } else {
+            name = character.name;
+        }
+    }
+    await conn.execute(
+        `INSERT INTO planner_attendance (day, player_id, status, character_id, character_name, note)
+        VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE status = ?, character_id = ?, character_name = ?, note = ?`,
+        [day, playerId, status, characterId, name, note, status, characterId, name, note]
+    );
+}
+
+async function requireSetup(conn: PoolConnection, id: number, revision: number, locked = false): Promise<RaidSetup> {
+    const [setup] = await getSetups(conn, id);
+    if (!setup || setup.revision !== revision) throw new PlannerError("The setup changed. Reload and try again.");
+    if (setup.locked !== locked) throw new PlannerError(locked ? "The setup is already unlocked." : "The setup is locked.");
+    return setup;
+}
+
+export type SetupInput = Pick<RaidSetup, "title" | "day" | "groupCount"> & {
+    createAttendanceDay: boolean;
+    slots: Pick<RaidSlot, "position" | "characterId" | "role">[];
+};
+
+export async function saveSetup(
+    conn: PoolConnection,
+    id: number | null,
+    revision: number,
+    input: SetupInput
+): Promise<number> {
+    const old = id === null ? undefined : await requireSetup(conn, id, revision);
+    const players = await getPlayers(conn);
+    const roster = new Map(
+        players.flatMap((player) => player.characters.map((character) => [character.id, { player, character }] as const))
+    );
+    const seenPlayers = new Set<number>();
+    const slots = input.slots.map(({ position, characterId, role }): RaidSlot => {
+        const previous = old?.slots.find((slot) => slot.characterId === characterId && slot.role === role);
+        let slot: RaidSlot;
+        if (previous) {
+            slot = { ...previous, position };
+        } else {
+            const entry = roster.get(characterId);
+            if (!entry || !entry.character.roles.includes(role))
+                throw new PlannerError("A slotted character or role is no longer available.");
+            const { player, character } = entry;
+            slot = {
+                position,
+                characterId,
+                role,
+                playerId: player.id,
+                name: character.name,
+                classId: character.classId,
+                roles: character.roles,
+                mainName: character.main ? null : player.characters.find((item) => item.main)!.name,
+            };
+        }
+        if (seenPlayers.has(slot.playerId)) throw new PlannerError("A player can occupy only one slot.");
+        seenPlayers.add(slot.playerId);
+        return slot;
+    });
+
+    const { title, day, groupCount } = input;
+    let setupId: number;
+    if (id === null) {
+        const [result] = await conn.execute<ResultSetHeader>(
+            "INSERT INTO planner_setups (title, day, group_count) VALUES (?, ?, ?)",
+            [title, day, groupCount]
+        );
+        setupId = result.insertId;
+    } else {
+        setupId = id;
+        await conn.execute(
+            "UPDATE planner_setups SET title = ?, day = ?, group_count = ?, revision = revision + 1 WHERE id = ?",
+            [title, day, groupCount, id]
+        );
+        await conn.execute("DELETE FROM planner_slots WHERE setup_id = ?", [id]);
+    }
+    if (input.createAttendanceDay) await addAttendanceDay(conn, day);
+    for (const slot of slots) {
+        await conn.execute(
+            `INSERT INTO planner_slots (setup_id, position, player_id, character_id, name, class_id, roles, main_name, role)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+                setupId,
+                slot.position,
+                slot.playerId,
+                slot.characterId,
+                slot.name,
+                slot.classId,
+                slot.roles.join(","),
+                slot.mainName,
+                slot.role,
+            ]
+        );
+    }
+    return setupId;
+}
+
+export async function deleteSetup(conn: PoolConnection, id: number, revision: number): Promise<string | undefined> {
+    const { day } = await requireSetup(conn, id, revision);
+    await conn.execute("DELETE FROM planner_setups WHERE id = ?", [id]);
+    const [attendanceDay] = await rows<{ day: string }>(conn, "SELECT day FROM planner_days WHERE day = ?", [day]);
+    if (!attendanceDay) return;
+    const [other] = await rows<{ id: number }>(conn, "SELECT id FROM planner_setups WHERE day = ? LIMIT 1", [day]);
+    const [recorded] = await rows<{ playerId: number }>(
+        conn,
+        "SELECT player_id AS playerId FROM planner_attendance WHERE day = ? LIMIT 1",
+        [day]
+    );
+    if (other && recorded) return "Attendance day kept because it has another setup and recorded attendance.";
+    if (other) return "Attendance day kept because another setup uses it.";
+    if (recorded) return "Attendance day kept because it has recorded attendance.";
+    await deleteAttendanceDay(conn, day);
+    return "The empty attendance day was also deleted.";
+}
+
+export async function recordSetupAttendance(conn: PoolConnection, id: number, revision: number): Promise<void> {
+    const setup = await requireSetup(conn, id, revision);
+    if (!setup.slots.length) throw new PlannerError("Add at least one character before recording attendance.");
+    const players = await getPlayers(conn);
+    const currentPlayers = new Set(players.map((player) => player.id));
+    for (const slot of setup.slots) {
+        if (!currentPlayers.has(slot.playerId)) {
+            throw new PlannerError(
+                `Remove ${slot.name} from the setup before recording attendance. Their roster player was deleted.`
+            );
+        }
+    }
+    await addAttendanceDay(conn, setup.day);
+    for (const slot of setup.slots) {
+        await conn.execute(
+            `INSERT INTO planner_attendance (day, player_id, status, character_id, character_name, note)
+            VALUES (?, ?, 'attended', ?, ?, '') ON DUPLICATE KEY UPDATE status = 'attended', character_id = ?, character_name = ?`,
+            [setup.day, slot.playerId, slot.characterId, slot.name, slot.characterId, slot.name]
+        );
+    }
+    await conn.execute("UPDATE planner_setups SET locked = 1, revision = revision + 1 WHERE id = ?", [id]);
+}
+
+export async function unlockSetup(conn: PoolConnection, id: number, revision: number): Promise<void> {
+    await requireSetup(conn, id, revision, true);
+    await conn.execute("UPDATE planner_setups SET locked = 0, revision = revision + 1 WHERE id = ?", [id]);
+}

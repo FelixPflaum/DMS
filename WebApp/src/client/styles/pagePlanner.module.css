@@ -1,0 +1,323 @@
+.page {
+    --planner-panel: #262a2e;
+    --planner-line: #535b63;
+    --planner-muted: #bbc3ca;
+    color-scheme: dark;
+}
+
+.page h2,
+.page h4,
+.dialog h2 {
+    margin: 0;
+}
+
+.tabs,
+.toolbar,
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.tabs {
+    margin-bottom: 1.25rem;
+    padding-bottom: 0.8rem;
+    border-bottom: 1px solid var(--planner-line);
+}
+
+.tabs button[aria-current] {
+    background: #264365;
+    outline: 1px solid #91c7ff;
+}
+
+.toolbar {
+    margin: 0.75rem 0;
+}
+
+.page button,
+.dialog button {
+    margin-right: 0;
+}
+
+.page select,
+.page input:not([type="checkbox"]),
+.dialog select,
+.dialog input:not([type="checkbox"], [type="radio"]),
+.dialog textarea {
+    border: 1px solid #616b75;
+    border-radius: 0.25rem;
+    padding: 0.35rem 0.45rem;
+    color: #f0f0f0;
+    background: #202428;
+    font: inherit;
+    max-width: 100%;
+}
+
+.tableScroll {
+    overflow: auto;
+}
+
+.table {
+    border-collapse: separate;
+    border-spacing: 0;
+    background: var(--planner-panel);
+}
+
+.table th,
+.table td {
+    border-right: 1px solid var(--planner-line);
+    border-bottom: 1px solid var(--planner-line);
+    padding: 0.5rem 0.7rem;
+    text-align: left;
+}
+
+.table th {
+    background: #303942;
+}
+
+.attendanceTable th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    white-space: nowrap;
+}
+
+.dateHeader {
+    white-space: nowrap;
+}
+
+.dateHeader button {
+    display: block;
+    margin-top: 0.4rem;
+}
+
+.table .attendanceCell {
+    position: relative;
+    padding: 0;
+    min-width: 8rem;
+}
+
+.attendanceCell.absent {
+    background: #852c36;
+}
+
+.attendanceCell.attended {
+    background: #236043;
+}
+
+.attendanceCell.benched {
+    background: linear-gradient(135deg, #236043 50%, #8b481a 50%);
+}
+
+.hasNote::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border: 3px solid transparent;
+    border-image: repeating-linear-gradient(135deg, #ca87ff 0 4px, #713d9c 4px 8px) 1;
+}
+
+.cellButton,
+.poolButton,
+.slotButton {
+    color: inherit;
+    background: transparent;
+    border: 1px solid transparent;
+    font: inherit;
+    text-align: left;
+}
+
+.cellButton {
+    display: block;
+    width: 100%;
+    min-height: 2rem;
+    padding: 0.4rem;
+    text-align: center;
+    box-sizing: border-box;
+}
+
+.noteTooltip {
+    display: none;
+    padding: 0.3rem 0.5rem;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    background: #3e2855;
+    max-width: 18rem;
+}
+
+.attendanceCell:hover .noteTooltip,
+.attendanceCell:focus-within .noteTooltip {
+    display: block;
+}
+
+.character,
+.roleIcons {
+    display: inline-flex;
+    gap: 0.35rem;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.character img,
+.classFallback {
+    width: 1.2rem;
+    height: 1.2rem;
+    border-radius: 0.2rem;
+}
+
+.classFallback {
+    font-size: 0.7rem;
+    background: #475059;
+    display: inline-grid;
+    place-items: center;
+}
+
+.tank {
+    color: #93caff;
+}
+.dps {
+    color: #ffa684;
+}
+.heal {
+    color: #99e2a8;
+}
+
+.raidGroups,
+.pool {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: 0.75rem;
+}
+
+.raidGroups {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.raidGroup,
+.poolGroup {
+    background: var(--planner-panel);
+    border: 1px solid var(--planner-line);
+    border-radius: 0.35rem;
+    min-width: 0;
+}
+
+.raidGroup h4,
+.poolGroup h4 {
+    padding: 0.5rem 0.7rem;
+    background: #303942;
+    overflow-wrap: anywhere;
+}
+
+.raidGroup ol,
+.poolGroup ul {
+    margin: 0;
+    padding: 0.3rem;
+    list-style: none;
+}
+
+.raidGroup li,
+.poolGroup li {
+    padding: 0.25rem;
+    overflow-wrap: anywhere;
+}
+
+.slotButton,
+.poolButton {
+    width: 100%;
+    padding: 0.3rem;
+    border-radius: 0.25rem;
+}
+
+.slotButton[aria-pressed="true"] {
+    border-color: #91c7ff;
+    background: #263d55;
+}
+
+.slotButton:hover,
+.poolButton:hover {
+    border-color: #91c7ff;
+}
+
+button.cellButton:not(:disabled),
+.slotButton:not(:disabled),
+.poolButton:not(:disabled) {
+    cursor: pointer;
+}
+
+.emptySlot,
+.absenceNote {
+    color: var(--planner-muted);
+}
+
+.absenceNote {
+    display: block;
+    white-space: pre-wrap;
+}
+
+.absentSlot,
+.warning {
+    background: #602831;
+}
+
+.error,
+.warning {
+    padding: 0.55rem 0.7rem;
+    border-left: 0.25rem solid #f78383;
+    overflow-wrap: anywhere;
+}
+
+.setupForm,
+.formFields {
+    border: 0;
+    margin: 0;
+    min-width: 0;
+    padding: 0;
+}
+
+.dialog {
+    color-scheme: dark;
+    color: #f0f0f0;
+    background: #262a2e;
+    border: 1px solid #66717e;
+    border-radius: 0.45rem;
+    width: min(36rem, calc(100vw - 3.5rem));
+}
+
+.dialog::backdrop {
+    background: #000a;
+}
+
+.formFields,
+.characterEditor {
+    display: grid;
+    gap: 0.65rem;
+    margin-top: 0.75rem;
+}
+
+.formFields textarea {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+}
+
+.srOnly {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+@media (max-width: 1050px) {
+    .raidGroups {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 540px) {
+    .raidGroups {
+        grid-template-columns: 1fr;
+    }
+}

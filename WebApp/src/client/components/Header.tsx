@@ -41,6 +41,8 @@ const Header = (): JSX.Element => {
         { link: { text: "Loot History", path: "/loothistory" }, permission: AccPermissions.DATA_VIEW },
         { elem: <span key="spacer3" className={styles.headerSpacer}></span> },
         { link: { text: "Professions", path: "/professions" } },
+        { elem: <span key="spacer4" className={styles.headerSpacer}></span> },
+        { link: { text: "Raid Planner", path: "/raid-planner" }, permission: AccPermissions.PLANNER_VIEW },
     ];
 
     const charButtons: JSX.Element[] = [];

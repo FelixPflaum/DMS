@@ -1,0 +1,141 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import ts from "typescript";
+
+const source = await readFile(new URL("../src/server/database/tableFunctions/planner.ts", import.meta.url), "utf8");
+const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+});
+const { deleteSetup, recordSetupAttendance, saveRaidPlayer, saveSetup, unlockSetup } = await import(
+    `data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`
+);
+
+const setup = { id: 1, revision: 1, title: "Guild raid", day: "2026-12-24", groupCount: 4, locked: 0 };
+const slot = {
+    setupId: 1,
+    position: 0,
+    playerId: 2,
+    characterId: "character-id",
+    name: "Rook",
+    classId: 1,
+    roles: "tank,dps",
+    mainName: null,
+    role: "tank",
+};
+
+function fixture(options = {}) {
+    const calls = [];
+    return {
+        calls,
+        conn: {
+            async execute(sql, params) {
+                calls.push({ sql, params });
+                if (!sql.startsWith("SELECT")) return [{ affectedRows: 1 }];
+                if (sql.includes("FROM planner_slots")) return [[slot]];
+                if (sql.includes("FROM planner_setups WHERE day")) return [options.otherSetup ? [{ id: 3 }] : []];
+                if (sql.includes("FROM planner_setups")) return [[{ ...setup, locked: options.locked ?? 0 }]];
+                if (sql.includes("FROM planner_players"))
+                    return [options.players ?? (options.rosterDeleted ? [] : [{ id: 2, revision: 1 }])];
+                if (sql.includes("FROM planner_characters")) return [options.characters ?? []];
+                if (sql.includes("FROM planner_days")) return [[{ day: setup.day }]];
+                if (sql.includes("FROM planner_attendance")) return [options.hasAttendance ? [{ playerId: 2 }] : []];
+                throw new Error(`Unexpected SQL: ${sql}`);
+            },
+        },
+    };
+}
+
+test("roster names are unique across mains and alts on create and edit, ignoring case", async () => {
+    const { conn, calls } = fixture({
+        players: [
+            { id: 2, revision: 1 },
+            { id: 3, revision: 1 },
+        ],
+        characters: [
+            { id: "main", playerId: 2, name: "Rook", classId: 1, roles: "tank", isMain: 1 },
+            { id: "alt", playerId: 2, name: "Finch", classId: 3, roles: "dps", isMain: 0 },
+            { id: "other", playerId: 3, name: "Crow", classId: 1, roles: "tank", isMain: 1 },
+        ],
+    });
+    const main = { id: "", name: "FINCH", classId: 1, roles: ["tank"], main: true };
+    const other = { ...main, id: "other", name: "Crow" };
+    await assert.rejects(saveRaidPlayer(conn, null, 0, [main]), /already in the roster/);
+    await assert.rejects(saveRaidPlayer(conn, 3, 1, [{ ...other, name: "rook" }]), /already in the roster/);
+    await assert.rejects(
+        saveRaidPlayer(conn, 3, 1, [other, { ...main, name: "crow", main: false }]),
+        /already in the roster/
+    );
+    assert.ok(calls.every(({ sql }) => sql.startsWith("SELECT")));
+    assert.equal(await saveRaidPlayer(conn, 3, 1, [other]), 3);
+});
+
+test("editing a date or title keeps the slot snapshot after roster deletion", async () => {
+    const { conn, calls } = fixture({ rosterDeleted: true });
+    await saveSetup(conn, setup.id, setup.revision, {
+        ...setup,
+        title: "Updated title",
+        createAttendanceDay: false,
+        slots: [{ position: 7, characterId: slot.characterId, role: slot.role }],
+    });
+    const savedSlot = calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_slots"));
+    assert.deepEqual(savedSlot.params, [1, 7, 2, slot.characterId, "Rook", 1, "tank,dps", null, "tank"]);
+    assert.ok(!calls.some(({ sql }) => sql.startsWith("INSERT INTO planner_days")));
+});
+
+test("recording a setup creates its attendance day, preserves notes, and locks it", async () => {
+    const { conn, calls } = fixture();
+    await recordSetupAttendance(conn, setup.id, setup.revision);
+    const writes = calls.filter(({ sql }) => !sql.startsWith("SELECT"));
+    assert.match(writes[0].sql, /^INSERT INTO planner_days/);
+    assert.deepEqual(writes[0].params, [setup.day]);
+    assert.match(writes[1].sql, /ON DUPLICATE KEY UPDATE status = 'attended', character_id = \?, character_name = \?$/);
+    assert.deepEqual(writes[1].params, [setup.day, slot.playerId, slot.characterId, slot.name, slot.characterId, slot.name]);
+    assert.match(writes[2].sql, /^UPDATE planner_setups SET locked = 1, revision = revision \+ 1/);
+});
+
+test("two characters from the same player cannot occupy slots in one setup", async () => {
+    const characters = [
+        { id: slot.characterId, playerId: 2, name: "Rook", classId: 1, roles: "tank,dps", isMain: 1 },
+        { id: "alt-id", playerId: 2, name: "Finch", classId: 3, roles: "dps", isMain: 0 },
+    ];
+    const { conn, calls } = fixture({ characters });
+    await assert.rejects(
+        saveSetup(conn, setup.id, setup.revision, {
+            ...setup,
+            createAttendanceDay: true,
+            slots: [
+                { position: 0, characterId: slot.characterId, role: "tank" },
+                { position: 1, characterId: "alt-id", role: "dps" },
+            ],
+        }),
+        /only one slot/i
+    );
+    assert.ok(calls.every(({ sql }) => sql.startsWith("SELECT")));
+});
+
+test("a locked setup cannot be deleted or recorded again and unlocking does not write attendance", async () => {
+    const { conn, calls } = fixture({ locked: 1 });
+    await assert.rejects(deleteSetup(conn, setup.id, setup.revision), /setup is locked/i);
+    await assert.rejects(recordSetupAttendance(conn, setup.id, setup.revision), /setup is locked/i);
+    await unlockSetup(conn, setup.id, setup.revision);
+    const writes = calls.filter(({ sql }) => !sql.startsWith("SELECT"));
+    assert.equal(writes.length, 1);
+    assert.match(writes[0].sql, /^UPDATE planner_setups SET locked = 0/);
+});
+
+test("setup deletion keeps shared or populated attendance days and removes an unused day", async () => {
+    const examples = [
+        { options: { otherSetup: true }, notice: /another setup/, deletesDay: false },
+        { options: { hasAttendance: true }, notice: /recorded attendance/, deletesDay: false },
+        { options: {}, notice: /empty attendance day was also deleted/, deletesDay: true },
+    ];
+    for (const { options, notice, deletesDay } of examples) {
+        const { conn, calls } = fixture(options);
+        assert.match(await deleteSetup(conn, setup.id, setup.revision), notice);
+        assert.equal(
+            calls.some(({ sql }) => sql.startsWith("DELETE FROM planner_days")),
+            deletesDay
+        );
+    }
+});
