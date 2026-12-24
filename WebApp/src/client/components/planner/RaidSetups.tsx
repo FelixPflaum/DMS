@@ -285,6 +285,17 @@ function RoleMenu({
     );
 }
 
+function absenceWarning(setup: RaidSetup, attendance: LivePlanner["attendance"]): string {
+    const day = attendance.get(setup.day);
+    if (!day) return "";
+    const names = setup.slots.flatMap(({ playerId, name }) => {
+        const entry = day.get(playerId);
+        if (entry?.status !== "absent") return [];
+        return [entry.note ? `${name} (${entry.note})` : name];
+    });
+    return names.length ? `Absent players in this setup: ${names.join(", ")}.` : "";
+}
+
 export default function RaidSetups({
     attendance,
     players,
@@ -354,19 +365,29 @@ export default function RaidSetups({
                 </div>
                 {setups.length ? (
                     <ul className={styles.setupList}>
-                        {setups.map((setup) => (
-                            <li key={setup.id}>
-                                <button type="button" disabled={busy} onClick={() => open(setup.id)}>
-                                    <time dateTime={setup.day}>{setup.day}</time>
-                                    <strong>{setup.title}</strong>
-                                    <span>
-                                        {setup.slots.filter((slot) => slot.position < benchStart).length}/
-                                        {setup.groupCount * 5} players
-                                    </span>
-                                    {setup.locked && <span>Locked</span>}
-                                </button>
-                            </li>
-                        ))}
+                        {setups.map((setup) => {
+                            const warning = absenceWarning(setup, attendance);
+                            return (
+                                <li key={setup.id}>
+                                    <button type="button" disabled={busy} onClick={() => open(setup.id)}>
+                                        <time dateTime={setup.day}>{setup.day}</time>
+                                        <strong>
+                                            {setup.title}
+                                            {warning && (
+                                                <span className={styles.setupAbsence}>
+                                                    <span aria-hidden="true">⚠︎</span> {warning}
+                                                </span>
+                                            )}
+                                        </strong>
+                                        <span>
+                                            {setup.slots.filter((slot) => slot.position < benchStart).length}/
+                                            {setup.groupCount * 5} players
+                                        </span>
+                                        {setup.locked && <span>Locked</span>}
+                                    </button>
+                                </li>
+                            );
+                        })}
                     </ul>
                 ) : (
                     <p>No raid setups yet.</p>
@@ -402,7 +423,7 @@ export default function RaidSetups({
             .filter((entry) => entry.status === "absent")
             .map((entry) => [entry.playerId, entry])
     );
-    const absentInSetup = slots.filter((slot) => absent.has(slot.playerId));
+    const warning = absenceWarning(selected, attendance);
 
     function startDrag(event: React.DragEvent, source: DragSource): void {
         if (!canEditSlots) {
@@ -697,17 +718,9 @@ export default function RaidSetups({
                         )
                     )}
                 </div>
-                {absentInSetup.length > 0 && (
+                {warning && (
                     <p className={styles.warning} role="status">
-                        Absent players in this setup:{" "}
-                        {absentInSetup
-                            .map((slot) =>
-                                absent.get(slot.playerId)?.note
-                                    ? `${slot.name} (${absent.get(slot.playerId)?.note})`
-                                    : slot.name
-                            )
-                            .join(", ")}
-                        .
+                        {warning}
                     </p>
                 )}
                 <div className={styles.raidGroups}>
