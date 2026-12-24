@@ -25,7 +25,8 @@ export function applyPlannerUpdate(data: LivePlanner, update: PlannerUpdate): Li
             (a, b) => b.day.localeCompare(a.day) || a.title.localeCompare(b.title) || b.id - a.id
         );
     if (deletedSetup) next.setups = data.setups.filter((item) => item.id !== deletedSetup);
-    if (day && !data.days.includes(day)) next.days = [...data.days, day].sort().reverse();
+    const addedDays = update.changes.addedDays ?? (day ? [day] : []);
+    if (addedDays.length) next.days = [...new Set([...data.days, ...addedDays])].sort().reverse();
     if (deletedDay) next.days = data.days.filter((item) => item !== deletedDay);
     if (attendance || clearedCell || deletedDay || deletedPlayer) {
         const byDay = new Map(data.attendance);

@@ -33,6 +33,10 @@ function fixture(options = {}) {
     return {
         calls,
         conn: {
+            async query(sql, params) {
+                calls.push({ sql, params });
+                return [{ affectedRows: 1 }];
+            },
             async execute(sql, params) {
                 calls.push({ sql, params });
                 if (!sql.startsWith("SELECT")) return [{ affectedRows: 1 }];
@@ -85,6 +89,17 @@ test("stale attendance edits cannot overwrite or clear a newer cell", async () =
     assert.ok(calls.every(({ sql }) => sql.startsWith("SELECT")));
 });
 
+test("adding several attendance days keeps existing entries and sorts unique dates newest first", () => {
+    const entry = { day: setup.day, playerId: 2, status: "absent", revision: 1 };
+    const data = indexPlanner({ revision: 1, players: [], days: [setup.day], attendance: [entry], setups: [] });
+    const next = applyPlannerUpdate(data, {
+        revision: 2,
+        changes: { addedDays: ["2026-12-20", setup.day, "2026-12-28", "2026-12-20"] },
+    });
+    assert.deepEqual(next.days, ["2026-12-28", setup.day, "2026-12-20"]);
+    assert.equal(next.attendance.get(setup.day).get(2), entry);
+});
+
 test("live batches apply once, detect gaps and preserve setup history across cascades", () => {
     const data = indexPlanner({ revision: 1, players: [{ id: 2 }], days: [], attendance: [], setups: [setup] });
     const entry = { day: setup.day, playerId: 2, status: "attended", revision: 2 };
@@ -123,7 +138,7 @@ test("recording a setup creates its attendance day, preserves notes, and locks i
     await recordSetupAttendance(conn, setup.id, setup.revision, 7);
     const writes = calls.filter(({ sql }) => !sql.startsWith("SELECT"));
     assert.match(writes[0].sql, /^INSERT INTO planner_days/);
-    assert.deepEqual(writes[0].params, [setup.day]);
+    assert.deepEqual(writes[0].params, [[[setup.day]]]);
     assert.match(
         writes[1].sql,
         /ON DUPLICATE KEY UPDATE status = 'attended', character_id = \?, character_name = \?, revision = \?$/

@@ -11,7 +11,7 @@ import { classData } from "@/shared/wow";
 import type { RequestAuth } from "../auth";
 import { publishPlannerUpdate, subscribePlanner } from "../plannerEvents";
 import {
-    addAttendanceDay,
+    addAttendanceDays,
     deleteAttendanceDay,
     deleteRaidPlayer,
     deleteSetup,
@@ -251,10 +251,11 @@ forExisting("/roster/delete", async (conn, id, revision, _nextRevision, user) =>
     return { changes: { deletedPlayer: id } };
 });
 
-write("/day/add", async (conn, { day }) => {
-    if (!isDay(day)) throw new PlannerError("Select a valid attendance date.");
-    await addAttendanceDay(conn, day);
-    return { changes: { day } };
+write("/day/add", async (conn, { day, days = [day] }) => {
+    if (!Array.isArray(days) || !days.length || !days.every(isDay)) throw new PlannerError("Select valid attendance dates.");
+    const addedDays = [...new Set(days)];
+    await addAttendanceDays(conn, addedDays);
+    return { changes: addedDays.length === 1 ? { day: addedDays[0] } : { addedDays } };
 });
 
 write("/day/delete", async (conn, { day }) => {

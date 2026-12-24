@@ -109,20 +109,29 @@
     background: #303942;
 }
 
-.attendanceTable th:first-child {
+.attendanceTable th:nth-child(-n + 3) {
     position: sticky;
     left: 0;
     z-index: 1;
     white-space: nowrap;
 }
 
+.attendanceTable th:nth-child(2) {
+    left: var(--attendance-left);
+}
+
+.attendanceTable th:nth-child(3) {
+    left: var(--bench-left);
+}
+
 .dateHeader {
     white-space: nowrap;
 }
 
-.dateHeader button {
-    display: block;
-    margin-top: 0.4rem;
+.deleteDay {
+    font: inherit;
+    vertical-align: baseline;
+    background: transparent;
 }
 
 .table .attendanceCell {
@@ -145,11 +154,14 @@
 
 .hasNote::after {
     content: "";
+    width: 0;
+    height: 0;
+    border-style: solid;
+    border-width: 0 1em 1em 0;
+    border-color: transparent #ca87ff transparent transparent;
+    right: 0;
+    top: 0;
     position: absolute;
-    inset: 0;
-    pointer-events: none;
-    border: 3px solid transparent;
-    border-image: repeating-linear-gradient(135deg, #ca87ff 0 4px, #713d9c 4px 8px) 1;
 }
 
 .cellButton,
@@ -173,11 +185,35 @@
 
 .noteTooltip {
     display: none;
-    padding: 0.3rem 0.5rem;
+    position: absolute;
+    bottom: 100%;
+    right: 0;
+    z-index: 2;
+    width: max-content;
+    pointer-events: none;
+    padding: 0.5rem;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
-    background: #3e2855;
-    max-width: 18rem;
+    background: #363636;
+    border-radius: 0.5em;
+    box-shadow: 0 0 0.25em #242424;
+    border: 1px solid #000;
+    max-width: min(18rem, 90vw);
+}
+
+@supports (anchor-scope: --note-cell) and (position-area: top) {
+    .hasNote {
+        anchor-name: --note-cell;
+        anchor-scope: --note-cell;
+    }
+
+    .noteTooltip {
+        position: fixed;
+        inset: auto;
+        position-anchor: --note-cell;
+        position-area: top;
+        position-try-fallbacks: flip-block;
+    }
 }
 
 .attendanceCell:hover .noteTooltip,
@@ -322,6 +358,95 @@ button.cellButton:not(:disabled),
     background: #000a;
 }
 
+.dialog:has(.calendar) {
+    width: min(24rem, calc(100vw - 3.5rem));
+}
+
+.calendar {
+    margin: 1rem 0 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+
+.monthNav,
+.calendarSummary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.monthGrid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.25rem;
+    text-align: center;
+    margin-top: 0.5rem;
+}
+
+.monthGrid span {
+    color: var(--planner-muted);
+    padding-bottom: 0.35rem;
+    font-size: 0.9rem;
+}
+
+.monthNav button,
+.monthGrid button,
+.calendarSummary button {
+    border: 1px solid transparent;
+    border-radius: 0.35rem;
+    background: #343c45;
+    padding: 0;
+    min-height: 2.4rem;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+
+.calendar .monthNav button[type="button"] {
+    width: 2.4rem;
+    font-size: 1.5rem;
+}
+
+.calendar .monthGrid button[aria-current="date"] {
+    border-color: #91c7ff;
+}
+
+.calendar .monthGrid button[aria-pressed="true"] {
+    background: #2565a5;
+    border-color: #91c7ff;
+    font-weight: 700;
+}
+
+.calendar button[type="button"]:enabled:hover {
+    border-color: #91c7ff;
+}
+
+.calendar .monthGrid button[disabled] {
+    color: #a4adb5;
+    background: #202428;
+    text-decoration: line-through;
+    cursor: default;
+}
+
+.calendarSummary {
+    margin: 0.75rem 0;
+    border-bottom: 1px solid var(--planner-line);
+    padding-bottom: 0.5rem;
+}
+
+.calendar .calendarSummary button[type="button"] {
+    padding: 0 0.75rem;
+    background: transparent;
+    color: #91c7ff;
+}
+
+.calendar .calendarSummary button:disabled,
+.calendar .monthNav button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
 .playerForm [role="alert"] {
     display: block;
     color: #ffabab;
@@ -368,16 +493,21 @@ button.cellButton:not(:disabled),
     position: absolute;
     top: 0;
     right: 0.4rem;
+    font-size: 1.25em;
+}
+
+.deleteDay,
+.removeCharacter {
     width: 1.75rem;
     height: 1.75rem;
     padding: 0;
     border: 0;
     color: #ff5252;
     font-weight: bold;
-    font-size: 1.25em;
     cursor: pointer;
 }
 
+.deleteDay:hover,
 .removeCharacter:hover {
     color: #ff9c9c;
     background: none;

@@ -168,8 +168,10 @@ export async function deleteRaidPlayer(conn: PoolConnection, id: number, revisio
     if (!result.affectedRows) throw new PlannerError("The roster player changed. Reload and try again.");
 }
 
-export async function addAttendanceDay(conn: PoolConnection, day: string): Promise<void> {
-    await conn.execute("INSERT INTO planner_days (day) VALUES (?) ON DUPLICATE KEY UPDATE day = day", [day]);
+export async function addAttendanceDays(conn: PoolConnection, days: string[]): Promise<void> {
+    await conn.query("INSERT INTO planner_days (day) VALUES ? ON DUPLICATE KEY UPDATE day = day", [
+        days.map((day) => [day]),
+    ]);
 }
 
 export async function deleteAttendanceDay(conn: PoolConnection, day: string): Promise<void> {
@@ -287,7 +289,7 @@ export async function saveSetup(
         );
         await conn.execute("DELETE FROM planner_slots WHERE setup_id = ?", [id]);
     }
-    if (input.createAttendanceDay) await addAttendanceDay(conn, day);
+    if (input.createAttendanceDay) await addAttendanceDays(conn, [day]);
     for (const slot of slots) {
         await conn.execute(
             `INSERT INTO planner_slots (setup_id, position, player_id, character_id, name, class_id, roles, main_name, role)
@@ -347,7 +349,7 @@ export async function recordSetupAttendance(
             );
         }
     }
-    await addAttendanceDay(conn, setup.day);
+    await addAttendanceDays(conn, [setup.day]);
     for (const slot of setup.slots) {
         await conn.execute(
             `INSERT INTO planner_attendance (day, player_id, status, character_id, character_name, note,revision)

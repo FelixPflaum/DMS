@@ -55,6 +55,7 @@ export type PlannerChanges = {
     player?: RaidPlayer;
     deletedPlayer?: number;
     day?: string;
+    addedDays?: string[];
     deletedDay?: string;
     attendance?: AttendanceEntry[];
     clearedCell?: { day: string; playerId: number };
