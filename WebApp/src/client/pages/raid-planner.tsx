@@ -22,7 +22,7 @@ export default function RaidPlannerPage(): JSX.Element {
     const admin = hasPermission(AccPermissions.ADMIN);
     const [section, setSection] = useState<(typeof sections)[number]>("Raid setups");
     const { data, status, receive } = usePlanner(canView);
-    const [suggestions, setSuggestions] = useState<string[]>([]);
+    const [suggestions, setSuggestions] = useState<ApiPlayerListRes["list"]>([]);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
@@ -33,7 +33,9 @@ export default function RaidPlannerPage(): JSX.Element {
         let active = true;
         apiGet<ApiPlayerListRes>("/api/players/list")
             .then((response) => {
-                if (active && !response.error) setSuggestions(response.list.map((entry) => entry.playerName).sort());
+                if (active && !response.error) {
+                    setSuggestions(response.list.sort((a, b) => a.playerName.localeCompare(b.playerName)));
+                }
             })
             .catch(() => {
                 if (active) setSuggestions([]);
@@ -43,7 +45,11 @@ export default function RaidPlannerPage(): JSX.Element {
         };
     }, [canSuggest]);
 
-    async function mutate(path: string, body: object): Promise<PlannerResponse | undefined> {
+    async function mutate(
+        path: string,
+        body: object,
+        onError: (message: string) => void = setError
+    ): Promise<PlannerResponse | undefined> {
         if (inFlight.current) return;
         inFlight.current = true;
         setBusy(true);
@@ -52,14 +58,14 @@ export default function RaidPlannerPage(): JSX.Element {
         try {
             const response = await apiPost<PlannerResponse>(baseUrl + path, body);
             if (response.error) {
-                setError(response.error);
+                onError(response.error);
                 return;
             }
             receive.current(response);
             setNotice(response.notice ?? "");
             return response;
         } catch {
-            setError("Could not save your changes. Reload the planner to check their status.");
+            onError("Could not save your changes. Reload the planner to check their status.");
         } finally {
             inFlight.current = false;
             setBusy(false);

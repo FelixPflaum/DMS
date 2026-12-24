@@ -58,6 +58,39 @@
     overflow: auto;
 }
 
+.rosterOverview {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.25rem;
+    margin-bottom: 0.75rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.sortHeader {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.sortHeader:hover,
+.sortHeader span {
+    color: #91c7ff;
+}
+
+.page .deletePlayer:enabled {
+    background: #ad3038;
+}
+
+.page .deletePlayer:enabled:hover {
+    background: #cc3943;
+    box-shadow: 0 0 0.3em #ff8585;
+}
+
 .table {
     border-collapse: separate;
     border-spacing: 0;
@@ -289,11 +322,85 @@ button.cellButton:not(:disabled),
     background: #000a;
 }
 
+.playerForm [role="alert"] {
+    display: block;
+    color: #ffabab;
+    overflow-wrap: anywhere;
+}
+
+.playerForm p[role="alert"] {
+    padding: 0.55rem 0.7rem;
+    background: #48232b;
+    border-left: 0.25rem solid #f78383;
+}
+
+.dialog .playerForm input[aria-invalid="true"] {
+    border-color: #ff8585;
+    background: #3b2329;
+}
+
+.addAltButton {
+    border: none;
+    cursor: pointer;
+    color: #33af19;
+    font-size: 1em;
+}
+
+.addAltButton:hover {
+    background: none;
+    color: #40c625;
+}
+
 .formFields,
 .characterEditor {
     display: grid;
     gap: 0.65rem;
-    margin-top: 0.75rem;
+    border-color: #66717e;
+}
+
+.characterEditor {
+    position: relative;
+    grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: 0.5rem;
+}
+
+.removeCharacter {
+    position: absolute;
+    top: 0;
+    right: 0.4rem;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 0;
+    color: #ff5252;
+    font-weight: bold;
+    font-size: 1.25em;
+    cursor: pointer;
+}
+
+.removeCharacter:hover {
+    color: #ff9c9c;
+    background: none;
+}
+
+.removeCharacter + label {
+    padding-right: 2rem;
+}
+
+.characterEditor > label,
+.characterEditor > .actions {
+    grid-column: 1 / -1;
+}
+
+.characterEditor > label {
+    display: grid;
+    grid-template-columns: subgrid;
+    align-items: center;
+    justify-items: start;
+}
+
+.characterEditor > label > [role="alert"] {
+    grid-column: 2;
 }
 
 .formFields textarea {

@@ -1,22 +1,83 @@
 import { useState } from "react";
-import type { RaidCharacter, RaidPlayer } from "@/shared/planner";
+import type { RaidCharacter, RaidPlayer, RaidRole } from "@/shared/planner";
+import type { ApiPlayerEntry } from "@/shared/types";
 import { raidRoles } from "@/shared/planner";
 import { ClassId, classData } from "@/shared/wow";
 import type { PlannerActions } from "./PlannerControls";
 import { CharacterLabel, mainName, PlannerDialog, roleLabels, RoleIcons } from "./PlannerControls";
 import styles from "../../styles/pagePlanner.module.css";
 
-type Props = PlannerActions & { players: RaidPlayer[]; suggestions: string[] };
+type Props = PlannerActions & { players: RaidPlayer[]; suggestions: Pick<ApiPlayerEntry, "playerName" | "classId">[] };
 type EditorCharacter = RaidCharacter & { key: number };
 type PlayerDraft = { id: number | null; revision: number; characters: EditorCharacter[]; nextKey: number };
+const columns = ["Player", "Character", "Roles", "Type"] as const;
+type SortColumn = (typeof columns)[number];
+
+function rosterRows(players: RaidPlayer[], column: SortColumn, descending: boolean) {
+    const rows = players.flatMap((player) => {
+        const owner = mainName(player);
+        return player.characters.map((character) => ({
+            player,
+            character,
+            rowSpan: 0,
+            Player: owner,
+            Character: character.name,
+            Roles: roleLabels[character.roles[0]],
+            Type: character.main ? "Main" : "Alt",
+        }));
+    });
+    rows.sort((a, b) => {
+        const order = a[column].localeCompare(b[column]);
+        if (order) return descending ? -order : order;
+        return (
+            a.Player.localeCompare(b.Player) ||
+            Number(b.character.main) - Number(a.character.main) ||
+            a.Character.localeCompare(b.Character)
+        );
+    });
+    let first = 0;
+    rows.forEach((row, index) => {
+        if (row.player.id !== rows[first].player.id) first = index;
+        rows[first].rowSpan++;
+    });
+    return rows;
+}
 
 function blankCharacter(key: number, main: boolean): EditorCharacter {
     return { key, id: "", name: "", classId: ClassId.WARRIOR, roles: [], main };
 }
 
-export default function Roster({ players, suggestions, canManage, busy, error: serverError, mutate }: Props): JSX.Element {
+function findDuplicateNames(players: RaidPlayer[], draft: PlayerDraft): Set<string> {
+    const taken = new Set<string>();
+    for (const player of players) {
+        if (player.id === draft.id) continue;
+        for (const character of player.characters) taken.add(character.name.trim().toLowerCase());
+    }
+    const duplicates = new Set<string>();
+    for (const character of draft.characters) {
+        const name = character.name.trim().toLowerCase();
+        if (!name) continue;
+        if (taken.has(name)) duplicates.add(name);
+        taken.add(name);
+    }
+    return duplicates;
+}
+
+function shortenName(fullName: string) {
+    if (fullName.length < 6) return fullName;
+    return fullName.split(" ")[0];
+}
+
+export default function Roster({ players, suggestions, canManage, busy, mutate }: Props): JSX.Element {
     const [draft, setDraft] = useState<PlayerDraft>();
     const [error, setError] = useState("");
+    const [sort, setSort] = useState<{ column: SortColumn; descending: boolean }>({ column: "Player", descending: false });
+    const rows = rosterRows(players, sort.column, sort.descending);
+    const counts = { tank: 0, heal: 0, dps: 0 };
+    for (const { character } of rows) {
+        if (character.main) counts[character.roles[0]]++;
+    }
+    const duplicates = draft && findDuplicateNames(players, draft);
     const stale =
         !!draft && draft.id !== null && players.find((player) => player.id === draft.id)?.revision !== draft.revision;
 
@@ -60,65 +121,94 @@ export default function Roster({ players, suggestions, canManage, busy, error: s
                     </button>
                 )}
             </div>
+            <div className={styles.rosterOverview}>
+                <strong>Players: {players.length}</strong>
+                <span>
+                    <RoleIcons roles={["tank"]} /> Tanks: {counts.tank}
+                </span>
+                <span>
+                    <RoleIcons roles={["heal"]} /> Healers: {counts.heal}
+                </span>
+                <span>
+                    <RoleIcons roles={["dps"]} /> DPS: {counts.dps}
+                </span>
+            </div>
             {players.length ? (
                 <div className={styles.tableScroll}>
                     <table className={styles.table}>
                         <thead>
                             <tr>
-                                <th>Player</th>
-                                <th>Character</th>
-                                <th>Roles</th>
-                                <th>Type</th>
+                                {columns.map((column) => (
+                                    <th
+                                        key={column}
+                                        scope="col"
+                                        aria-sort={
+                                            sort.column === column
+                                                ? sort.descending
+                                                    ? "descending"
+                                                    : "ascending"
+                                                : undefined
+                                        }
+                                    >
+                                        <button
+                                            type="button"
+                                            className={styles.sortHeader}
+                                            onClick={() =>
+                                                setSort({ column, descending: sort.column === column && !sort.descending })
+                                            }
+                                        >
+                                            {column}{" "}
+                                            <span aria-hidden="true">
+                                                {sort.column === column ? (sort.descending ? "↓" : "↑") : "↕"}
+                                            </span>
+                                        </button>
+                                    </th>
+                                ))}
                                 {canManage && <th>Actions</th>}
                             </tr>
                         </thead>
                         <tbody>
-                            {players.flatMap((player) =>
-                                player.characters.map((character, index) => (
-                                    <tr key={character.id}>
-                                        <th scope="row">{mainName(player)}</th>
-                                        <td>
-                                            <CharacterLabel name={character.name} classId={character.classId} />
+                            {rows.map(({ player, character, Player, Type, rowSpan }) => (
+                                <tr key={character.id}>
+                                    {rowSpan > 0 && <th rowSpan={rowSpan}>{shortenName(Player)}</th>}
+                                    <td>
+                                        <CharacterLabel name={character.name} classId={character.classId} />
+                                    </td>
+                                    <td>
+                                        <RoleIcons roles={character.roles} />
+                                    </td>
+                                    <td>{Type}</td>
+                                    {canManage && rowSpan > 0 && (
+                                        <td rowSpan={rowSpan}>
+                                            <div className={styles.actions}>
+                                                <button className="button" disabled={busy} onClick={() => open(player)}>
+                                                    Edit
+                                                </button>
+                                                {(character.main || rowSpan > 1) && (
+                                                    <button
+                                                        className={`button ${styles.deletePlayer}`}
+                                                        disabled={busy}
+                                                        onClick={() => {
+                                                            if (
+                                                                confirm(
+                                                                    `Delete ${mainName(player)} and their attendance entries?`
+                                                                )
+                                                            ) {
+                                                                mutate("/roster/delete", {
+                                                                    id: player.id,
+                                                                    revision: player.revision,
+                                                                });
+                                                            }
+                                                        }}
+                                                    >
+                                                        Delete
+                                                    </button>
+                                                )}
+                                            </div>
                                         </td>
-                                        <td>
-                                            <RoleIcons roles={character.roles} />
-                                        </td>
-                                        <td>{character.main ? "Main" : "Alt"}</td>
-                                        {canManage &&
-                                            (index === 0 ? (
-                                                <td rowSpan={player.characters.length}>
-                                                    <div className={styles.actions}>
-                                                        <button
-                                                            className="button"
-                                                            disabled={busy}
-                                                            onClick={() => open(player)}
-                                                        >
-                                                            Edit
-                                                        </button>
-                                                        <button
-                                                            className="button"
-                                                            disabled={busy}
-                                                            onClick={() => {
-                                                                if (
-                                                                    confirm(
-                                                                        `Delete ${mainName(player)} and their attendance entries?`
-                                                                    )
-                                                                ) {
-                                                                    mutate("/roster/delete", {
-                                                                        id: player.id,
-                                                                        revision: player.revision,
-                                                                    });
-                                                                }
-                                                            }}
-                                                        >
-                                                            Delete
-                                                        </button>
-                                                    </div>
-                                                </td>
-                                            ) : null)}
-                                    </tr>
-                                ))
-                            )}
+                                    )}
+                                </tr>
+                            ))}
                         </tbody>
                     </table>
                 </div>
@@ -131,34 +221,49 @@ export default function Roster({ players, suggestions, canManage, busy, error: s
                     close={() => !busy && setDraft(undefined)}
                 >
                     <form
+                        className={styles.playerForm}
                         onSubmit={async (event) => {
                             event.preventDefault();
-                            if (stale) return;
+                            if (stale || duplicates?.size) return;
+                            if (draft.characters.some((character) => !character.name.trim())) {
+                                setError("Enter a name for each character.");
+                                return;
+                            }
                             if (draft.characters.some((character) => !character.roles.length)) {
-                                setError("Select at least one role for each character.");
+                                setError("Select a main role for each character.");
                                 return;
                             }
                             const { id, revision, characters } = draft;
-                            if (await mutate("/roster/save", { id, revision, characters })) setDraft(undefined);
+                            setError("");
+                            if (await mutate("/roster/save", { id, revision, characters }, setError)) setDraft(undefined);
                         }}
                     >
                         {error && <p role="alert">{error}</p>}
-                        {serverError && <p role="alert">{serverError}</p>}
                         {stale && !busy && (
                             <p role="alert">
                                 This player was edited or deleted. Cancel and reopen the player to see the latest data.
                             </p>
                         )}
                         <datalist id="planner-loot-names">
-                            {suggestions.map((name) => (
-                                <option key={name} value={name} />
+                            {suggestions.map(({ playerName }) => (
+                                <option key={playerName} value={playerName} />
                             ))}
                         </datalist>
                         <fieldset className={styles.formFields} disabled={busy}>
-                            <legend>Characters</legend>
                             {draft.characters.map((character) => (
                                 <fieldset key={character.key} className={styles.characterEditor}>
                                     <legend>{character.main ? "Main" : "Alt"}</legend>
+                                    {draft.characters.length > 1 && (
+                                        <button
+                                            type="button"
+                                            className={styles.removeCharacter}
+                                            aria-label={`Remove character ${character.name.trim() || (character.main ? "Main" : "Alt")}`}
+                                            title="Remove character"
+                                            onClick={() => removeCharacter(character.key)}
+                                        >
+                                            ×
+                                        </button>
+                                    )}
                                     <label>
                                         Name{" "}
                                         <input
@@ -166,10 +271,20 @@ export default function Roster({ players, suggestions, canManage, busy, error: s
                                             maxLength={25}
                                             list="planner-loot-names"
                                             value={character.name}
-                                            onChange={(event) =>
-                                                changeCharacter(character.key, { name: event.target.value })
-                                            }
+                                            aria-invalid={duplicates?.has(character.name.trim().toLowerCase())}
+                                            onChange={(event) => {
+                                                const name = event.target.value;
+                                                const match = suggestions.find((entry) => entry.playerName === name);
+                                                changeCharacter(
+                                                    character.key,
+                                                    match ? { name, classId: match.classId } : { name }
+                                                );
+                                                setError("");
+                                            }}
                                         />
+                                        {duplicates?.has(character.name.trim().toLowerCase()) && (
+                                            <span role="alert"> This name is already in use.</span>
+                                        )}
                                     </label>
                                     <label>
                                         Class{" "}
@@ -186,23 +301,52 @@ export default function Roster({ players, suggestions, canManage, busy, error: s
                                             ))}
                                         </select>
                                     </label>
-                                    <div className={styles.actions}>
-                                        {raidRoles.map((role) => (
-                                            <label key={role}>
-                                                <input
-                                                    type="checkbox"
-                                                    checked={character.roles.includes(role)}
-                                                    onChange={(event) => {
-                                                        const roles = event.target.checked
-                                                            ? [...character.roles, role]
-                                                            : character.roles.filter((item) => item !== role);
-                                                        changeCharacter(character.key, { roles });
-                                                    }}
-                                                />{" "}
-                                                {roleLabels[role]}
-                                            </label>
-                                        ))}
-                                    </div>
+                                    <label>
+                                        Main role
+                                        <select
+                                            required
+                                            value={character.roles[0] ?? ""}
+                                            onChange={(event) => {
+                                                const mainRole = event.target.value as RaidRole;
+                                                const offspecs = character.roles
+                                                    .slice(1)
+                                                    .filter((role) => role !== mainRole);
+                                                changeCharacter(character.key, { roles: [mainRole, ...offspecs] });
+                                                setError("");
+                                            }}
+                                        >
+                                            <option value="" disabled>
+                                                Select role
+                                            </option>
+                                            {raidRoles.map((role) => (
+                                                <option key={role} value={role}>
+                                                    {roleLabels[role]}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                    {character.roles.length > 0 && (
+                                        <div className={styles.actions} role="group" aria-label="Offspec roles">
+                                            Offspecs
+                                            {raidRoles
+                                                .filter((role) => role !== character.roles[0])
+                                                .map((role) => (
+                                                    <label key={role}>
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={character.roles.includes(role)}
+                                                            onChange={(event) => {
+                                                                const roles = event.target.checked
+                                                                    ? [...character.roles, role]
+                                                                    : character.roles.filter((item) => item !== role);
+                                                                changeCharacter(character.key, { roles });
+                                                            }}
+                                                        />{" "}
+                                                        {roleLabels[role]}
+                                                    </label>
+                                                ))}
+                                        </div>
+                                    )}
                                     <div className={styles.actions}>
                                         <label>
                                             <input
@@ -213,22 +357,13 @@ export default function Roster({ players, suggestions, canManage, busy, error: s
                                             />{" "}
                                             Main character
                                         </label>
-                                        {draft.characters.length > 1 && (
-                                            <button
-                                                type="button"
-                                                className="button"
-                                                onClick={() => removeCharacter(character.key)}
-                                            >
-                                                Remove character
-                                            </button>
-                                        )}
                                     </div>
                                 </fieldset>
                             ))}
                             <div className={styles.actions}>
                                 <button
                                     type="button"
-                                    className="button"
+                                    className={styles.addAltButton}
                                     onClick={() =>
                                         setDraft({
                                             ...draft,
@@ -237,9 +372,11 @@ export default function Roster({ players, suggestions, canManage, busy, error: s
                                         })
                                     }
                                 >
-                                    Add alt
+                                    <span>+</span> Add character
                                 </button>
-                                <button className="button" type="submit" disabled={stale}>
+                            </div>
+                            <div className={styles.actions}>
+                                <button className="button" type="submit" disabled={stale || !!duplicates?.size}>
                                     Save player
                                 </button>
                                 <button className="button" type="button" onClick={() => setDraft(undefined)}>

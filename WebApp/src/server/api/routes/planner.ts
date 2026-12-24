@@ -6,6 +6,9 @@ import { attendanceStatuses, raidRoles } from "@/shared/planner";
 import type { AttendanceStatus, PlannerResult, RaidCharacter, RaidRole } from "@/shared/planner";
 import { Logger } from "@/server/Logger";
 import { getConnection } from "@/server/database/database";
+import { addAuditEntry } from "@/server/database/tableFunctions/audit";
+import { classData } from "@/shared/wow";
+import type { RequestAuth } from "../auth";
 import { publishPlannerUpdate, subscribePlanner } from "../plannerEvents";
 import {
     addAttendanceDay,
@@ -145,7 +148,7 @@ type Body = Record<string, unknown>;
 
 function write(
     path: string,
-    operation: (conn: PoolConnection, body: Body, revision: number) => Promise<Mutation>,
+    operation: (conn: PoolConnection, body: Body, revision: number, user: RequestAuth["user"]) => Promise<Mutation>,
     admin = false
 ): void {
     plannerRouter.post(path, async (req: Request, res: Response) => {
@@ -153,7 +156,7 @@ function write(
         if (!checkAuth(res, auth, admin ? AccPermissions.ADMIN : manage)) return;
         const body = req.body as Body | undefined;
         if (!body || typeof body !== "object" || Array.isArray(body)) return send400(res, "Invalid planner request.");
-        await transaction(res, (conn, revision) => operation(conn, body, revision));
+        await transaction(res, (conn, revision) => operation(conn, body, revision, auth.user));
     });
 }
 
@@ -179,35 +182,72 @@ plannerRouter.get("/events", async (req, res) => {
     await subscribePlanner(req, res);
 });
 
-write("/roster/save", async (conn, body) => {
+function describeCharacters(characters: RaidCharacter[]): string {
+    return characters
+        .map(({ main, name, classId, roles }) => {
+            const [primary, ...offspecs] = roles;
+            const extra = offspecs.length ? `, offspecs: ${offspecs.join(", ")}` : "";
+            return `${main ? "Main" : "Alt"}: ${name} (${classData[classId].name}, ${primary}${extra})`;
+        })
+        .join(" | ");
+}
+
+async function auditRoster(
+    conn: PoolConnection,
+    user: RequestAuth["user"],
+    id: number,
+    event: string,
+    info: string
+): Promise<void> {
+    const saved = await addAuditEntry(user.loginId, user.userName, event, `Roster player #${id} | ${info}`, conn);
+    if (!saved) throw new Error("Failed to record roster audit entry.");
+}
+
+write("/roster/save", async (conn, body, _nextRevision, user) => {
     const { id, revision } = version(body, true);
     if (!Array.isArray(body.characters) || !body.characters.length) throw new PlannerError("Add at least one character.");
     const characters = body.characters.map(parseCharacter);
     if (characters.filter((character) => character.main).length !== 1)
         throw new PlannerError("Select exactly one main character.");
+    const [previous] = id === null ? [] : await getPlayers(conn, id);
     const playerId = await saveRaidPlayer(conn, id, revision, characters);
     const [player] = await getPlayers(conn, playerId);
+    const details = describeCharacters(player.characters);
+    if (previous) {
+        const before = describeCharacters(previous.characters);
+        await auditRoster(conn, user, playerId, "Edited raid roster player", `Before: ${before} -> After: ${details}`);
+    } else {
+        await auditRoster(conn, user, playerId, "Added raid roster player", details);
+    }
     return { id: playerId, changes: { player } };
 });
 
 function forExisting(
     path: string,
-    operation: (conn: PoolConnection, id: number, revision: number, nextRevision: number) => Promise<Mutation>,
+    operation: (
+        conn: PoolConnection,
+        id: number,
+        revision: number,
+        nextRevision: number,
+        user: RequestAuth["user"]
+    ) => Promise<Mutation>,
     admin = false
 ): void {
     write(
         path,
-        (conn, body, nextRevision) => {
+        (conn, body, nextRevision, user) => {
             if (!isInteger(body.id, 1) || !isInteger(body.revision, 1))
                 throw new PlannerError("Invalid record or revision.");
-            return operation(conn, body.id, body.revision, nextRevision);
+            return operation(conn, body.id, body.revision, nextRevision, user);
         },
         admin
     );
 }
 
-forExisting("/roster/delete", async (conn, id, revision) => {
+forExisting("/roster/delete", async (conn, id, revision, _nextRevision, user) => {
+    const [player] = await getPlayers(conn, id);
     await deleteRaidPlayer(conn, id, revision);
+    await auditRoster(conn, user, id, "Deleted raid roster player", describeCharacters(player.characters));
     return { changes: { deletedPlayer: id } };
 });
 

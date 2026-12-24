@@ -10,6 +10,7 @@ export type RaidCharacter = {
     id: string;
     name: string;
     classId: ClassId;
+    /** The first role is required and is the main role. Remaining roles are optional offspecs. */
     roles: RaidRole[];
     main: boolean;
 };

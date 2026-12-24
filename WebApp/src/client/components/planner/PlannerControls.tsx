@@ -10,7 +10,7 @@ export type PlannerActions = {
     canManage: boolean;
     busy: boolean;
     error: string;
-    mutate: (path: string, body: object) => Promise<PlannerResponse | undefined>;
+    mutate: (path: string, body: object, onError?: (message: string) => void) => Promise<PlannerResponse | undefined>;
 };
 
 export const roleLabels: Record<RaidRole, string> = { tank: "Tank", dps: "DPS", heal: "Heal" };
@@ -27,13 +27,25 @@ export function localDay(): string {
 }
 
 export function RoleIcons({ roles }: { roles: RaidRole[] }): JSX.Element {
+    const [main, ...offspecs] = roles;
+    function icon(role: RaidRole): JSX.Element {
+        const label = role === main ? roleLabels[role] : `${roleLabels[role]} (offspec)`;
+        return (
+            <span key={role} role="img" className={styles[role]} aria-label={label} title={label}>
+                {roleIcons[role]}
+            </span>
+        );
+    }
     return (
         <span className={styles.roleIcons}>
-            {roles.map((role) => (
-                <span key={role} role="img" className={styles[role]} aria-label={roleLabels[role]} title={roleLabels[role]}>
-                    {roleIcons[role]}
+            {main && icon(main)}
+            {offspecs.length > 0 && (
+                <span className={styles.roleIcons}>
+                    {"("}
+                    {offspecs.map(icon)}
+                    {")"}
                 </span>
-            ))}
+            )}
         </span>
     );
 }
