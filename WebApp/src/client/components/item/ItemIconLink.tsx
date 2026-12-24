@@ -3,7 +3,13 @@ import { getItemData, getItemIconUrl, getItemInfoUrl } from "@/client/data/itemS
 
 const ItemIconLink = ({ itemId }: { itemId: number }): JSX.Element => {
     const itemData = getItemData(itemId);
-    if (!itemData) return <>Item {itemId}</>;
+    if (!itemData) {
+        return (
+            <a href={getItemInfoUrl(itemId)} target="_blank" className={`${styles.itemIconLink}`}>
+                <span>[Item {itemId}]</span>
+            </a>
+        );
+    }
 
     return (
         <a
