@@ -117,14 +117,13 @@ const ProfilePage = (): JSX.Element => {
                 return dt.toLocaleString();
             },
         },
-        //{ name: "GUID", dataKey: "guid" },
         {
             name: "Item",
             dataKey: "itemId",
             render: (rd) => <ItemIconLink itemId={rd.itemId}></ItemIconLink>,
         },
         { name: "Response", dataKey: "response", render: (rd) => <LootResponse dataText={rd.response}></LootResponse> },
-        { name: "GUID", dataKey: "guid" },
+        //{ name: "GUID", dataKey: "guid" },
     ];
 
     return (
