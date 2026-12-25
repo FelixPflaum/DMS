@@ -90,42 +90,6 @@ export const updateDatabase = async (
         newDbVersion = 7;
     }
 
-    if (dbVersion < 8) {
-        for (const table of ["planner_write_lock", "planner_attendance"]) {
-            const [columns] = await conn.query<RowDataPacket[]>(`SHOW COLUMNS FROM ${table} LIKE 'revision'`);
-            if (!columns.length) await conn.query(`ALTER TABLE ${table} ADD revision BIGINT UNSIGNED NOT NULL DEFAULT 1`);
-        }
-        newDbVersion = 8;
-    }
-
-    if (dbVersion < 9) {
-        const [columns] = await conn.query<RowDataPacket[]>("SHOW COLUMNS FROM planner_setups");
-        if (!columns.some((column) => column.Field === "discord_channel"))
-            await conn.query("ALTER TABLE planner_setups ADD discord_channel VARCHAR(41) NULL");
-        if (!columns.some((column) => column.Field === "discord_post_id"))
-            await conn.query("ALTER TABLE planner_setups ADD discord_post_id VARCHAR(20) NULL");
-        newDbVersion = 9;
-    }
-
-    if (dbVersion < 10) {
-        const [columns] = await conn.query<RowDataPacket[]>("SHOW COLUMNS FROM planner_setups LIKE 'discord_post_revision'");
-        if (!columns.length) await conn.query("ALTER TABLE planner_setups ADD discord_post_revision INT UNSIGNED NULL");
-        newDbVersion = 10;
-    }
-
-    if (dbVersion < 11) {
-        const [columns] = await conn.query<RowDataPacket[]>("SHOW COLUMNS FROM planner_players LIKE 'discord_id'");
-        if (!columns.length) await conn.query("ALTER TABLE planner_players ADD discord_id VARCHAR(20) NULL");
-        newDbVersion = 11;
-    }
-
-    if (dbVersion < 12) {
-        const [columns] = await conn.query<RowDataPacket[]>("SHOW COLUMNS FROM planner_setups LIKE 'start_time'");
-        // Existing posts used midnight in the host's time zone.
-        if (!columns.length) await conn.query("ALTER TABLE planner_setups ADD start_time TIME NOT NULL DEFAULT '00:00:00'");
-        newDbVersion = 12;
-    }
-
     if (dbVersion !== newDbVersion) {
         await conn.query("UPDATE settings SET svalue=? WHERE skey='database_version'", [newDbVersion]);
     }

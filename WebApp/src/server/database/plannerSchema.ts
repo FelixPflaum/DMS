@@ -1,12 +1,14 @@
 export const plannerTables = [
     // A shared row serializes planner writes, including decisions based on the absence of a date or setup.
     `CREATE TABLE IF NOT EXISTS planner_write_lock (
-        id TINYINT UNSIGNED PRIMARY KEY
+        id TINYINT UNSIGNED PRIMARY KEY,
+        revision BIGINT UNSIGNED NOT NULL DEFAULT 1
     ) ENGINE=InnoDB`,
     "INSERT IGNORE INTO planner_write_lock (id) VALUES (1)",
     `CREATE TABLE IF NOT EXISTS planner_players (
         id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-        revision INT UNSIGNED NOT NULL DEFAULT 1
+        revision INT UNSIGNED NOT NULL DEFAULT 1,
+        discord_id VARCHAR(20) NULL
     ) ENGINE=InnoDB`,
     `CREATE TABLE IF NOT EXISTS planner_characters (
         id CHAR(36) PRIMARY KEY,
@@ -27,6 +29,7 @@ export const plannerTables = [
         character_id CHAR(36),
         character_name VARCHAR(25),
         note TEXT NOT NULL,
+        revision BIGINT UNSIGNED NOT NULL DEFAULT 1,
         PRIMARY KEY (day, player_id),
         FOREIGN KEY (day) REFERENCES planner_days(day) ON DELETE CASCADE,
         FOREIGN KEY (player_id) REFERENCES planner_players(id) ON DELETE CASCADE
@@ -36,8 +39,12 @@ export const plannerTables = [
         revision INT UNSIGNED NOT NULL DEFAULT 1,
         title VARCHAR(120) NOT NULL,
         day DATE NOT NULL,
+        start_time TIME NOT NULL DEFAULT '00:00:00',
         group_count TINYINT UNSIGNED NOT NULL,
         locked BOOLEAN NOT NULL DEFAULT 0,
+        discord_channel VARCHAR(41) NULL,
+        discord_post_id VARCHAR(20) NULL,
+        discord_post_revision INT UNSIGNED NULL,
         INDEX (day)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
     `CREATE TABLE IF NOT EXISTS planner_slots (
