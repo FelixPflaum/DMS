@@ -101,25 +101,27 @@ export default function RaidPlannerPage(): JSX.Element {
 
     return (
         <div className={common.page}>
-            <h1 className="pageHeading">Raid Planner</h1>
-            <nav aria-label="Raid planner sections" className={common.tabs}>
-                {sections.map(({ path, name }) => (
-                    <button
-                        className="button"
-                        type="button"
-                        key={name}
-                        disabled={busy || !data}
-                        aria-current={section === path ? "page" : undefined}
-                        onClick={() => {
-                            if (section !== path || editor) navigate(`/raid-planner/${path}`);
-                            setError("");
-                            setNotice("");
-                        }}
-                    >
-                        {name}
-                    </button>
-                ))}
-            </nav>
+            <header className={common.pageHeader}>
+                <h1 className="pageHeading">Raid Planner</h1>
+                <nav aria-label="Raid planner sections" className={common.tabs}>
+                    {sections.map(({ path, name }) => (
+                        <button
+                            className="button"
+                            type="button"
+                            key={name}
+                            disabled={busy || !data}
+                            aria-current={section === path ? "page" : undefined}
+                            onClick={() => {
+                                if (section !== path || editor) navigate(`/raid-planner/${path}`);
+                                setError("");
+                                setNotice("");
+                            }}
+                        >
+                            {name}
+                        </button>
+                    ))}
+                </nav>
+            </header>
             {error && (
                 <p role="alert" className={common.error}>
                     {error}

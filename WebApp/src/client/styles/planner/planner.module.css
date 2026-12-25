@@ -5,12 +5,14 @@
     color-scheme: dark;
 }
 
+.pageHeader h1,
 .page h2,
 .page h4,
 .dialog h2 {
     margin: 0;
 }
 
+.pageHeader,
 .tabs,
 .toolbar,
 .actions {
@@ -20,7 +22,8 @@
     gap: 0.6rem;
 }
 
-.tabs {
+.pageHeader {
+    column-gap: 1.5rem;
     margin-bottom: 1.25rem;
     padding-bottom: 0.8rem;
     border-bottom: 1px solid var(--planner-line);
