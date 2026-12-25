@@ -547,10 +547,14 @@ write("/setup/slots", async (conn, body) => {
     return { changes: { setup } };
 });
 
-async function checkPostChannel(req: Request, key: string, conn: PoolConnection): Promise<void> {
+async function isChannelAllowed(key: string, conn: PoolConnection): Promise<boolean> {
     const setting = await getSetting(channelSetting, conn);
     if (setting.isError) throw new Error("Could not read planner channels.");
-    if (!setting.row?.svalue.split(",").includes(key)) throw new PlannerError("This Discord channel is not allowed.");
+    return setting.row?.svalue.split(",").includes(key) ?? false;
+}
+
+async function checkPostChannel(req: Request, key: string, conn: PoolConnection): Promise<void> {
+    if (!(await isChannelAllowed(key, conn))) throw new PlannerError("This Discord channel is not allowed.");
     if (!availableChannels(req)?.some((channel) => channelKey(channel) === key))
         throw new PlannerError("The Discord bot cannot post in this channel.");
 }
@@ -566,28 +570,22 @@ plannerRouter.post("/setup/post", async (req, res) => {
         try {
             const conn = await getConnection();
             let setup;
+            let allowed = false;
             try {
                 [setup] = await getSetups(conn, id);
                 if (!setup || setup.revision !== revision)
                     throw new PlannerError("The setup changed. Check the latest version and try again.");
                 if (!setup.discordChannel) throw new PlannerError("Select a Discord channel first.");
-                if (action !== "delete") await checkPostChannel(req, setup.discordChannel, conn);
+                if (action !== "delete") allowed = await isChannelAllowed(setup.discordChannel, conn);
             } finally {
                 conn.release();
             }
             const bot: Discordbot = req.app.locals.discordBot;
-            const postId = await bot.manageSetupPost(setup, action);
-            await transaction(res, async (connection) => {
-                return {
-                    changes: { setup: await saveDiscordPost(connection, setup, postId) },
-                    notice:
-                        action === "create"
-                            ? "Setup posted to Discord."
-                            : action === "update"
-                              ? "Discord post updated."
-                              : "Discord post deleted.",
-                };
-            });
+            const result = await bot.manageSetupPost(setup, action, allowed);
+            await transaction(res, async (connection) => ({
+                changes: { setup: await saveDiscordPost(connection, setup, result) },
+                notice: result.notice,
+            }));
         } catch (error) {
             if (error instanceof PlannerError || error instanceof SetupPostError) return send400(res, error.message);
             logger.logError("Failed to prepare Discord post.", error);

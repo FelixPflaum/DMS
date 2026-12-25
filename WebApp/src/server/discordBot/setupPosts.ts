@@ -53,46 +53,59 @@ export function setupEmbed(setup: RaidSetup, icons: SetupEmojis): APIEmbed {
     return { title, description, fields };
 }
 
+export type SetupPostResult = Pick<RaidSetup, "discordChannel" | "discordPostId"> & { notice: string };
+
 export async function manageSetupPost(
     client: Client,
     setup: RaidSetup,
     action: DiscordPostAction,
-    icons: SetupEmojis
-): Promise<string | null> {
+    preparePost: () => Promise<SetupEmojis>
+): Promise<SetupPostResult> {
     if (!client.isReady()) throw new SetupPostError("The Discord bot is offline.");
-    if (!setup.discordChannel) throw new SetupPostError("Select a Discord channel first.");
-    const [serverId, channelId] = setup.discordChannel.split(":");
-    const channel = client.guilds.cache.get(serverId)?.channels.cache.get(channelId);
-    if (!channel?.isSendable()) throw new SetupPostError("The Discord channel is unavailable.");
-    const postId = setup.discordPostId;
+    const { discordChannel, discordPostId: postId } = setup;
+    if (!discordChannel) throw new SetupPostError("Select a Discord channel first.");
+    if (action === "create" && postId) throw new SetupPostError("This setup already has a Discord post.");
+    if (action !== "create" && !postId) throw new SetupPostError("This setup has no Discord post.");
+
+    const missingChannel = {
+        discordChannel: action === "delete" ? discordChannel : null,
+        discordPostId: null,
+        notice: action === "delete" ? "Discord post link removed." : "Discord channel not found. Channel selection cleared.",
+    };
+    const [serverId, channelId] = discordChannel.split(":");
+    const guild = client.guilds.cache.get(serverId);
+    if (!guild) return missingChannel;
+    if (!guild.available) throw new SetupPostError("The Discord server is temporarily unavailable.");
     try {
-        if (action === "delete") {
-            if (!postId) throw new SetupPostError("This setup has no Discord post.");
-            await channel.messages.delete(postId);
-            return null;
+        // Fetch on a cache miss before deciding that a saved channel is gone.
+        const channel = await guild.channels.fetch(channelId);
+        if (!channel) return missingChannel;
+        if (!channel.isSendable()) {
+            if (action === "delete") return missingChannel;
+            throw new SetupPostError("The Discord bot cannot post in this channel.");
         }
+        if (action === "delete") {
+            await channel.messages.delete(postId!);
+            return { discordChannel, discordPostId: null, notice: "Discord post deleted." };
+        }
+        const icons = await preparePost();
         const message = { embeds: [setupEmbed(setup, icons)], allowedMentions: { parse: [] } };
         if (action === "create") {
-            if (postId) throw new SetupPostError("This setup already has a Discord post.");
             const sent = await channel.send({
                 ...message,
                 nonce: `rs:${setup.id}:${setup.revision}`,
                 enforceNonce: true,
             });
-            return sent.id;
+            return { discordChannel, discordPostId: sent.id, notice: "Setup posted to Discord." };
         }
-        if (!postId) throw new SetupPostError("This setup has no Discord post.");
-        // Clear the text of posts created before the embed format.
-        await channel.messages.edit(postId, { ...message, content: null });
-        return postId;
+        await channel.messages.edit(postId!, { ...message, content: null });
+        return { discordChannel, discordPostId: postId, notice: "Discord post updated." };
     } catch (error) {
         if (error instanceof SetupPostError) throw error;
-        if (error instanceof Error && "code" in error && error.code === 10008) {
-            // The message was already removed in Discord.
-            if (action === "delete") return null;
-            throw new SetupPostError(
-                "The message no longer exists. Use Delete Post to clear the link before posting again."
-            );
+        const code = error instanceof Error && "code" in error ? error.code : undefined;
+        if (code === 10003 || code === 10004) return missingChannel; // Unknown channel or guild
+        if ((code === 10008 && action !== "create") || (action === "delete" && (code === 50001 || code === 50013))) {
+            return { discordChannel, discordPostId: null, notice: "Discord post unavailable. Post link removed." };
         }
         throw new SetupPostError("Discord could not complete the request. Check the channel and bot permissions.");
     }

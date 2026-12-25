@@ -6,7 +6,8 @@ import { postableChannels } from "./channels";
 import { allowedMembers, serverRoles } from "./members";
 import type { PlannerDiscordRole, PlannerMember } from "@/shared/planner";
 import type { DiscordPostAction, PlannerChannel, RaidSetup } from "@/shared/planner";
-import { manageSetupPost, SetupPostError } from "./setupPosts";
+import { manageSetupPost, SetupPostError, type SetupPostResult } from "./setupPosts";
+import { channelKey } from "@/shared/planner";
 import { syncSetupEmojis } from "./setupEmojis";
 import type { SetupEmojis } from "./setupEmojis";
 
@@ -94,11 +95,15 @@ export class Discordbot {
         return this.setupEmojis;
     }
 
-    async manageSetupPost(setup: RaidSetup, action: DiscordPostAction): Promise<string | null> {
-        if (!this.client.isReady()) throw new SetupPostError("The Discord bot is offline.");
-        const icons = action === "delete" ? new Map() : await this.loadSetupEmojis();
-        if (!icons) throw new SetupPostError("Could not load Discord setup icons. Try again or check the bot logs.");
-        return manageSetupPost(this.client, setup, action, icons);
+    manageSetupPost(setup: RaidSetup, action: DiscordPostAction, allowed: boolean): Promise<SetupPostResult> {
+        return manageSetupPost(this.client, setup, action, async () => {
+            if (!allowed) throw new SetupPostError("This Discord channel is not allowed.");
+            if (!this.getPostableChannels()?.some((channel) => channelKey(channel) === setup.discordChannel))
+                throw new SetupPostError("The Discord bot cannot post in this channel.");
+            const icons = await this.loadSetupEmojis();
+            if (!icons) throw new SetupPostError("Could not load Discord setup icons. Try again or check the bot logs.");
+            return icons;
+        });
     }
 
     /**

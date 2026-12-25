@@ -36,7 +36,7 @@ const { indexPlanner, applyPlannerUpdate, setupSheetText, resolveMember, memberL
     await loadModule("../src/client/data/planner.ts");
 const { serverRoles, allowedMembers } = await loadModule("../src/server/discordBot/members.ts");
 const { postableChannels } = await loadModule("../src/server/discordBot/channels.ts");
-const { manageSetupPost, setupEmbed } = await loadModule("../src/server/discordBot/setupPosts.ts");
+const { manageSetupPost, setupEmbed, SetupPostError } = await loadModule("../src/server/discordBot/setupPosts.ts");
 const { syncSetupEmojis } = await loadModule("../src/server/discordBot/setupEmojis.ts");
 
 test("Discord role filters respect server pairs, page once per server and deduplicate accounts", async () => {
@@ -338,10 +338,10 @@ test("Discord posts use the saved destination, main group and bench, and suppres
             delete: async (id) => calls.push(id),
         },
     };
-    const guild = { channels: { cache: new Map([["222", channel]]) } };
+    const guild = { available: true, channels: { fetch: async (id) => (id === "222" ? channel : null) } };
     const client = { isReady: () => true, guilds: { cache: new Map([["111", guild]]) } };
     const raid = { ...setup, discordChannel: "111:222", slots: [slot, { ...slot, position: benchStart, name: "Finch" }] };
-    const id = await manageSetupPost(client, raid, "create", icons);
+    const { discordPostId: id } = await manageSetupPost(client, raid, "create", async () => icons);
     assert.equal(id, "998877665544332211");
     const [embed] = calls[0].embeds;
     assert.equal(embed.title, "Guild raid");
@@ -354,40 +354,90 @@ test("Discord posts use the saved destination, main group and bench, and suppres
     assert.deepEqual(embed.fields.at(-1), { name: "Bench:", value: "<:warrior:123> <:tank:456> Finch" });
     assert.deepEqual(calls[0].allowedMentions, { parse: [] });
     const posted = { ...raid, discordPostId: id, title: "@everyone" };
-    await assert.rejects(manageSetupPost(client, posted, "create", icons), /already/);
-    await assert.rejects(manageSetupPost(client, raid, "update", icons), /no Discord post/);
-    await assert.rejects(manageSetupPost(client, { ...raid, discordChannel: "444:222" }, "create", icons), /unavailable/);
-    assert.equal(await manageSetupPost(client, posted, "update", icons), id);
+    await assert.rejects(manageSetupPost(client, posted, "create", async () => icons), /already/);
+    await assert.rejects(manageSetupPost(client, raid, "update", async () => icons), /no Discord post/);
+
+    assert.equal((await manageSetupPost(client, posted, "update", async () => icons)).discordPostId, id);
     assert.deepEqual(calls[1], {
         id,
         message: { content: null, embeds: [{ ...embed, title: "@everyone" }], allowedMentions: { parse: [] } },
     });
-    assert.equal(await manageSetupPost(client, posted, "delete"), null);
+    assert.equal((await manageSetupPost(client, posted, "delete")).discordPostId, null);
     assert.equal(calls[2], id);
     channel.messages.delete = async () => {
         throw Object.assign(new Error(), { code: 10008 });
     };
-    assert.equal(await manageSetupPost(client, posted, "delete"), null);
+    assert.equal((await manageSetupPost(client, posted, "delete")).discordPostId, null);
     channel.messages.delete = async () => {
         throw new Error();
     };
     await assert.rejects(manageSetupPost(client, posted, "delete"), /Discord could not/);
 });
 
+test("missing Discord destinations and messages clear the correct saved fields", async () => {
+    const fail = (code) => async () => {
+        throw Object.assign(new Error(), { code });
+    };
+    const channel = {
+        isSendable: () => true,
+        send: fail(10003),
+        messages: { edit: fail(10008), delete: fail(50001) },
+    };
+    const guild = { available: true, channels: { fetch: async () => channel } };
+    const guilds = new Map([["111", guild]]);
+    const client = { isReady: () => true, guilds: { cache: guilds } };
+    const raid = { ...setup, discordChannel: "111:222", slots: [] };
+    const posted = { ...raid, discordPostId: "333", discordPostRevision: 1 };
+    async function run(current, action, expectedChannel) {
+        const result = await manageSetupPost(client, current, action, async () => icons);
+        const { conn, calls } = fixture();
+        const saved = await saveDiscordPost(conn, current, result);
+        assert.deepEqual(calls[0].params, [expectedChannel, null, null, 2, setup.id, 1]);
+        assert.equal(saved.discordChannel, expectedChannel);
+        assert.equal(saved.discordPostId, null);
+        assert.equal(saved.discordPostRevision, null);
+    }
+    await run(raid, "create", null);
+    await run(posted, "update", raid.discordChannel);
+    await run(posted, "delete", raid.discordChannel);
+    guild.channels.fetch = fail(10003);
+    await run(posted, "delete", raid.discordChannel);
+    await run(posted, "update", null);
+    guilds.clear();
+    await run(raid, "create", null);
+    await run(posted, "delete", raid.discordChannel);
+});
+
+test("temporary Discord failures and rejected posting permissions leave links intact", async () => {
+    const guild = { available: false, channels: { fetch: async () => ({ isSendable: () => true }) } };
+    const client = { isReady: () => true, guilds: { cache: new Map([["111", guild]]) } };
+    const posted = { ...setup, discordChannel: "111:222", discordPostId: "333", slots: [] };
+    await assert.rejects(manageSetupPost(client, posted, "delete"), /temporarily/);
+    guild.available = true;
+    const denied = async () => {
+        throw new SetupPostError("This Discord channel is not allowed.");
+    };
+    await assert.rejects(manageSetupPost(client, posted, "update", denied), /not allowed/);
+    await assert.rejects(manageSetupPost(client, { ...posted, discordPostId: null }, "create", denied), /not allowed/);
+    client.isReady = () => false;
+    await assert.rejects(manageSetupPost(client, posted, "delete"), /offline/);
+});
+
 test("Discord posts track the committed setup revision until edited, refreshed or removed", async () => {
     const { conn, calls } = fixture({ slots: [] });
-    const posted = await saveDiscordPost(conn, { ...setup, discordChannel: "111:222", slots: [] }, "333");
-    assert.deepEqual(calls[0].params, ["333", 2, 2, setup.id, 1]);
+    const link = { discordChannel: "111:222", discordPostId: "333" };
+    const posted = await saveDiscordPost(conn, { ...setup, slots: [] }, link);
+    assert.deepEqual(calls[0].params, ["111:222", "333", 2, 2, setup.id, 1]);
     assert.equal(posted.discordPostRevision, posted.revision);
     const edited = await editSetupGroups(fixture({ setup: posted, slots: [] }).conn, setup.id, 4, 5, []);
     assert.equal(edited.discordPostRevision, 2);
     assert.equal(edited.revision, 3);
-    const updated = await saveDiscordPost(conn, edited, "333");
+    const updated = await saveDiscordPost(conn, edited, link);
     assert.equal(updated.discordPostRevision, 4);
-    const deleted = await saveDiscordPost(conn, updated, null);
+    const deleted = await saveDiscordPost(conn, updated, { ...link, discordPostId: null });
     assert.equal(deleted.discordPostRevision, null);
     assert.equal(deleted.discordPostId, null);
-    assert.deepEqual(calls.at(-1).params, [null, null, 5, setup.id, 4]);
+    assert.deepEqual(calls.at(-1).params, ["111:222", null, null, 5, setup.id, 4]);
 });
 
 test("setup saves persist channels and cannot orphan an existing Discord post", async () => {

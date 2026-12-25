@@ -930,7 +930,7 @@ export default function RaidSetups({
                                     <button
                                         className="button"
                                         type="button"
-                                        disabled={!channels.has(selected.discordChannel)}
+                                        disabled={loading || !destinations?.botReady}
                                         onClick={() => post("update")}
                                     >
                                         Update Post
@@ -947,7 +947,7 @@ export default function RaidSetups({
                                 <button
                                     className="button"
                                     type="button"
-                                    disabled={!channels.has(selected.discordChannel)}
+                                    disabled={loading || !destinations?.botReady}
                                     onClick={() => post("create")}
                                 >
                                     Post setup

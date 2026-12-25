@@ -413,16 +413,20 @@ async function persistSetup(
     return { setupId, addedDays };
 }
 
-export async function saveDiscordPost(conn: PoolConnection, setup: RaidSetup, postId: string | null): Promise<RaidSetup> {
+export async function saveDiscordPost(
+    conn: PoolConnection,
+    setup: RaidSetup,
+    { discordChannel, discordPostId }: Pick<RaidSetup, "discordChannel" | "discordPostId">
+): Promise<RaidSetup> {
     const revision = setup.revision + 1;
-    const discordPostRevision = postId === null ? null : revision;
+    const discordPostRevision = discordPostId === null ? null : revision;
     const [result] = await conn.execute<ResultSetHeader>(
-        "UPDATE planner_setups SET discord_post_id = ?, discord_post_revision = ?, revision = ? WHERE id = ? AND revision = ?",
-        [postId, discordPostRevision, revision, setup.id, setup.revision]
+        "UPDATE planner_setups SET discord_channel = ?, discord_post_id = ?, discord_post_revision = ?, revision = ? WHERE id = ? AND revision = ?",
+        [discordChannel, discordPostId, discordPostRevision, revision, setup.id, setup.revision]
     );
     if (!result.affectedRows)
         throw new PlannerError("The setup changed while saving the Discord post. Reload to check its status.");
-    return { ...setup, discordPostId: postId, discordPostRevision, revision };
+    return { ...setup, discordChannel, discordPostId, discordPostRevision, revision };
 }
 
 export async function deleteSetup(
