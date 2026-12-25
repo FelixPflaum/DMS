@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useMemo, useEffect, useRef, useState } from "react";
 import { Navigate, useMatch, useNavigate, useParams } from "react-router-dom";
 import { AccPermissions } from "@/shared/permissions";
 import { usePlanner } from "../components/planner/usePlanner";
@@ -58,37 +58,45 @@ export default function RaidPlannerPage(): JSX.Element {
         };
     }, [canSuggest]);
 
-    async function mutate(
-        path: string,
-        body: object,
-        onError: (message: string) => void = setError
-    ): Promise<PlannerResponse | undefined> {
-        if (inFlight.current) return;
-        inFlight.current = true;
-        setBusy(true);
-        setError("");
-        setNotice("");
-        try {
-            const response = await apiPost<PlannerResponse>(baseUrl + path, body);
-            if (response.error) {
-                onError(response.error);
-                return;
+    const mutate = useCallback(
+        async (
+            path: string,
+            body: object,
+            onError: (message: string) => void = setError
+        ): Promise<PlannerResponse | undefined> => {
+            if (inFlight.current) return;
+            inFlight.current = true;
+            setBusy(true);
+            setError("");
+            setNotice("");
+            try {
+                const response = await apiPost<PlannerResponse>(baseUrl + path, body);
+                if (response.error) {
+                    onError(response.error);
+                    return;
+                }
+                receive.current(response);
+                setNotice(response.notice ?? "");
+                return response;
+            } catch {
+                onError("Could not save your changes. Reload the planner to check their status.");
+            } finally {
+                inFlight.current = false;
+                setBusy(false);
             }
-            receive.current(response);
-            setNotice(response.notice ?? "");
-            return response;
-        } catch {
-            onError("Could not save your changes. Reload the planner to check their status.");
-        } finally {
-            inFlight.current = false;
-            setBusy(false);
-        }
-    }
+        },
+        [receive]
+    );
+
+    const roster = data?.players;
+    const players = useMemo(
+        () => (roster ? [...roster].sort((a, b) => mainName(a).localeCompare(mainName(b))) : []),
+        [roster]
+    );
 
     if (!canView) return <p>You do not have permission to view the raid planner.</p>;
     if (!sections.some((tab) => tab.path === section) || (editor && !/^[1-9]\d*$/.test(editor.params.id ?? "")))
         return <Navigate to="/raid-planner/setups" replace />;
-    const players = data ? [...data.players].sort((a, b) => mainName(a).localeCompare(mainName(b))) : [];
     const actions = { canManage, busy, error, mutate };
 
     return (
@@ -133,7 +141,16 @@ export default function RaidPlannerPage(): JSX.Element {
             {data && section === "roster" && (
                 <Roster {...actions} directory={directory} players={players} suggestions={canSuggest ? suggestions : []} />
             )}
-            {data && section === "attendance" && <Attendance {...actions} {...data} players={players} />}
+            {data && section === "attendance" && (
+                <Attendance
+                    canManage={canManage}
+                    busy={busy}
+                    mutate={mutate}
+                    days={data.days}
+                    attendanceByPlayer={data.attendanceByPlayer}
+                    players={players}
+                />
+            )}
             {data && admin && section === "settings" && (
                 <PlannerSettings
                     defaultSetupTime={data.defaultSetupTime}

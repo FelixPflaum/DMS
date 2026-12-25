@@ -31,18 +31,53 @@ export function setupSheetText({ groupCount, slots }: RaidSetup): string {
 
 export type LivePlanner = Omit<PlannerData, "attendance"> & {
     attendance: Map<string, Map<number, AttendanceEntry>>;
+    attendanceByPlayer: Map<number, Map<string, AttendanceEntry>>;
     channelsRevision: number;
     rolesRevision: number;
 };
 
-export function indexPlanner(data: PlannerData): LivePlanner {
-    const attendance: LivePlanner["attendance"] = new Map();
-    for (const entry of data.attendance) {
-        const cells = attendance.get(entry.day) ?? new Map<number, AttendanceEntry>();
-        cells.set(entry.playerId, entry);
-        attendance.set(entry.day, cells);
+// Copy each affected row or column once per batch. Untouched maps keep their identity for React.memo.
+function copyIndex<K, V>(previous: Map<K, Map<V, AttendanceEntry>>) {
+    const index = new Map(previous);
+    function edit(key: K) {
+        const cells = index.get(key);
+        if (cells && cells !== previous.get(key)) return cells;
+        const copy = new Map(cells);
+        index.set(key, copy);
+        return copy;
     }
-    return { ...data, attendance, channelsRevision: data.revision, rolesRevision: data.revision };
+    return { index, edit };
+}
+
+function updateAttendance(
+    byDay: LivePlanner["attendance"],
+    byPlayer: LivePlanner["attendanceByPlayer"],
+    { attendance, clearedCell, deletedDay, deletedPlayer }: PlannerUpdate["changes"]
+) {
+    const days = copyIndex(byDay);
+    const players = copyIndex(byPlayer);
+    if (deletedDay) {
+        for (const id of days.index.get(deletedDay)?.keys() ?? []) players.edit(id).delete(deletedDay);
+        days.index.delete(deletedDay);
+    }
+    if (deletedPlayer) {
+        for (const date of players.index.get(deletedPlayer)?.keys() ?? []) days.edit(date).delete(deletedPlayer);
+        players.index.delete(deletedPlayer);
+    }
+    if (clearedCell) {
+        days.edit(clearedCell.day).delete(clearedCell.playerId);
+        players.edit(clearedCell.playerId).delete(clearedCell.day);
+    }
+    for (const entry of attendance ?? []) {
+        days.edit(entry.day).set(entry.playerId, entry);
+        players.edit(entry.playerId).set(entry.day, entry);
+    }
+    return { attendance: days.index, attendanceByPlayer: players.index };
+}
+
+export function indexPlanner(data: PlannerData): LivePlanner {
+    const indexes = updateAttendance(new Map(), new Map(), { attendance: data.attendance });
+    return { ...data, ...indexes, channelsRevision: data.revision, rolesRevision: data.revision };
 }
 
 // An undefined result signals a missed update and requires a fresh snapshot.
@@ -63,24 +98,11 @@ export function applyPlannerUpdate(data: LivePlanner, update: PlannerUpdate): Li
         );
     if (deletedSetup) next.setups = data.setups.filter((item) => item.id !== deletedSetup);
     const addedDays = update.changes.addedDays ?? (day ? [day] : []);
-    if (addedDays.length) next.days = [...new Set([...data.days, ...addedDays])].sort().reverse();
+    if (addedDays.some((date) => !data.days.includes(date)))
+        next.days = [...new Set([...data.days, ...addedDays])].sort().reverse();
     if (deletedDay) next.days = data.days.filter((item) => item !== deletedDay);
-    if (attendance || clearedCell || deletedDay || deletedPlayer) {
-        const byDay = new Map(data.attendance);
-        next.attendance = byDay;
-        const editDay = (date: string) => {
-            const cells = byDay.get(date);
-            if (cells && cells !== data.attendance.get(date)) return cells;
-            const copy = new Map(cells);
-            byDay.set(date, copy);
-            return copy;
-        };
-        if (deletedDay) byDay.delete(deletedDay);
-        if (deletedPlayer) {
-            for (const [date, cells] of byDay) if (cells.has(deletedPlayer)) editDay(date).delete(deletedPlayer);
-        }
-        if (clearedCell) editDay(clearedCell.day).delete(clearedCell.playerId);
-        for (const entry of attendance ?? []) editDay(entry.day).set(entry.playerId, entry);
+    if (attendance?.length || clearedCell || deletedDay || deletedPlayer) {
+        return { ...next, ...updateAttendance(data.attendance, data.attendanceByPlayer, update.changes) };
     }
     return next;
 }

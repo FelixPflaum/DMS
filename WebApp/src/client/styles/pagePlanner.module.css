@@ -54,6 +54,14 @@
     max-width: 100%;
 }
 
+.attendanceScroll {
+    min-width: 0;
+    border: 0;
+    padding: 0;
+    margin: 0;
+}
+
+.attendanceScroll,
 .tableScroll {
     overflow: auto;
 }

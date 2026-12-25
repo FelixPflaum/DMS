@@ -551,6 +551,36 @@ test("adding several attendance days keeps existing entries and sorts unique dat
     assert.equal(next.attendance.get(setup.day).get(2), entry);
 });
 
+test("live attendance edits replace only affected rows and keep both indexes consistent", () => {
+    const days = ["2027-01-02", "2027-01-01"];
+    const first = { day: days[0], playerId: 1, status: "attended" };
+    const second = { day: days[0], playerId: 2, status: "benched" };
+    const older = { ...first, day: days[1] };
+    const data = indexPlanner({ revision: 1, days, attendance: [first, second, older] });
+    const unrelated = applyPlannerUpdate(data, { revision: 2, changes: { channelsChanged: true } });
+    assert.equal(unrelated.attendanceByPlayer, data.attendanceByPlayer);
+    const changed = { ...first, note: "Late" };
+    const next = applyPlannerUpdate(unrelated, {
+        revision: 3,
+        changes: { day: days[0], attendance: [changed] },
+    });
+    assert.equal(next.days, days);
+    assert.equal(next.attendanceByPlayer.get(2), data.attendanceByPlayer.get(2));
+    assert.equal(next.attendance.get(days[1]), data.attendance.get(days[1]));
+    assert.equal(data.attendanceByPlayer.get(1).get(days[0]), first);
+    assert.equal(next.attendanceByPlayer.get(1).get(days[0]), changed);
+    assert.equal(next.attendance.get(days[0]).get(1), changed);
+    const cleared = applyPlannerUpdate(next, {
+        revision: 4,
+        changes: { clearedCell: { day: days[0], playerId: 1 } },
+    });
+    assert.equal(cleared.attendanceByPlayer.get(1).has(days[0]), false);
+    assert.equal(cleared.attendance.get(days[0]).has(1), false);
+    assert.equal(cleared.attendanceByPlayer.get(1).get(days[1]), older);
+    assert.equal(cleared.attendanceByPlayer.get(2), data.attendanceByPlayer.get(2));
+    assert.equal(next.attendanceByPlayer.get(1).get(days[0]), changed);
+});
+
 test("live batches apply once, detect gaps and preserve setup history across cascades", () => {
     const data = indexPlanner({ revision: 1, players: [{ id: 2 }], days: [], attendance: [], setups: [setup] });
     const entry = { day: setup.day, playerId: 2, status: "attended", revision: 2 };
@@ -563,11 +593,14 @@ test("live batches apply once, detect gaps and preserve setup history across cas
     assert.equal(applyPlannerUpdate(next, { ...update, revision: 4 }), undefined);
     const removed = applyPlannerUpdate(next, { revision: 3, changes: { deletedPlayer: 2 } });
     assert.equal(removed.attendance.get(setup.day).size, 0);
+    assert.equal(removed.attendanceByPlayer.has(2), false);
     assert.equal(removed.players.length, 0);
     assert.equal(next.attendance.get(setup.day).size, 1);
     const noDay = applyPlannerUpdate(next, { revision: 3, changes: { deletedDay: setup.day } });
     assert.equal(noDay.days.length, 0);
     assert.equal(noDay.attendance.size, 0);
+    assert.equal(noDay.attendanceByPlayer.get(2).has(setup.day), false);
+    assert.equal(next.attendanceByPlayer.get(2).get(setup.day), entry);
     assert.equal(noDay.setups[0].locked, true);
 });
 

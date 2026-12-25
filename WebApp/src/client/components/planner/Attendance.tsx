@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import AttendanceMenu from "./AttendanceMenu";
 import type { AttendanceCell } from "./AttendanceMenu";
 import type { AttendanceEntry, AttendanceStatus, RaidPlayer } from "@/shared/planner";
@@ -8,7 +8,8 @@ import { CharacterLabel, formatDayHeader, shortenName } from "./PlannerControls"
 import AddDayDialog from "./AddDayDialog";
 import styles from "../../styles/pagePlanner.module.css";
 
-type Props = PlannerActions & Pick<LivePlanner, "attendance" | "days" | "players">;
+type Props = Pick<PlannerActions, "canManage" | "busy" | "mutate"> &
+    Pick<LivePlanner, "attendanceByPlayer" | "days" | "players">;
 const statusNames: Record<AttendanceStatus, string> = {
     absent: "Absent",
     attended: "Attended",
@@ -21,38 +22,28 @@ function cellLabel(entry?: AttendanceEntry): string {
     return entry && entry.status !== "none" ? statusNames[entry.status] : "—";
 }
 
-function getAttendanceCounts(player: RaidPlayer, attendance: Map<string, Map<number, AttendanceEntry>>) {
+type RowProps = Pick<Props, "days" | "canManage"> & {
+    player: RaidPlayer;
+    entries?: ReadonlyMap<string, AttendanceEntry>;
+    onClick: (cell: AttendanceCell) => void;
+};
+
+function getAttendanceCounts(entries: RowProps["entries"]) {
     let total = 0;
     let benched = 0;
     let attended = 0;
-
-    for (const day of attendance.values()) {
-        const playerDayData = day.get(player.id);
-        if (playerDayData) {
-            const status = playerDayData.status;
-            if (status === "none") continue;
-            total++;
-            if (status == "attended") {
-                attended++;
-            } else if (status == "benched") {
-                benched++;
-            }
-        }
+    for (const { status } of entries?.values() ?? []) {
+        if (status === "none") continue;
+        total++;
+        if (status === "attended") attended++;
+        if (status === "benched") benched++;
     }
-
     return { total, attended, benched };
 }
 
-function makePlayerRow(
-    player: RaidPlayer,
-    days: string[],
-    attendance: Map<string, Map<number, AttendanceEntry>>,
-    canManage: boolean,
-    busy: boolean,
-    onClick: (cell: AttendanceCell) => void
-) {
+const AttendanceRow = memo(function AttendanceRow({ player, days, entries, canManage, onClick }: RowProps) {
     const main = player.characters.find((character) => character.main)!;
-    const attendanceCounts = getAttendanceCounts(player, attendance);
+    const attendanceCounts = getAttendanceCounts(entries);
     const percent = attendanceCounts.total
         ? Math.round(((attendanceCounts.attended + attendanceCounts.benched) / attendanceCounts.total) * 1000) / 10
         : 0;
@@ -71,7 +62,7 @@ function makePlayerRow(
     }
 
     return (
-        <tr key={player.id}>
+        <tr>
             <th scope="row">
                 <CharacterLabel name={shortenName(main.name)} classId={main.classId} />
             </th>
@@ -80,7 +71,7 @@ function makePlayerRow(
             </th>
             <th scope="row">{attendanceCounts.benched}</th>
             {days.map((date) => {
-                const entry = attendance.get(date)?.get(player.id);
+                const entry = entries?.get(date);
                 const status = entry?.status ?? "none";
                 const label = `${main.name}, ${date}, ${statusNames[status]}${entry?.characterName ? `, ${entry.characterName}` : ""}${entry?.note ? `, note: ${entry.note}` : ""}`;
                 const note = entry?.note;
@@ -93,7 +84,6 @@ function makePlayerRow(
                             <button
                                 className={styles.cellButton}
                                 type="button"
-                                disabled={busy}
                                 aria-label={label}
                                 aria-haspopup="dialog"
                                 onClick={(event) => {
@@ -123,9 +113,46 @@ function makePlayerRow(
             })}
         </tr>
     );
-}
+});
 
-export default function Attendance({ players, days, attendance, canManage, busy, mutate }: Props): JSX.Element {
+const AttendanceHeader = memo(function AttendanceHeader({
+    days,
+    canManage,
+    mutate,
+}: Pick<Props, "days" | "canManage" | "mutate">) {
+    return (
+        <thead>
+            <tr>
+                <th scope="col">Player</th>
+                <th scope="col">Attendance</th>
+                <th scope="col">Bench</th>
+                {days.map((date) => (
+                    <th key={date} scope="col" className={styles.dateHeader}>
+                        <time dateTime={date}>{formatDayHeader(date)}</time>
+                        {canManage && (
+                            <button
+                                type="button"
+                                className={styles.deleteDay}
+                                aria-label={`Delete attendance day ${date}`}
+                                onClick={() => {
+                                    if (
+                                        confirm(`Delete attendance for ${date}? All entries for this day will be removed.`)
+                                    ) {
+                                        mutate("/day/delete", { day: date });
+                                    }
+                                }}
+                            >
+                                ×
+                            </button>
+                        )}
+                    </th>
+                ))}
+            </tr>
+        </thead>
+    );
+});
+
+function Attendance({ players, days, attendanceByPlayer, canManage, busy, mutate }: Props): JSX.Element {
     const tableRef = useRef<HTMLTableElement>(null);
     const hasDays = days.length > 0;
     useLayoutEffect(() => {
@@ -150,7 +177,7 @@ export default function Attendance({ players, days, attendance, canManage, busy,
     const stale =
         !!cell &&
         (!days.includes(cell.day) ||
-            attendance.get(cell.day)?.get(cell.player.id)?.revision !== cell.entry?.revision ||
+            attendanceByPlayer.get(cell.player.id)?.get(cell.day)?.revision !== cell.entry?.revision ||
             players.find((player) => player.id === cell.player.id)?.revision !== cell.player.revision);
 
     return (
@@ -167,45 +194,24 @@ export default function Attendance({ players, days, attendance, canManage, busy,
                 <AddDayDialog days={days} busy={busy} mutate={mutate} close={() => setAddingDays(false)} />
             )}
             {hasDays ? (
-                <div className={styles.tableScroll}>
+                <fieldset disabled={busy} className={styles.attendanceScroll} aria-label="Attendance records">
                     <table ref={tableRef} className={`${styles.table} ${styles.attendanceTable}`}>
-                        <thead>
-                            <tr>
-                                <th scope="col">Player</th>
-                                <th scope="col">Attendance</th>
-                                <th scope="col">Bench</th>
-                                {days.map((date) => (
-                                    <th key={date} scope="col" className={styles.dateHeader}>
-                                        <time dateTime={date}>{formatDayHeader(date)}</time>
-                                        {canManage && (
-                                            <button
-                                                type="button"
-                                                className={styles.deleteDay}
-                                                disabled={busy}
-                                                aria-label={`Delete attendance day ${date}`}
-                                                onClick={() => {
-                                                    if (
-                                                        confirm(
-                                                            `Delete attendance for ${date}? All entries for this day will be removed.`
-                                                        )
-                                                    ) {
-                                                        mutate("/day/delete", { day: date });
-                                                    }
-                                                }}
-                                            >
-                                                ×
-                                            </button>
-                                        )}
-                                    </th>
-                                ))}
-                            </tr>
-                        </thead>
+                        <AttendanceHeader days={days} canManage={canManage} mutate={mutate} />
                         <tbody>
-                            {players.map((player) => makePlayerRow(player, days, attendance, canManage, busy, setCell))}
+                            {players.map((player) => (
+                                <AttendanceRow
+                                    key={player.id}
+                                    player={player}
+                                    days={days}
+                                    entries={attendanceByPlayer.get(player.id)}
+                                    canManage={canManage}
+                                    onClick={setCell}
+                                />
+                            ))}
                         </tbody>
                     </table>
                     {!players.length && <p>Add roster players to record attendance.</p>}
-                </div>
+                </fieldset>
             ) : (
                 <p>No attendance days yet.</p>
             )}
@@ -222,3 +228,5 @@ export default function Attendance({ players, days, attendance, canManage, busy,
         </section>
     );
 }
+
+export default memo(Attendance);
