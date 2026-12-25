@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { GROUP_SIZE, benchStart } from "@/shared/planner";
+import { GROUP_SIZE, BENCH_START } from "@/shared/planner";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/setups.module.css";
 
@@ -26,7 +26,7 @@ export default function SetupToolbar({
     const postWarning = discordWarning(selected, true);
 
     async function changeGroupCount(groupCount: number): Promise<void> {
-        const removed = slots.filter((slot) => slot.position >= groupCount * GROUP_SIZE && slot.position < benchStart);
+        const removed = slots.filter((slot) => slot.position >= groupCount * GROUP_SIZE && slot.position < BENCH_START);
         if (removed.length && !confirm("Remove characters from the groups being removed?")) return;
         await mutate("/setup/groups", {
             id: selected.id,

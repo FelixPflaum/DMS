@@ -19,7 +19,7 @@ async function moduleUrl(path) {
 const wowUrl = await moduleUrl("../src/shared/wow.ts");
 const sharedUrl = await moduleUrl("../src/shared/planner.ts");
 const { CharacterRole, characterSpecs } = await import(wowUrl);
-const { benchPositions, benchStart, characterRoles } = await import(sharedUrl);
+const { benchPositions, BENCH_START, characterRoles } = await import(sharedUrl);
 async function loadModule(path) {
     return import(await moduleUrl(path));
 }
@@ -165,7 +165,7 @@ test("sheet export keeps groups side by side, preserves empty cells and excludes
     const text = setupSheetText({
         groupCount: 3,
         slots: [
-            { position: benchStart, name: "Bench player" },
+            { position: BENCH_START, name: "Bench player" },
             { position: 14, name: "Last" },
             { position: 0, name: "First" },
             { position: 6, name: "Second" },
@@ -315,7 +315,7 @@ test("embed preserves slot order and selected spec, breaks group pairs and split
         { ...slot, position: 1, classId: 3, name: "Hawk", specId: 361 },
         slot,
     ];
-    const bench = Array.from({ length: 35 }, (_, i) => ({ ...slot, position: benchStart + i }));
+    const bench = Array.from({ length: 35 }, (_, i) => ({ ...slot, position: BENCH_START + i }));
     const { fields } = setupEmbed({ ...setup, groupCount: 3, slots: [...group, ...bench] }, icons);
     assert.deepEqual(
         fields.map((f) => f.name),
@@ -334,14 +334,14 @@ test("embed preserves slot order and selected spec, breaks group pairs and split
     assert.throws(
         () =>
             setupEmbed(
-                { ...setup, slots: Array.from({ length: 200 }, (_, i) => ({ ...slot, position: benchStart + i })) },
+                { ...setup, slots: Array.from({ length: 200 }, (_, i) => ({ ...slot, position: BENCH_START + i })) },
                 icons
             ),
         /embed limits/
     );
 });
 
-test("Discord posts mention only linked group and bench players on creation", async () => {
+test("Discord posts refresh linked player mentions on edits and only allow pings on creation", async () => {
     const calls = [];
     const channel = {
         isSendable: () => true,
@@ -356,7 +356,7 @@ test("Discord posts mention only linked group and bench players on creation", as
     };
     const guild = { available: true, channels: { fetch: async (id) => (id === "222" ? channel : null) } };
     const client = { isReady: () => true, guilds: { cache: new Map([["111", guild]]) } };
-    const raid = { ...setup, discordChannel: "111:222", slots: [slot, { ...slot, position: benchStart, name: "Finch" }] };
+    const raid = { ...setup, discordChannel: "111:222", slots: [slot, { ...slot, position: BENCH_START, name: "Finch" }] };
     const users = ["123456789012345678", "234567890123456789"];
     const { discordPostId: id } = await manageSetupPost(client, raid, "create", async () => icons, users);
     assert.equal(id, "998877665544332211");
@@ -375,13 +375,20 @@ test("Discord posts mention only linked group and bench players on creation", as
     await assert.rejects(manageSetupPost(client, posted, "create", async () => icons), /already/);
     await assert.rejects(manageSetupPost(client, raid, "update", async () => icons), /no Discord post/);
 
-    assert.equal((await manageSetupPost(client, posted, "update", async () => icons)).discordPostId, id);
+    const updatedUsers = [users[1], "345678901234567890"];
+    assert.equal((await manageSetupPost(client, posted, "update", async () => icons, updatedUsers)).discordPostId, id);
     assert.deepEqual(calls[1], {
         id,
-        message: { content: null, embeds: [{ ...embed, title: "@everyone" }], allowedMentions: { parse: [] } },
+        message: {
+            content: "<@234567890123456789> <@345678901234567890>",
+            embeds: [{ ...embed, title: "@everyone" }],
+            allowedMentions: { parse: [] },
+        },
     });
+    await manageSetupPost(client, posted, "update", async () => icons, []);
+    assert.equal(calls[2].message.content, null);
     assert.equal((await manageSetupPost(client, posted, "delete")).discordPostId, null);
-    assert.equal(calls[2], id);
+    assert.equal(calls[3], id);
     channel.messages.delete = async () => {
         throw Object.assign(new Error(), { code: 10008 });
     };
@@ -578,7 +585,7 @@ test("live attendance edits replace only affected rows and keep both indexes con
     const changed = { ...first, note: "Late" };
     const next = applyPlannerUpdate(unrelated, {
         revision: 3,
-        changes: { day: days[0], attendance: [changed] },
+        changes: { attendance: [changed] },
     });
     assert.equal(next.days, days);
     assert.equal(next.attendanceByPlayer.get(2), data.attendanceByPlayer.get(2));
@@ -600,7 +607,7 @@ test("live attendance edits replace only affected rows and keep both indexes con
 test("live batches apply once, detect gaps and preserve setup history across cascades", () => {
     const data = indexPlanner({ revision: 1, players: [{ id: 2 }], days: [], attendance: [], setups: [setup] });
     const entry = { day: setup.day, playerId: 2, status: "attended", revision: 2 };
-    const update = { revision: 2, changes: { day: setup.day, attendance: [entry], setup: { ...setup, locked: true } } };
+    const update = { revision: 2, changes: { addedDays: [setup.day], attendance: [entry], setup: { ...setup, locked: true } } };
     const next = applyPlannerUpdate(data, update);
     assert.equal(next.attendance.get(setup.day).get(2), entry);
     assert.equal(next.setups[0].locked, true);
@@ -638,7 +645,7 @@ test("live group changes retain concurrent assignments and remove only confirmed
         next.setups[0].slots.map((item) => item.characterId),
         [slot.characterId]
     );
-    assert.deepEqual(calls.find(({ sql }) => sql.startsWith("DELETE")).params, [setup.id, 15, benchStart]);
+    assert.deepEqual(calls.find(({ sql }) => sql.startsWith("DELETE")).params, [setup.id, 15, BENCH_START]);
     const expanded = await editSetupGroups(fixture().conn, setup.id, 4, 8, []);
     assert.equal(applyPlannerUpdate(viewer, { revision: 11, changes: { setup: expanded } }).setups[0].groupCount, 8);
 });
@@ -673,14 +680,14 @@ test("replacing a main with an alt on the bench clears the old slot in the same 
         ],
     });
     await editSetupSlots(conn, setup.id, [
-        { position: benchStart, before: null, after: { characterId: "alt", specId: 361 } },
+        { position: BENCH_START, before: null, after: { characterId: "alt", specId: 361 } },
         { position: 0, before: slot, after: null },
     ]);
     assert.deepEqual(calls.find(({ sql }) => sql.startsWith("DELETE FROM planner_slots")).params, [1, [0]]);
     const inserts = calls.filter(({ sql }) => sql.startsWith("INSERT INTO planner_slots"));
     assert.deepEqual(
         inserts.map(({ params }) => params.slice(1, 5)),
-        [[benchStart, 2, "alt", "Finch"]]
+        [[BENCH_START, 2, "alt", "Finch"]]
     );
 });
 
@@ -780,8 +787,8 @@ test("pool assignments use the main spec and replace a player's previous slot at
     const after = { characterId: "alt", specId: 201 };
     const before = { characterId: previous.characterId, specId: previous.specId };
     assert.deepEqual(assignCharacter(slots, choice, 2), [{ position: 2, before, after }]);
-    assert.deepEqual(assignCharacter(slots, choice, benchStart), [
-        { position: benchStart, before: null, after },
+    assert.deepEqual(assignCharacter(slots, choice, BENCH_START), [
+        { position: BENCH_START, before: null, after },
         { position: 2, before, after: null },
     ]);
     assert.deepEqual(changeSpec(previous, 161), {
@@ -793,7 +800,7 @@ test("dragging keeps the original source for conflict detection and ignores benc
     const source = clearSlot(0, slot);
     const slots = new Map([[0, { ...slot, specId: 161 }]]);
     assert.deepEqual(moveCharacter(slots, source, 0), []);
-    assert.deepEqual(moveCharacter(slots, clearSlot(benchStart, slot), benchStart + 1), []);
+    assert.deepEqual(moveCharacter(slots, clearSlot(BENCH_START, slot), BENCH_START + 1), []);
     assert.deepEqual(moveCharacter(slots, source, 1), [
         source,
         { position: 1, before: null, after: { characterId: slot.characterId, specId: slot.specId } },
@@ -843,8 +850,8 @@ test("editing a date or title keeps the slot snapshot after roster deletion", as
 });
 
 test("the bench exposes exactly one empty position after additions and removals", () => {
-    const first = { ...slot, position: benchStart };
-    const second = { ...slot, position: benchStart + 1 };
+    const first = { ...slot, position: BENCH_START };
+    const second = { ...slot, position: BENCH_START + 1 };
     assert.deepEqual(benchPositions([slot]), [40]);
     assert.deepEqual(benchPositions([first]), [40, 41]);
     assert.deepEqual(benchPositions([first, second]), [40, 41, 42]);
@@ -856,20 +863,20 @@ test("players can move to the bench and remain there when groups shrink", async 
     const { conn, calls } = fixture();
     await editSetupSlots(conn, setup.id, [
         { position: 0, before: slot, after: null },
-        { position: benchStart, before: null, after: slot },
+        { position: BENCH_START, before: null, after: slot },
     ]);
-    assert.equal(calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_slots")).params[1], benchStart);
-    const bench = { ...slot, position: benchStart };
+    assert.equal(calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_slots")).params[1], BENCH_START);
+    const bench = { ...slot, position: BENCH_START };
     const resized = await editSetupGroups(fixture({ slots: [bench] }).conn, setup.id, 4, 1, []);
-    assert.equal(resized.slots[0].position, benchStart);
+    assert.equal(resized.slots[0].position, BENCH_START);
     await assert.rejects(
-        editSetupSlots(conn, setup.id, [{ position: benchStart, before: null, after: slot }]),
+        editSetupSlots(conn, setup.id, [{ position: BENCH_START, before: null, after: slot }]),
         /only one slot/i
     );
 });
 
 test("setup bench attendance records Bench and clears any prior character", async () => {
-    const { conn, calls } = fixture({ slots: [{ ...slot, position: benchStart }] });
+    const { conn, calls } = fixture({ slots: [{ ...slot, position: BENCH_START }] });
     await recordSetupAttendance(conn, setup.id, setup.revision, 7);
     const write = calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_attendance"));
     assert.deepEqual(write.params, [setup.day, slot.playerId, "benched", null, null, 7, "benched", null, null, 7]);

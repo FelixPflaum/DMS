@@ -1,5 +1,5 @@
 import type { RaidSlot, SlotEdit } from "@/shared/planner";
-import { benchStart } from "@/shared/planner";
+import { BENCH_START } from "@/shared/planner";
 
 import type { PoolChoice } from "./types";
 
@@ -23,7 +23,7 @@ export function assignCharacter(slots: Slots, { character, previous }: PoolChoic
 
 // Use the original drag source so a concurrent edit there fails the server's before check.
 export function moveCharacter(slots: Slots, source: SlotEdit, position: number): SlotEdit[] {
-    if (source.position === position || (source.position >= benchStart && position >= benchStart)) return [];
+    if (source.position === position || (source.position >= BENCH_START && position >= BENCH_START)) return [];
     const target = clearSlot(position, slots.get(position));
     return [
         { ...source, after: target.before },

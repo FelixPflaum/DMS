@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import type { RaidSetup } from "@/shared/planner";
 import { MAX_SETUP_TITLE_LENGTH } from "@/shared/planner";
 import type { PlannerActions } from "../PlannerControls";
-import { formatDayHeader } from "../PlannerControls";
+import { formatDayHeader } from "../formatting";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/setups.module.css";
 

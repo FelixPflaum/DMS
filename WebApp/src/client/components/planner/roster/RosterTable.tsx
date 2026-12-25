@@ -1,8 +1,11 @@
+import SortHeader, { type SortState } from "../SortHeader";
+import { mainCharacter } from "@/shared/planner";
 import { useMemo, useState } from "react";
 import { memberLabel } from "../../../data/planner";
 import type { RaidPlayer } from "@/shared/planner";
 import type { CharacterSpec } from "@/shared/wow";
-import { ClassIcon, mainName, RoleIcon, shortenName, SpecIcon } from "../PlannerControls";
+import { ClassIcon, RoleIcon, SpecIcon } from "../PlannerControls";
+import { shortenName } from "../formatting";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/roster.module.css";
 import type { RosterProps } from "./types";
@@ -20,7 +23,7 @@ function RosterCharacter({ name, spec }: { name: string; spec: CharacterSpec }):
 }
 
 export default function RosterTable({ players, directory, canManage, busy, mutate, open }: Props): JSX.Element {
-    const [sort, setSort] = useState<{ column: SortColumn; descending: boolean }>({ column: "Player", descending: false });
+    const [sort, setSort] = useState<SortState<SortColumn>>({ column: "Player", descending: false });
     const members = useMemo(() => new Map(directory.data?.members.map((member) => [member.id, member])), [directory.data]);
     const rows = rosterRows(players, members, sort.column, sort.descending);
     return players.length ? (
@@ -31,31 +34,7 @@ export default function RosterTable({ players, directory, canManage, busy, mutat
                         {columns
                             .filter((column) => canManage || column !== "Discord")
                             .map((column) => (
-                                <th
-                                    key={column}
-                                    scope="col"
-                                    aria-sort={
-                                        sort.column === column ? (sort.descending ? "descending" : "ascending") : undefined
-                                    }
-                                >
-                                    <button
-                                        type="button"
-                                        className={common.sortHeader}
-                                        aria-label={column}
-                                        title={`Sort by ${column.toLowerCase()}`}
-                                        onClick={() =>
-                                            setSort({
-                                                column,
-                                                descending: sort.column === column && !sort.descending,
-                                            })
-                                        }
-                                    >
-                                        {column === "Class" ? "📜" : column}{" "}
-                                        <span aria-hidden="true">
-                                            {sort.column === column ? (sort.descending ? "↓" : "↑") : "↕"}
-                                        </span>
-                                    </button>
-                                </th>
+                                <SortHeader key={column} column={column} sort={sort} onChange={setSort} />
                             ))}
                         {canManage && <th>Actions</th>}
                     </tr>
@@ -113,7 +92,9 @@ export default function RosterTable({ players, directory, canManage, busy, mutat
                                                 disabled={busy}
                                                 onClick={() => {
                                                     if (
-                                                        confirm(`Delete ${mainName(player)} and their attendance entries?`)
+                                                        confirm(
+                                                            `Delete ${mainCharacter(player).name} and their attendance entries?`
+                                                        )
                                                     ) {
                                                         mutate("/roster/delete", {
                                                             id: player.id,

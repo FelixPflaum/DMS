@@ -85,7 +85,7 @@ export function indexPlanner(data: PlannerData): LivePlanner {
 export function applyPlannerUpdate(data: LivePlanner, update: PlannerUpdate): LivePlanner | undefined {
     if (update.revision <= data.revision) return data;
     if (update.revision !== data.revision + 1) return;
-    const { player, deletedPlayer, day, deletedDay, setup, deletedSetup, attendance, clearedCell } = update.changes;
+    const { player, deletedPlayer, addedDays, deletedDay, setup, deletedSetup, attendance, clearedCell } = update.changes;
     const next = { ...data, revision: update.revision };
     if (update.changes.defaultSetupTime) next.defaultSetupTime = update.changes.defaultSetupTime;
     if (update.changes.channelsChanged) next.channelsRevision = update.revision;
@@ -98,8 +98,7 @@ export function applyPlannerUpdate(data: LivePlanner, update: PlannerUpdate): Li
                 b.day.localeCompare(a.day) || b.time.localeCompare(a.time) || a.title.localeCompare(b.title) || b.id - a.id
         );
     if (deletedSetup) next.setups = data.setups.filter((item) => item.id !== deletedSetup);
-    const addedDays = update.changes.addedDays ?? (day ? [day] : []);
-    if (addedDays.some((date) => !data.days.includes(date)))
+    if (addedDays?.some((date) => !data.days.includes(date)))
         next.days = [...new Set([...data.days, ...addedDays])].sort().reverse();
     if (deletedDay) next.days = data.days.filter((item) => item !== deletedDay);
     if (attendance?.length || clearedCell || deletedDay || deletedPlayer) {

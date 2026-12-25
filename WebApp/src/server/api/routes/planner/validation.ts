@@ -4,8 +4,8 @@ import {
     MAX_CHARACTER_NAME_LENGTH,
     MAX_SETUP_TITLE_LENGTH,
     isDiscordPair,
-    benchStart,
-    maxSlotPosition,
+    BENCH_START,
+    MAX_SLOT_POSITION,
     specsById,
 } from "@/shared/planner";
 import type { RaidCharacter, SetupInput } from "@/shared/planner";
@@ -69,7 +69,7 @@ export function parseSetup(body: Partial<SetupInput>): SetupInput {
         !isInteger(groupCount, 1, MAX_GROUPS) ||
         typeof createAttendanceDay !== "boolean" ||
         !Array.isArray(slots) ||
-        slots.length > groupCount * GROUP_SIZE + maxSlotPosition + 1 - benchStart
+        slots.length > groupCount * GROUP_SIZE + MAX_SLOT_POSITION + 1 - BENCH_START
     ) {
         throw new PlannerError("Enter a title, a valid date, and between one and eight groups.");
     }
@@ -77,8 +77,8 @@ export function parseSetup(body: Partial<SetupInput>): SetupInput {
     for (const slot of slots) {
         if (
             !slot ||
-            !isInteger(slot.position, 0, maxSlotPosition) ||
-            (slot.position >= groupCount * GROUP_SIZE && slot.position < benchStart) ||
+            !isInteger(slot.position, 0, MAX_SLOT_POSITION) ||
+            (slot.position >= groupCount * GROUP_SIZE && slot.position < BENCH_START) ||
             !isCharacterId(slot.characterId) ||
             !isSpecId(slot.specId) ||
             positions.has(slot.position)

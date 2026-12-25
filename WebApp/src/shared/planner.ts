@@ -85,6 +85,11 @@ export type RaidCharacter = {
 };
 
 export type RaidPlayer = { id: number; revision: number; discordId: string | null; characters: RaidCharacter[] };
+
+export function mainCharacter(player: RaidPlayer): RaidCharacter {
+    return player.characters.find((character) => character.main)!;
+}
+
 export type AttendanceEntry = {
     revision: number;
     day: string;
@@ -105,21 +110,21 @@ export type RaidSlot = {
 };
 
 // Reserve all eight groups even when fewer are visible. Slot positions are unsigned TINYINTs.
-export const benchStart = MAX_GROUPS * GROUP_SIZE;
-export const maxSlotPosition = 255;
+export const BENCH_START = MAX_GROUPS * GROUP_SIZE;
+export const MAX_SLOT_POSITION = 255;
 
 export function benchPositions(slots: RaidSlot[]): number[] {
     const positions = slots
         .map((slot) => slot.position)
-        .filter((position) => position >= benchStart)
+        .filter((position) => position >= BENCH_START)
         .sort((a, b) => a - b);
     // Keep occupied positions stable for concurrent edits. Only the empty slot exists locally.
-    let empty = (positions.at(-1) ?? benchStart - 1) + 1;
-    if (empty > maxSlotPosition) {
-        empty = benchStart;
+    let empty = (positions.at(-1) ?? BENCH_START - 1) + 1;
+    if (empty > MAX_SLOT_POSITION) {
+        empty = BENCH_START;
         while (positions.includes(empty)) empty++;
     }
-    if (empty <= maxSlotPosition) positions.push(empty);
+    if (empty <= MAX_SLOT_POSITION) positions.push(empty);
     return positions;
 }
 
@@ -156,7 +161,6 @@ export type PlannerChanges = {
     rolesChanged?: boolean;
     player?: RaidPlayer;
     deletedPlayer?: number;
-    day?: string;
     addedDays?: string[];
     deletedDay?: string;
     attendance?: AttendanceEntry[];
@@ -165,7 +169,7 @@ export type PlannerChanges = {
     deletedSetup?: number;
 };
 export type PlannerUpdate = { revision: number; changes: PlannerChanges };
-export type PlannerResult = ApiResponse & PlannerUpdate & { id?: number; notice?: string };
+export type PlannerResult = ApiResponse & PlannerUpdate & { notice?: string };
 
 type ExistingRecord = { id: number; revision: number };
 type SavedRecord = ExistingRecord | { id: null; revision: 0 };
@@ -178,7 +182,7 @@ export type SetupInput = Pick<RaidSetup, "title" | "day" | "time" | "groupCount"
 export type PlannerRequests = {
     "/roster/save": SavedRecord & { characters: RaidCharacter[]; discordId?: string | null };
     "/roster/delete": ExistingRecord;
-    "/day/add": { days: string[] } | { day: string };
+    "/day/add": { days: string[] };
     "/day/delete": { day: string };
     "/attendance/save": Omit<AttendanceEntry, "characterName">;
     "/setup/save": SavedRecord & SetupInput;

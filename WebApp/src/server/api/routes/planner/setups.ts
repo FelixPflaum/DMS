@@ -1,5 +1,5 @@
 import type express from "express";
-import { GROUP_SIZE, MAX_GROUPS, maxSlotPosition } from "@/shared/planner";
+import { GROUP_SIZE, MAX_GROUPS, MAX_SLOT_POSITION } from "@/shared/planner";
 import type { Discordbot } from "@/server/discordBot/Discordbot";
 import { SetupPostError } from "@/server/discordBot/setupPosts";
 import type { SlotEdit } from "@/shared/planner";
@@ -57,7 +57,8 @@ export function registerSetups(plannerRouter: express.Router): void {
             !Array.isArray(edits) ||
             !isInteger(edits.length, 1, 2) ||
             edits.some(
-                (edit) => !isInteger(edit?.position, 0, maxSlotPosition) || !validSlot(edit.before) || !validSlot(edit.after)
+                (edit) =>
+                    !isInteger(edit?.position, 0, MAX_SLOT_POSITION) || !validSlot(edit.before) || !validSlot(edit.after)
             ) ||
             new Set(edits.map((edit) => edit.position)).size !== edits.length
         )
@@ -117,7 +118,7 @@ export function registerSetups(plannerRouter: express.Router): void {
         if (addedDays.length)
             await auditPlanner(conn, user, "Added attendance day", `${input.day} | Raid setup #${setupId}`);
         const [setup] = await getSetups(conn, setupId);
-        return { id: setupId, changes: { setup, day: input.createAttendanceDay ? setup.day : undefined } };
+        return { changes: { setup, addedDays } };
     });
 
     writeSetup(plannerRouter, "/setup/delete", async ({ conn, body, user }) => {
@@ -143,7 +144,7 @@ export function registerSetups(plannerRouter: express.Router): void {
                 id
             );
         }
-        return { changes: { setup, day: setup.day, attendance } };
+        return { changes: { setup, addedDays, attendance } };
     });
     writeSetup(
         plannerRouter,

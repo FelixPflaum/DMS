@@ -2,7 +2,8 @@ import { config } from "../../../config";
 import { useState } from "react";
 import { MAX_GROUPS, MAX_SETUP_TITLE_LENGTH } from "@/shared/planner";
 import type { PlannerActions } from "../PlannerControls";
-import { localDay, PlannerDialog } from "../PlannerControls";
+import { PlannerDialog } from "../PlannerControls";
+import { localDay } from "../formatting";
 import common from "@/client/styles/planner/planner.module.css";
 
 import { groupOptions, ChannelSelect } from "./SetupFields";
@@ -51,7 +52,7 @@ export default function NewSetupDialog({
                         },
                         setError
                     );
-                    if (result?.id) open(result.id);
+                    if (result?.changes.setup) open(result.changes.setup.id);
                 }}
             >
                 <div className={common.fieldGrid}>

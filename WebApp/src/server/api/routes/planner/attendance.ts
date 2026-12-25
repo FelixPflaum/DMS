@@ -13,12 +13,12 @@ import { auditPlanner, auditAttendanceChange } from "./audit";
 import { write } from "./transaction";
 
 export function registerAttendance(plannerRouter: express.Router): void {
-    write(plannerRouter, "/day/add", async ({ conn, body: { day, days = [day] }, user }) => {
+    write(plannerRouter, "/day/add", async ({ conn, body: { days }, user }) => {
         if (!Array.isArray(days) || !days.length || !days.every(isDay))
             throw new PlannerError("Select valid attendance dates.");
         const addedDays = await addAttendanceDays(conn, days);
         for (const date of addedDays) await auditPlanner(conn, user, "Added attendance day", date);
-        return { changes: addedDays.length === 1 ? { day: addedDays[0] } : { addedDays } };
+        return { changes: { addedDays } };
     });
 
     write(plannerRouter, "/day/delete", async ({ conn, body: { day }, user }) => {

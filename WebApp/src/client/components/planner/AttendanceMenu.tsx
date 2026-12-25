@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { MAX_NOTE_LENGTH } from "@/shared/planner";
+import { mainCharacter, MAX_NOTE_LENGTH } from "@/shared/planner";
 import type { AttendanceEntry, AttendanceStatus, RaidPlayer } from "@/shared/planner";
 import type { PlannerActions } from "./PlannerControls";
-import { CharacterLabel, mainName } from "./PlannerControls";
+import { CharacterLabel } from "./PlannerControls";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/attendance.module.css";
 
@@ -100,7 +100,7 @@ export default function AttendanceMenu({ cell, stale, busy, mutate, close }: Pro
             className={common.contextMenu}
             role="dialog"
             tabIndex={-1}
-            aria-label={`Attendance for ${mainName(player)} on ${day}`}
+            aria-label={`Attendance for ${mainCharacter(player).name} on ${day}`}
             onKeyDown={(event) => {
                 if (event.key !== "Escape" || busy) return;
                 if (choosing) setChoosing(false);

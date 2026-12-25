@@ -1,7 +1,7 @@
-import { getSpec } from "@/shared/planner";
+import { mainCharacter, getSpec } from "@/shared/planner";
 import { classData, type CharacterSpec } from "@/shared/wow";
 import type { PlannerMember, RaidPlayer, RaidCharacter } from "@/shared/planner";
-import { mainName, roleLabels } from "../PlannerControls";
+import { roleLabels } from "../formatting";
 
 export const columns = ["Player", "Class", "Character", "Role", "Offspecs", "Type", "Discord"] as const;
 
@@ -23,7 +23,7 @@ export function rosterRows(
     descending: boolean
 ): RosterRow[] {
     const rows = players.flatMap((player) => {
-        const owner = mainName(player);
+        const owner = mainCharacter(player).name;
         const member = player.discordId ? members.get(player.discordId) : undefined;
         return player.characters.map((character) => {
             const [mainSpec, ...offspecs] = character.specs.map(getSpec);

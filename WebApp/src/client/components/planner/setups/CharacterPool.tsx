@@ -1,9 +1,10 @@
 import type { CharacterRole } from "@/shared/wow";
 import { useState } from "react";
 import type { AttendanceEntry, RaidPlayer, RaidSlot } from "@/shared/planner";
-import { characterRoles, specRole, ROLE_ORDER } from "@/shared/planner";
+import { mainCharacter, characterRoles, specRole, ROLE_ORDER } from "@/shared/planner";
 import { classData } from "@/shared/wow";
-import { CharacterLabel, mainName, roleLabels } from "../PlannerControls";
+import { CharacterLabel } from "../PlannerControls";
+import { roleLabels } from "../formatting";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/setups.module.css";
 
@@ -97,7 +98,7 @@ export default function CharacterPool({
                                 name={character.name}
                                 specId={character.specs[0]}
                                 offspecs={character.specs.slice(1)}
-                                owner={character.main ? null : mainName(player)}
+                                owner={character.main ? null : mainCharacter(player).name}
                             />
                         );
                         return (

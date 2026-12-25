@@ -1,11 +1,11 @@
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
-import type { PlannerRequests, PlannerResult, RaidPlayer } from "@/shared/planner";
+import type { PlannerRequests, PlannerResult } from "@/shared/planner";
 import { getSpec } from "@/shared/planner";
-import { CharacterRole, type CharacterSpec } from "@/shared/wow";
+import { roleLabels } from "./formatting";
+import type { CharacterRole, CharacterSpec } from "@/shared/wow";
 import common from "@/client/styles/planner/planner.module.css";
 
-export type PlannerResponse = PlannerResult;
 export type PlannerActions = {
     canManage: boolean;
     busy: boolean;
@@ -13,37 +13,8 @@ export type PlannerActions = {
         path: Path,
         body: PlannerRequests[Path],
         onError?: (message: string) => void
-    ) => Promise<PlannerResponse | undefined>;
+    ) => Promise<PlannerResult | undefined>;
 };
-
-export const roleLabels: Record<CharacterRole, string> = {
-    [CharacterRole.Tank]: "Tank",
-    [CharacterRole.Heal]: "Heal",
-    [CharacterRole.Range]: "Ranged",
-    [CharacterRole.Melee]: "Melee",
-};
-
-export function shortenName(fullName: string): string {
-    if (fullName.length < 6) return fullName;
-    return fullName.split(" ")[0];
-}
-
-export function mainName(player: RaidPlayer): string {
-    return player.characters.find((character) => character.main)!.name;
-}
-
-const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: "short", timeZone: "UTC" });
-
-export function formatDayHeader(date: string): string {
-    const weekday = weekdayFormat.format(new Date(date)).replace(/\.$/, "");
-    const [year, month, day] = date.split("-");
-    return `${weekday}. ${day}.${month}.${year.slice(-2)}`;
-}
-
-export function localDay(): string {
-    const now = new Date();
-    return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
-}
 
 export function ClassIcon({ name }: { name: string }): JSX.Element {
     return (
@@ -69,21 +40,26 @@ export function CharacterLabel({
     specId,
     offspecs = [],
     owner,
-    multipleSpecs,
 }: {
     name: string;
     specId: number;
     offspecs?: number[];
     owner?: string | null;
-    multipleSpecs?: boolean;
 }): JSX.Element {
     const spec = getSpec(specId);
     return (
         <span className={common.character}>
             <SpecIcon spec={spec} />
             <span className={`${common.characterName} classId${spec.class}`}>{name}</span>
-            {offspecs.length > 0 && <>({offspecs.map((id) => id !== specId && <SpecIcon key={id} spec={getSpec(id)} />)})</>}
-            {multipleSpecs && <strong aria-label="Multiple specs">*</strong>}
+            {offspecs.length > 0 && (
+                <>
+                    (
+                    {offspecs.map((id) => (
+                        <SpecIcon key={id} spec={getSpec(id)} />
+                    ))}
+                    )
+                </>
+            )}
             {owner && (
                 <small className={common.altBadge} title="" data-main={owner} aria-label={`Alt of ${owner}`}>
                     Alt

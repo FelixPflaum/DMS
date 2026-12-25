@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { GROUP_SIZE, benchPositions, benchStart } from "@/shared/planner";
+import { GROUP_SIZE, benchPositions, BENCH_START } from "@/shared/planner";
 import type { PlannerActions } from "../PlannerControls";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/setups.module.css";
@@ -30,7 +30,7 @@ export default function SetupGroups({
     const bench = benchPositions(slots);
     const groupPositions = Array.from({ length: selected.groupCount * GROUP_SIZE }, (_, i) => i);
     function slotName(position: number): string {
-        return position >= benchStart
+        return position >= BENCH_START
             ? `Bench, slot ${bench.indexOf(position) + 1}`
             : `Group ${Math.floor(position / GROUP_SIZE) + 1}, slot ${(position % GROUP_SIZE) + 1}`;
     }

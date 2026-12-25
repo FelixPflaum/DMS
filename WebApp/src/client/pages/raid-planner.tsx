@@ -1,9 +1,10 @@
+import { mainCharacter } from "@/shared/planner";
 import common from "@/client/styles/planner/planner.module.css";
 import { useCallback, useMemo, useEffect, useRef, useState } from "react";
 import { Navigate, useMatch, useNavigate, useParams } from "react-router-dom";
 import { AccPermissions } from "@/shared/permissions";
 import { usePlanner } from "../components/planner/usePlanner";
-import type { PlannerRequests } from "@/shared/planner";
+import type { PlannerRequests, PlannerResult } from "@/shared/planner";
 import type { ApiPlayerListRes } from "@/shared/types";
 import { useAuthContext } from "../AuthProvider";
 import { apiGet, apiPost } from "../serverApi";
@@ -12,8 +13,6 @@ import Roster from "../components/planner/roster/Roster";
 import Attendance from "../components/planner/Attendance";
 import RaidSetups from "../components/planner/setups/RaidSetups";
 import PlannerSettings from "../components/planner/PlannerSettings";
-import type { PlannerResponse } from "../components/planner/PlannerControls";
-import { mainName } from "../components/planner/PlannerControls";
 
 const plannerSections = [
     { path: "setups", name: "Raid setups" },
@@ -64,14 +63,14 @@ export default function RaidPlannerPage(): JSX.Element {
             path: Path,
             body: PlannerRequests[Path],
             onError: (message: string) => void = setError
-        ): Promise<PlannerResponse | undefined> => {
+        ): Promise<PlannerResult | undefined> => {
             if (inFlight.current) return;
             inFlight.current = true;
             setBusy(true);
             setError("");
             setNotice("");
             try {
-                const response = await apiPost<PlannerResponse>(baseUrl + path, body);
+                const response = await apiPost<PlannerResult>(baseUrl + path, body);
                 if (response.error) {
                     onError(response.error);
                     return;
@@ -91,7 +90,7 @@ export default function RaidPlannerPage(): JSX.Element {
 
     const roster = data?.players;
     const players = useMemo(
-        () => (roster ? [...roster].sort((a, b) => mainName(a).localeCompare(mainName(b))) : []),
+        () => (roster ? [...roster].sort((a, b) => mainCharacter(a).name.localeCompare(mainCharacter(b).name)) : []),
         [roster]
     );
 

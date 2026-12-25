@@ -1,5 +1,5 @@
 import type { APIEmbed, APIEmbedField, Client } from "discord.js";
-import { benchStart, GROUP_SIZE, getSpec } from "@/shared/planner";
+import { BENCH_START, GROUP_SIZE, getSpec } from "@/shared/planner";
 import type { DiscordPostAction, RaidSetup, RaidSlot } from "@/shared/planner";
 import type { SetupEmojis } from "./setupEmojis";
 
@@ -22,7 +22,7 @@ export function setupEmbed(setup: RaidSetup, icons: SetupEmojis): APIEmbed {
         return `${specIcon} ${plainText(slot.name)}`;
     }
     for (const slot of [...setup.slots].sort((a, b) => a.position - b.position)) {
-        if (slot.position >= benchStart) bench.push(entry(slot));
+        if (slot.position >= BENCH_START) bench.push(entry(slot));
         else groups[Math.floor(slot.position / GROUP_SIZE)][slot.position % GROUP_SIZE] = entry(slot);
     }
     // Fill all three inline columns on every row, including the last, to keep widths consistent.
@@ -90,16 +90,13 @@ export async function manageSetupPost(
             return { discordChannel, discordPostId: null, notice: "Discord post deleted." };
         }
         const icons = await preparePost();
-        const message = { embeds: [setupEmbed(setup, icons)], allowedMentions: { parse: [] } };
-
-        // Add mentions for players in the setup
+        const embeds = [setupEmbed(setup, icons)];
         const content = mentionDiscordIds.map((id) => `<@${id}>`).join(" ");
         if (content.length > 2000 || mentionDiscordIds.length > 100)
             throw new SetupPostError("Too many players to mention in one Discord post. Reduce the bench.");
-
         if (action === "create") {
             const sent = await channel.send({
-                ...message,
+                embeds,
                 content: content || undefined,
                 allowedMentions: { parse: [], users: mentionDiscordIds },
                 nonce: `rs:${setup.id}:${setup.revision}`,
@@ -107,11 +104,7 @@ export async function manageSetupPost(
             });
             return { discordChannel, discordPostId: sent.id, notice: "Setup posted to Discord." };
         }
-        await channel.messages.edit(postId!, {
-            ...message,
-            content: content || undefined,
-            allowedMentions: { parse: [], users: mentionDiscordIds },
-        });
+        await channel.messages.edit(postId!, { embeds, content: content || null, allowedMentions: { parse: [] } });
         return { discordChannel, discordPostId: postId, notice: "Discord post updated." };
     } catch (error) {
         if (error instanceof SetupPostError) throw error;

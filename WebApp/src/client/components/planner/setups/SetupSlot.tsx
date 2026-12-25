@@ -1,6 +1,6 @@
 import { clearSlot } from "./setupEdits";
 import type { RaidCharacter, RaidSlot } from "@/shared/planner";
-import { benchStart } from "@/shared/planner";
+import { BENCH_START } from "@/shared/planner";
 import { CharacterLabel } from "../PlannerControls";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/setups.module.css";
@@ -43,8 +43,8 @@ export default function SetupSlot({
         <li
             className={absent ? styles.absentSlot : undefined}
             data-drop-target={hover === position ? true : undefined}
-            onDragOver={position < benchStart ? (event) => dragOver(event, position) : undefined}
-            onDrop={position < benchStart ? (event) => drop(event, position) : undefined}
+            onDragOver={position < BENCH_START ? (event) => dragOver(event, position) : undefined}
+            onDrop={position < BENCH_START ? (event) => drop(event, position) : undefined}
         >
             {editable && slot ? (
                 <button

@@ -61,7 +61,7 @@ export function registerRoster(plannerRouter: express.Router): void {
             } else {
                 await auditPlanner(conn, user, "Added raid roster player", `Roster player #${playerId} | ${details}`);
             }
-            return { id: playerId, changes: { player } };
+            return { changes: { player } };
         });
     });
     write(plannerRouter, "/roster/delete", async ({ conn, body, user }) => {

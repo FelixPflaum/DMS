@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { GROUP_SIZE, benchStart } from "@/shared/planner";
+import { GROUP_SIZE, BENCH_START } from "@/shared/planner";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/setups.module.css";
 
@@ -58,7 +58,7 @@ export default function SetupList({
                                         )}
                                     </strong>
                                     <span>
-                                        {setup.slots.filter((slot) => slot.position < benchStart).length}/
+                                        {setup.slots.filter((slot) => slot.position < BENCH_START).length}/
                                         {setup.groupCount * GROUP_SIZE} players
                                     </span>
                                     {setup.locked && <span>Locked</span>}

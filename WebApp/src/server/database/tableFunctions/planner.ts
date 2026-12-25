@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import { benchStart, DEFAULT_SETUP_TIME, GROUP_SIZE, normalizeCharacterName } from "@/shared/planner";
+import { BENCH_START, DEFAULT_SETUP_TIME, GROUP_SIZE, mainCharacter, normalizeCharacterName } from "@/shared/planner";
 import type { PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import type {
     AttendanceEntry,
@@ -277,7 +277,7 @@ export async function editSetupGroups(
     const [setup] = await getSetups(conn, id);
     if (!setup || setup.locked) throw new PlannerError("The setup was locked or deleted.");
     const limit = groupCount * GROUP_SIZE;
-    const affected = setup.slots.filter((slot) => slot.position >= limit && slot.position < benchStart);
+    const affected = setup.slots.filter((slot) => slot.position >= limit && slot.position < BENCH_START);
     if (
         setup.groupCount !== previousGroupCount ||
         affected.length !== removed.length ||
@@ -297,13 +297,13 @@ export async function editSetupGroups(
         await conn.execute("DELETE FROM planner_slots WHERE setup_id = ? AND position >= ? AND position < ?", [
             id,
             limit,
-            benchStart,
+            BENCH_START,
         ]);
     return {
         ...setup,
         revision: setup.revision + 1,
         groupCount,
-        slots: setup.slots.filter(({ position }) => position < limit || position >= benchStart),
+        slots: setup.slots.filter(({ position }) => position < limit || position >= BENCH_START),
     };
 }
 
@@ -315,7 +315,7 @@ export async function editSetupSlots(conn: PoolConnection, id: number, edits: Sl
     for (const { position, before, after } of edits) {
         const current = setup.slots.find((slot) => slot.position === position);
         if (
-            (position >= setup.groupCount * GROUP_SIZE && position < benchStart) ||
+            (position >= setup.groupCount * GROUP_SIZE && position < BENCH_START) ||
             current?.characterId !== before?.characterId ||
             current?.specId !== before?.specId
         )
@@ -368,7 +368,7 @@ async function persistSetup(
                 playerId: player.id,
                 name: character.name,
                 classId: character.classId,
-                mainName: character.main ? null : player.characters.find((item) => item.main)!.name,
+                mainName: character.main ? null : mainCharacter(player).name,
             };
         }
         if (seenPlayers.has(slot.playerId)) throw new PlannerError("A player can occupy only one slot.");
@@ -460,9 +460,7 @@ export async function recordSetupAttendance(
     const setup = await requireSetup(conn, id, revision);
     if (!setup.slots.length) throw new PlannerError("Add at least one character before recording attendance.");
     const players = await getPlayers(conn);
-    const playerNames = new Map(
-        players.map((player) => [player.id, player.characters.find((character) => character.main)!.name])
-    );
+    const playerNames = new Map(players.map((player) => [player.id, mainCharacter(player).name]));
     for (const slot of setup.slots) {
         if (!playerNames.has(slot.playerId)) {
             throw new PlannerError(
@@ -473,7 +471,7 @@ export async function recordSetupAttendance(
     const addedDays = await addAttendanceDays(conn, [setup.day]);
     const previous = addedDays.length ? [] : await getAttendance(conn, setup.day);
     for (const slot of setup.slots) {
-        const bench = slot.position >= benchStart;
+        const bench = slot.position >= BENCH_START;
         const values = [
             bench ? "benched" : "attended",
             bench ? null : slot.characterId,

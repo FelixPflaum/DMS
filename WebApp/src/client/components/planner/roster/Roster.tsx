@@ -1,8 +1,9 @@
 import type { CharacterRole } from "@/shared/wow";
-import { ROLE_ORDER, specRole } from "@/shared/planner";
+import { mainCharacter, ROLE_ORDER, specRole } from "@/shared/planner";
 import { useState } from "react";
 import type { RaidPlayer } from "@/shared/planner";
-import { RoleIcon, roleLabels } from "../PlannerControls";
+import { RoleIcon } from "../PlannerControls";
+import { roleLabels } from "../formatting";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/roster.module.css";
 import type { RosterProps } from "./types";
@@ -14,7 +15,7 @@ export default function Roster(props: RosterProps): JSX.Element {
     const { canManage, busy, directory, players } = props;
     const counts = new Map<CharacterRole, number>();
     for (const player of players) {
-        const main = player.characters.find((character) => character.main)!;
+        const main = mainCharacter(player);
         const role = specRole(main.specs[0]);
         counts.set(role, (counts.get(role) ?? 0) + 1);
     }

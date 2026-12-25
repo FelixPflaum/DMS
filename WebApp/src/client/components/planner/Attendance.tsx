@@ -1,12 +1,14 @@
+import SortHeader, { type SortState } from "./SortHeader";
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import AttendanceMenu from "./AttendanceMenu";
 import type { AttendanceCell } from "./AttendanceMenu";
 import type { AttendanceEntry, AttendanceStatus, RaidPlayer } from "@/shared/planner";
-import { getSpec } from "@/shared/planner";
+import { mainCharacter, getSpec } from "@/shared/planner";
 import { classData } from "@/shared/wow";
 import type { LivePlanner } from "../../data/planner";
 import type { PlannerActions } from "./PlannerControls";
-import { ClassIcon, formatDayHeader, shortenName } from "./PlannerControls";
+import { ClassIcon } from "./PlannerControls";
+import { formatDayHeader, shortenName } from "./formatting";
 import AddDayDialog from "./AddDayDialog";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/attendance.module.css";
@@ -26,10 +28,10 @@ function cellLabel(entry?: AttendanceEntry): string {
 }
 
 const sortableColumns = ["Class", "Player", "Attendance", "Bench"] as const;
-type Sort = { column: (typeof sortableColumns)[number]; descending: boolean };
+type Sort = SortState<(typeof sortableColumns)[number]>;
 
 function playerInfo(player: RaidPlayer) {
-    const main = player.characters.find((character) => character.main)!;
+    const main = mainCharacter(player);
     const classId = getSpec(main.specs[0]).class;
     return { player, name: main.name, classId, className: classData[classId].name };
 }
@@ -152,27 +154,9 @@ const AttendanceHeader = memo(function AttendanceHeader({
     return (
         <thead>
             <tr>
-                {sortableColumns.map((column) => {
-                    const active = sort.column === column;
-                    return (
-                        <th
-                            key={column}
-                            scope="col"
-                            aria-sort={active ? (sort.descending ? "descending" : "ascending") : undefined}
-                        >
-                            <button
-                                type="button"
-                                className={common.sortHeader}
-                                aria-label={column}
-                                title={`Sort by ${column.toLowerCase()}`}
-                                onClick={() => setSort({ column, descending: active && !sort.descending })}
-                            >
-                                {column === "Class" ? "📜" : column}{" "}
-                                <span aria-hidden="true">{active ? (sort.descending ? "↓" : "↑") : "↕"}</span>
-                            </button>
-                        </th>
-                    );
-                })}
+                {sortableColumns.map((column) => (
+                    <SortHeader key={column} column={column} sort={sort} onChange={setSort} />
+                ))}
                 {days.map((date) => (
                     <th key={date} scope="col" className={styles.dateHeader}>
                         <time dateTime={date}>{formatDayHeader(date)}</time>
