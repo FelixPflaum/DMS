@@ -2,7 +2,8 @@ import { useState } from "react";
 import { channelKey, roleKey } from "@/shared/planner";
 import { usePlannerChannels, usePlannerRoles } from "./usePlannerChannels";
 import type { PlannerActions } from "./PlannerControls";
-import styles from "../../styles/pagePlanner.module.css";
+import common from "@/client/styles/planner/planner.module.css";
+import styles from "@/client/styles/planner/plannerSettings.module.css";
 
 type Props = Pick<PlannerActions, "busy" | "mutate"> & { revision: number; rolesRevision: number; defaultSetupTime: string };
 
@@ -15,11 +16,12 @@ export default function PlannerSettings({ busy, mutate, revision, rolesRevision,
                 <h2>Raid setups</h2>
                 <form
                     key={defaultSetupTime}
-                    className={styles.toolbar}
+                    className={common.toolbar}
                     onSubmit={(event) => {
                         event.preventDefault();
                         const time = new FormData(event.currentTarget).get("time");
-                        if (time !== defaultSetupTime) mutate("/default-time", { time, previous: defaultSetupTime });
+                        if (typeof time === "string" && time !== defaultSetupTime)
+                            mutate("/default-time", { time, previous: defaultSetupTime });
                     }}
                 >
                     <label>
@@ -83,7 +85,7 @@ function DiscordSettings({ busy, mutate, kind, data, loading, error, reload }: S
                         const next = new Set(allowed);
                         if (remove) next.delete(key);
                         else next.add(key);
-                        mutate("/" + kind, { allowed: [...next], previous: [...allowed].join(",") });
+                        mutate(`/${kind}`, { allowed: [...next], previous: [...allowed].join(",") });
                     }}
                 >
                     {remove ? "Remove" : "Add"}
@@ -94,7 +96,7 @@ function DiscordSettings({ busy, mutate, kind, data, loading, error, reload }: S
 
     return (
         <section>
-            <div className={styles.toolbar}>
+            <div className={common.toolbar}>
                 <h2>Discord {kind}</h2>
                 <button className="button" type="button" disabled={busy || loading} onClick={reload}>
                     Refresh
@@ -108,14 +110,14 @@ function DiscordSettings({ busy, mutate, kind, data, loading, error, reload }: S
             </p>
             {loading && <p role="status">Loading {kind}…</p>}
             {error && (
-                <p role="alert" className={styles.warning}>
+                <p role="alert" className={common.warning}>
                     {error}
                 </p>
             )}
             {data && (
                 <>
                     {!data.botReady && (
-                        <p className={styles.warning}>The Discord bot is offline. Refresh when it reconnects.</p>
+                        <p className={common.warning}>The Discord bot is offline. Refresh when it reconnects.</p>
                     )}
                     <h3>Allowed {kind}</h3>
                     {allowed.size ? (
@@ -125,7 +127,7 @@ function DiscordSettings({ busy, mutate, kind, data, loading, error, reload }: S
                     )}
                     {data.botReady && (
                         <>
-                            <div className={styles.toolbar}>
+                            <div className={common.toolbar}>
                                 <h3>Available {kind}</h3>
                                 <input
                                     type="search"

@@ -1,17 +1,20 @@
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
-import type { PlannerResult, RaidPlayer, RaidRole } from "@/shared/planner";
+import type { PlannerRequests, PlannerResult, RaidPlayer, RaidRole } from "@/shared/planner";
 import { classIcons } from "@/shared/planner";
 import type { ClassId } from "@/shared/wow";
 import { classData } from "@/shared/wow";
-import styles from "../../styles/pagePlanner.module.css";
+import common from "@/client/styles/planner/planner.module.css";
 
 export type PlannerResponse = PlannerResult;
 export type PlannerActions = {
     canManage: boolean;
     busy: boolean;
-    error: string;
-    mutate: (path: string, body: object, onError?: (message: string) => void) => Promise<PlannerResponse | undefined>;
+    mutate: <Path extends keyof PlannerRequests>(
+        path: Path,
+        body: PlannerRequests[Path],
+        onError?: (message: string) => void
+    ) => Promise<PlannerResponse | undefined>;
 };
 
 export const roleLabels: Record<RaidRole, string> = { tank: "Tank", dps: "DPS", heal: "Heal" };
@@ -44,16 +47,16 @@ export function RoleIcons({ roles }: { roles: RaidRole[] }): JSX.Element {
     function icon(role: RaidRole): JSX.Element {
         const label = role === main ? roleLabels[role] : `${roleLabels[role]} (offspec)`;
         return (
-            <span key={role} role="img" className={styles[role]} aria-label={label} title={label}>
+            <span key={role} role="img" className={common[role]} aria-label={label} title={label}>
                 {roleIcons[role]}
             </span>
         );
     }
     return (
-        <span className={styles.roleIcons}>
+        <span className={common.roleIcons}>
             {main && icon(main)}
             {offspecs.length > 0 && (
-                <span className={styles.roleIcons}>
+                <span className={common.roleIcons}>
                     {"("}
                     {offspecs.map(icon)}
                     {")"}
@@ -78,22 +81,22 @@ export function CharacterLabel({
 }): JSX.Element {
     const className = classData[classId].name;
     return (
-        <span className={styles.character}>
+        <span className={common.character}>
             {classIcons.has(classId) ? (
                 <img src={`/img/classicons/class_${className.toLowerCase()}.jpg`} alt={className} title={className} />
             ) : (
-                <span className={`${styles.classFallback} classId${classId}`} title={className} aria-label={className}>
+                <span className={`${common.classFallback} classId${classId}`} title={className} aria-label={className}>
                     {className
                         .split(" ")
                         .map((word) => word[0])
                         .join("")}
                 </span>
             )}
-            <span className={`${styles.characterName} classId${classId}`}>{name}</span>
+            <span className={`${common.characterName} classId${classId}`}>{name}</span>
             {roles && <RoleIcons roles={roles} />}
             {multipleRoles && <strong aria-label="Multiple roles">*</strong>}
             {owner && (
-                <small className={styles.altBadge} title="" data-main={owner} aria-label={`Alt of ${owner}`}>
+                <small className={common.altBadge} title="" data-main={owner} aria-label={`Alt of ${owner}`}>
                     Alt
                 </small>
             )}
@@ -117,7 +120,7 @@ export function PlannerDialog({
     return (
         <dialog
             ref={ref}
-            className={styles.dialog}
+            className={common.dialog}
             aria-label={title}
             onCancel={(event) => {
                 event.preventDefault();

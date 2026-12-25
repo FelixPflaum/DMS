@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { MAX_NOTE_LENGTH } from "@/shared/planner";
 import type { AttendanceEntry, AttendanceStatus, RaidPlayer } from "@/shared/planner";
 import type { PlannerActions } from "./PlannerControls";
 import { CharacterLabel, mainName } from "./PlannerControls";
-import styles from "../../styles/pagePlanner.module.css";
+import common from "@/client/styles/planner/planner.module.css";
+import styles from "@/client/styles/planner/attendance.module.css";
 
 export type AttendanceCell = {
     anchor: HTMLButtonElement;
@@ -95,7 +97,7 @@ export default function AttendanceMenu({ cell, stale, busy, mutate, close }: Pro
     return (
         <div
             ref={menu}
-            className={styles.attendanceMenu}
+            className={common.contextMenu}
             role="dialog"
             tabIndex={-1}
             aria-label={`Attendance for ${mainName(player)} on ${day}`}
@@ -154,7 +156,7 @@ export default function AttendanceMenu({ cell, stale, busy, mutate, close }: Pro
                         aria-label="Note"
                         placeholder="Note…"
                         rows={3}
-                        maxLength={2000}
+                        maxLength={MAX_NOTE_LENGTH}
                         value={note}
                         readOnly={busy || stale}
                         onChange={(event) => setNote(event.target.value)}

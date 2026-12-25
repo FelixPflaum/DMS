@@ -38,6 +38,8 @@ const { serverRoles, allowedMembers } = await loadModule("../src/server/discordB
 const { postableChannels } = await loadModule("../src/server/discordBot/channels.ts");
 const { manageSetupPost, setupEmbed, SetupPostError } = await loadModule("../src/server/discordBot/setupPosts.ts");
 const { syncSetupEmojis } = await loadModule("../src/server/discordBot/setupEmojis.ts");
+const { clearSlot, assignCharacter, moveCharacter, changeRole } =
+    await loadModule("../src/client/components/planner/setups/setupEdits.ts");
 
 test("Discord role filters respect server pairs, page once per server and deduplicate accounts", async () => {
     const calls = [];
@@ -668,13 +670,38 @@ test("replacing a main with an alt on the bench clears the old slot in the same 
     );
 });
 
+test("pool assignments use the main role and replace a player's previous slot atomically", () => {
+    const previous = { ...slot, position: 2 };
+    const slots = new Map([[2, previous]]);
+    const choice = { character: { id: "alt", roles: ["heal", "dps"] }, previous };
+    const after = { characterId: "alt", role: "heal" };
+    const before = { characterId: previous.characterId, role: previous.role };
+    assert.deepEqual(assignCharacter(slots, choice, 2), [{ position: 2, before, after }]);
+    assert.deepEqual(assignCharacter(slots, choice, benchStart), [
+        { position: benchStart, before: null, after },
+        { position: 2, before, after: null },
+    ]);
+    assert.deepEqual(changeRole(previous, "dps"), {
+        position: 2, before, after: { ...before, role: "dps" },
+    });
+});
+
+test("dragging keeps the original source for conflict detection and ignores bench-to-bench moves", () => {
+    const source = clearSlot(0, slot);
+    const slots = new Map([[0, { ...slot, role: "dps" }]]);
+    assert.deepEqual(moveCharacter(slots, source, 0), []);
+    assert.deepEqual(moveCharacter(slots, clearSlot(benchStart, slot), benchStart + 1), []);
+    assert.deepEqual(moveCharacter(slots, source, 1), [
+        source,
+        { position: 1, before: null, after: { characterId: slot.characterId, role: slot.role } },
+    ]);
+});
+
 test("swapping slots writes both positions and preserves historical characters", async () => {
     const other = { ...slot, position: 1, playerId: 3, characterId: "other", name: "Other" };
     const { conn, calls } = fixture({ slots: [slot, other], rosterDeleted: true });
-    await editSetupSlots(conn, setup.id, [
-        { position: 0, before: slot, after: other },
-        { position: 1, before: other, after: slot },
-    ]);
+    const slots = new Map([[0, slot], [1, other]]);
+    await editSetupSlots(conn, setup.id, moveCharacter(slots, clearSlot(0, slot), 1));
     assert.deepEqual(calls.find(({ sql }) => sql.startsWith("DELETE FROM planner_slots")).params, [1, [0, 1]]);
     const inserts = calls.filter(({ sql }) => sql.startsWith("INSERT INTO planner_slots"));
     assert.deepEqual(

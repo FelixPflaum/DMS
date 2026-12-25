@@ -1,0 +1,143 @@
+@value character, contextMenu, table as sharedTable from "./planner.module.css";
+
+.attendanceScroll {
+    overflow: auto;
+    min-width: 0;
+    border: 0;
+    padding: 0;
+    margin: 0;
+}
+
+.attendanceTable th:nth-child(-n + 3) {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    white-space: nowrap;
+}
+
+.attendanceTable th .character {
+    flex-wrap: nowrap;
+    width: max-content;
+}
+
+.attendanceTable th:nth-child(2) {
+    left: var(--attendance-left);
+}
+
+.attendanceTable th:nth-child(3) {
+    left: var(--bench-left);
+}
+
+.dateHeader {
+    white-space: nowrap;
+}
+
+.deleteDay {
+    font: inherit;
+    vertical-align: baseline;
+    background: transparent;
+}
+
+.sharedTable .attendanceCell {
+    position: relative;
+    padding: 0;
+    min-width: 8rem;
+}
+
+div.contextMenu textarea {
+    resize: vertical;
+    background: #202428;
+}
+
+.contextMenu .clearStatus {
+    font-size: 0.85rem;
+    padding: 0.15rem;
+    background: transparent;
+}
+
+.contextMenu [role="alert"] {
+    color: #ffabab;
+}
+
+.contextMenu .absent,
+.attendanceCell.absent {
+    background: #852c36;
+}
+
+.contextMenu .attended,
+.attendanceCell.attended {
+    background: #236043;
+}
+
+.contextMenu .benched,
+.attendanceCell.benched {
+    background: linear-gradient(135deg, #236043 50%, #8b481a 50%);
+}
+
+.hasNote::after {
+    pointer-events: none;
+    content: "";
+    width: 0;
+    height: 0;
+    border-style: solid;
+    border-width: 0 1em 1em 0;
+    border-color: transparent #ca87ff transparent transparent;
+    right: 0;
+    top: 0;
+    position: absolute;
+}
+
+.attendanceCell .cellButton {
+    display: block;
+    width: 100%;
+    min-height: 2rem;
+    padding: 0.4rem;
+    text-align: center;
+    box-sizing: border-box;
+}
+
+.noteTooltip {
+    display: none;
+    position: absolute;
+    bottom: 100%;
+    right: 0;
+    z-index: 2;
+    width: max-content;
+    pointer-events: none;
+    padding: 0.5rem;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    background: #363636;
+    border-radius: 0.5em;
+    box-shadow: 0 0 0.25em #242424;
+    border: 1px solid #000;
+    max-width: min(18rem, 90vw);
+}
+
+@supports (anchor-scope: --note-cell) and (position-area: top) {
+    .hasNote {
+        anchor-name: --note-cell;
+        anchor-scope: --note-cell;
+    }
+
+    .noteTooltip {
+        position: fixed;
+        inset: auto;
+        position-anchor: --note-cell;
+        position-area: top;
+        position-try-fallbacks: flip-block;
+    }
+}
+
+.attendanceCell:hover .noteTooltip,
+.attendanceCell:focus-within .noteTooltip {
+    display: block;
+}
+
+section:has(> .contextMenu) .attendanceCell .noteTooltip {
+    display: none;
+}
+
+button.cellButton:not(:disabled) {
+    cursor: pointer;
+}

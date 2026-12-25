@@ -1,0 +1,263 @@
+@value character, characterName, contextMenu from "./planner.module.css";
+
+.setupEditor {
+    max-width: 72rem;
+}
+
+.setupHeader h2 {
+    overflow-wrap: anywhere;
+}
+
+.setupHeader time {
+    color: var(--planner-muted);
+    white-space: nowrap;
+}
+
+.setupIcon {
+    display: grid;
+    place-items: center;
+    padding: 0.3rem;
+    border: 0;
+    border-radius: 0.25rem;
+    color: inherit;
+    background: transparent;
+    cursor: pointer;
+}
+
+.setupIcon:enabled:hover,
+.setupIcon:focus-visible {
+    background: #264365;
+    color: #91c7ff;
+}
+
+.setupIcon svg {
+    width: 1.25rem;
+    height: 1.25rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.setupList {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    max-width: 56rem;
+}
+
+.setupList button {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 1rem;
+    width: 100%;
+    padding: 0.75rem;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+    background: var(--planner-panel);
+    border: 0;
+    border-bottom: 1px solid var(--planner-line);
+    cursor: pointer;
+}
+
+.setupList button:hover,
+.setupList button:focus-visible {
+    background: #303942;
+}
+
+.setupList strong {
+    flex: 1 1 12rem;
+    overflow-wrap: anywhere;
+}
+
+.postWarning {
+    color: #ffcb70;
+}
+
+.setupList strong > span {
+    margin-inline-start: 0.5rem;
+    font-weight: normal;
+}
+
+.setupAbsence {
+    color: #ff8585;
+}
+
+.contextMenu.roleMenu {
+    width: min(8rem, calc(100vw - 1rem));
+    padding: 0.3rem;
+    gap: 0.2rem;
+}
+
+.contextMenu.roleMenu button {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0.5rem;
+}
+
+.poolButton .character,
+.slotButton .character {
+    max-width: 100%;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+}
+
+.poolButton .characterName,
+.slotButton .characterName {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.poolFilters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+.poolFilters button[aria-pressed="false"] {
+    background: #303942;
+    color: var(--planner-muted);
+}
+
+.poolFilters button[aria-pressed="true"],
+.poolFilters button:hover {
+    outline: 1px solid #91c7ff;
+}
+
+.pool {
+    column-width: 17rem;
+    column-gap: 0.75rem;
+}
+
+.pool > li {
+    break-inside: avoid;
+    overflow-wrap: anywhere;
+    border-radius: 0.25rem;
+}
+
+.pool [data-assigned] .character,
+.pool [data-absent] .character,
+.pool [data-absent] .absenceNote {
+    opacity: 0.6;
+}
+
+.pool [data-assigned] button:is(:hover, :focus-visible) .character,
+.pool [data-absent] button:is(:hover, :focus-visible) .character {
+    opacity: 1;
+}
+
+.pool [data-assigned] .character {
+    border-left: 0.33em solid #dedede;
+    padding-left: 0.25em;
+}
+
+.pool [data-absent] .character {
+    border-left: 0.33em solid #f00;
+    padding-left: 0.25em;
+}
+
+.raidGroups {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.bench {
+    margin-top: 0.75rem;
+}
+
+.bench ol {
+    row-gap: 0;
+}
+
+.raidGroup,
+.pool {
+    background: var(--planner-panel);
+    border: 1px solid var(--planner-line);
+    border-radius: 0.35rem;
+    min-width: 0;
+}
+
+.raidGroup h4 {
+    padding: 0.5rem 0.7rem;
+    background: #303942;
+    overflow-wrap: anywhere;
+}
+
+.raidGroup ol,
+.pool {
+    margin: 0;
+    padding: 0.3rem;
+    list-style: none;
+}
+
+.raidGroup li {
+    overflow-wrap: anywhere;
+}
+
+.slotButton,
+.poolButton {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0.3rem;
+    border-radius: 0.25rem;
+    user-select: none;
+}
+
+.slotButton {
+    display: flex;
+    align-items: center;
+    height: 2rem;
+}
+
+.slotButton > *,
+.poolButton > * {
+    pointer-events: none;
+}
+
+.bench[data-drop-target],
+.raidGroup li[data-drop-target] .slotButton {
+    border-color: #91c7ff;
+    background: #263d55;
+}
+
+.slotButton:enabled:hover,
+.poolButton:enabled:hover {
+    border-color: #91c7ff;
+}
+
+.slotButton:enabled,
+.poolButton:enabled {
+    cursor: grab;
+}
+
+.emptySlot,
+.absenceNote {
+    color: var(--planner-muted);
+}
+
+.absenceNote {
+    display: block;
+    white-space: pre-wrap;
+}
+
+.absentSlot {
+    background: #602831;
+}
+
+@media (max-width: 1050px) {
+    .raidGroups {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 540px) {
+    .raidGroups {
+        grid-template-columns: 1fr;
+    }
+}

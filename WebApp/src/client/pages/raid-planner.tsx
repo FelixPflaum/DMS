@@ -1,18 +1,19 @@
+import common from "@/client/styles/planner/planner.module.css";
 import { useCallback, useMemo, useEffect, useRef, useState } from "react";
 import { Navigate, useMatch, useNavigate, useParams } from "react-router-dom";
 import { AccPermissions } from "@/shared/permissions";
 import { usePlanner } from "../components/planner/usePlanner";
+import type { PlannerRequests } from "@/shared/planner";
 import type { ApiPlayerListRes } from "@/shared/types";
 import { useAuthContext } from "../AuthProvider";
 import { apiGet, apiPost } from "../serverApi";
 import { usePlannerMembers } from "../components/planner/usePlannerChannels";
-import Roster from "../components/planner/Roster";
+import Roster from "../components/planner/roster/Roster";
 import Attendance from "../components/planner/Attendance";
-import RaidSetups from "../components/planner/RaidSetups";
+import RaidSetups from "../components/planner/setups/RaidSetups";
 import PlannerSettings from "../components/planner/PlannerSettings";
 import type { PlannerResponse } from "../components/planner/PlannerControls";
 import { mainName } from "../components/planner/PlannerControls";
-import styles from "../styles/pagePlanner.module.css";
 
 const plannerSections = [
     { path: "setups", name: "Raid setups" },
@@ -59,9 +60,9 @@ export default function RaidPlannerPage(): JSX.Element {
     }, [canSuggest]);
 
     const mutate = useCallback(
-        async (
-            path: string,
-            body: object,
+        async <Path extends keyof PlannerRequests>(
+            path: Path,
+            body: PlannerRequests[Path],
             onError: (message: string) => void = setError
         ): Promise<PlannerResponse | undefined> => {
             if (inFlight.current) return;
@@ -97,12 +98,12 @@ export default function RaidPlannerPage(): JSX.Element {
     if (!canView) return <p>You do not have permission to view the raid planner.</p>;
     if (!sections.some((tab) => tab.path === section) || (editor && !/^[1-9]\d*$/.test(editor.params.id ?? "")))
         return <Navigate to="/raid-planner/setups" replace />;
-    const actions = { canManage, busy, error, mutate };
+    const actions = { canManage, busy, mutate };
 
     return (
-        <div className={styles.page}>
+        <div className={common.page}>
             <h1 className="pageHeading">Raid Planner</h1>
-            <nav aria-label="Raid planner sections" className={styles.tabs}>
+            <nav aria-label="Raid planner sections" className={common.tabs}>
                 {sections.map(({ path, name }) => (
                     <button
                         className="button"
@@ -121,7 +122,7 @@ export default function RaidPlannerPage(): JSX.Element {
                 ))}
             </nav>
             {error && (
-                <p role="alert" className={styles.error}>
+                <p role="alert" className={common.error}>
                     {error}
                 </p>
             )}

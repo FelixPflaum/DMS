@@ -1,5 +1,5 @@
 import type { APIEmbed, APIEmbedField, Client } from "discord.js";
-import { benchStart } from "@/shared/planner";
+import { benchStart, GROUP_SIZE } from "@/shared/planner";
 import type { DiscordPostAction, RaidSetup, RaidSlot } from "@/shared/planner";
 import { classData } from "@/shared/wow";
 import type { SetupEmojis } from "./setupEmojis";
@@ -16,7 +16,7 @@ export function setupEmbed(setup: RaidSetup, icons: SetupEmojis): APIEmbed {
     const timestamp = Math.round(Date.parse(`${setup.day}T${setup.time}:00`) / 1000);
     const description = `<t:${timestamp}:F>`;
     const fields: APIEmbedField[] = [];
-    const groups = Array.from({ length: setup.groupCount }, (): string[] => Array.from({ length: 5 }, () => "-"));
+    const groups = Array.from({ length: setup.groupCount }, (): string[] => Array.from({ length: GROUP_SIZE }, () => "-"));
     const bench: string[] = [];
     function entry(slot: RaidSlot): string {
         const classIcon = icons.get(slot.classId) ?? `[${classData[slot.classId].name}]`;
@@ -24,7 +24,7 @@ export function setupEmbed(setup: RaidSetup, icons: SetupEmojis): APIEmbed {
     }
     for (const slot of [...setup.slots].sort((a, b) => a.position - b.position)) {
         if (slot.position >= benchStart) bench.push(entry(slot));
-        else groups[Math.floor(slot.position / 5)][slot.position % 5] = entry(slot);
+        else groups[Math.floor(slot.position / GROUP_SIZE)][slot.position % GROUP_SIZE] = entry(slot);
     }
     // Fill all three inline columns on every row, including the last, to keep widths consistent.
     const spacer = { name: "\u200b", value: "\u200b", inline: true };

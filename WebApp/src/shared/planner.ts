@@ -1,6 +1,21 @@
 import type { ApiResponse } from "./types";
 import type { ClassId } from "./wow";
 
+export const GROUP_SIZE = 5;
+export const MAX_GROUPS = 8;
+export const MAX_CHARACTER_NAME_LENGTH = 25;
+export const MAX_SETUP_TITLE_LENGTH = 120;
+export const MAX_NOTE_LENGTH = 2000;
+export const DEFAULT_SETUP_TIME = "20:00";
+
+export function normalizeCharacterName(name: string): string {
+    return name.trim().toLowerCase();
+}
+
+export function isDiscordPair(value: unknown): value is string {
+    return typeof value === "string" && /^[1-9]\d{0,19}:[1-9]\d{0,19}$/.test(value);
+}
+
 export const raidRoles = ["tank", "dps", "heal"] as const;
 export const classIcons: ReadonlySet<ClassId> = new Set([1, 2, 3, 4, 5, 7, 8, 9, 11]);
 export type RaidRole = (typeof raidRoles)[number];
@@ -37,12 +52,15 @@ export function channelKey(channel: PlannerChannel): string {
 export const attendanceStatuses = ["absent", "attended", "benched", "none"] as const;
 export type AttendanceStatus = (typeof attendanceStatuses)[number];
 
+export type CharacterRoles = [RaidRole, ...RaidRole[]];
+export const ROLE_ORDER: readonly RaidRole[] = ["tank", "heal", "dps"];
+
 export type RaidCharacter = {
     id: string;
     name: string;
     classId: ClassId;
     /** The first role is required and is the main role. Remaining roles are optional offspecs. */
-    roles: RaidRole[];
+    roles: CharacterRoles;
     main: boolean;
 };
 
@@ -62,13 +80,13 @@ export type RaidSlot = {
     characterId: string;
     name: string;
     classId: ClassId;
-    roles: RaidRole[];
+    roles: CharacterRoles;
     mainName: string | null;
     role: RaidRole;
 };
 
 // Reserve all eight groups even when fewer are visible. Slot positions are unsigned TINYINTs.
-export const benchStart = 8 * 5;
+export const benchStart = MAX_GROUPS * GROUP_SIZE;
 export const maxSlotPosition = 255;
 
 export function benchPositions(slots: RaidSlot[]): number[] {
@@ -129,3 +147,29 @@ export type PlannerChanges = {
 };
 export type PlannerUpdate = { revision: number; changes: PlannerChanges };
 export type PlannerResult = ApiResponse & PlannerUpdate & { id?: number; notice?: string };
+
+type ExistingRecord = { id: number; revision: number };
+type SavedRecord = ExistingRecord | { id: null; revision: 0 };
+type DiscordSelection = { allowed: string[]; previous: string };
+export type SetupInput = Pick<RaidSetup, "title" | "day" | "time" | "groupCount" | "discordChannel"> & {
+    createAttendanceDay: boolean;
+    slots: Pick<RaidSlot, "position" | "characterId" | "role">[];
+};
+
+export type PlannerRequests = {
+    "/roster/save": SavedRecord & { characters: RaidCharacter[]; discordId?: string | null };
+    "/roster/delete": ExistingRecord;
+    "/day/add": { days: string[] } | { day: string };
+    "/day/delete": { day: string };
+    "/attendance/save": Omit<AttendanceEntry, "characterName">;
+    "/setup/save": SavedRecord & SetupInput;
+    "/setup/slots": { id: number; edits: SlotEdit[] };
+    "/setup/groups": { id: number; previousGroupCount: number; groupCount: number; removed: SetupInput["slots"] };
+    "/setup/post": ExistingRecord & { action: DiscordPostAction };
+    "/setup/delete": ExistingRecord;
+    "/setup/attend": ExistingRecord;
+    "/setup/unlock": ExistingRecord;
+    "/default-time": { time: string; previous: string };
+    "/channels": DiscordSelection;
+    "/roles": DiscordSelection;
+};

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { PlannerActions } from "./PlannerControls";
 import { localDay, PlannerDialog } from "./PlannerControls";
-import styles from "../../styles/pagePlanner.module.css";
+import common from "@/client/styles/planner/planner.module.css";
+import styles from "@/client/styles/planner/calendar.module.css";
 
 type Props = Pick<PlannerActions, "busy" | "mutate"> & { days: string[]; close: () => void };
 const weekdays = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
@@ -46,7 +47,7 @@ export default function AddDayDialog({ days, busy, mutate, close }: Props): JSX.
                 }}
             >
                 <fieldset className={styles.calendar} disabled={busy}>
-                    <legend className={styles.srOnly}>Select attendance days</legend>
+                    <legend className={common.srOnly}>Select attendance days</legend>
                     <div className={styles.monthNav}>
                         <button
                             type="button"
@@ -124,11 +125,11 @@ export default function AddDayDialog({ days, busy, mutate, close }: Props): JSX.
                         </button>
                     </div>
                     {error && (
-                        <p className={styles.error} role="alert">
+                        <p className={common.error} role="alert">
                             {error}
                         </p>
                     )}
-                    <div className={styles.actions}>
+                    <div className={common.actions}>
                         <button className="button" type="submit" disabled={!selected.length}>
                             Add
                         </button>

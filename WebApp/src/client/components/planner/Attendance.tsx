@@ -6,7 +6,8 @@ import type { LivePlanner } from "../../data/planner";
 import type { PlannerActions } from "./PlannerControls";
 import { CharacterLabel, formatDayHeader, shortenName } from "./PlannerControls";
 import AddDayDialog from "./AddDayDialog";
-import styles from "../../styles/pagePlanner.module.css";
+import common from "@/client/styles/planner/planner.module.css";
+import styles from "@/client/styles/planner/attendance.module.css";
 
 type Props = Pick<PlannerActions, "canManage" | "busy" | "mutate"> &
     Pick<LivePlanner, "attendanceByPlayer" | "days" | "players">;
@@ -82,7 +83,7 @@ const AttendanceRow = memo(function AttendanceRow({ player, days, entries, canMa
                     >
                         {canManage ? (
                             <button
-                                className={styles.cellButton}
+                                className={`${common.entryButton} ${styles.cellButton}`}
                                 type="button"
                                 aria-label={label}
                                 aria-haspopup="dialog"
@@ -99,7 +100,11 @@ const AttendanceRow = memo(function AttendanceRow({ player, days, entries, canMa
                                 {cellLabel(entry)}
                             </button>
                         ) : (
-                            <span className={styles.cellButton} aria-label={label} tabIndex={note ? 0 : undefined}>
+                            <span
+                                className={`${common.entryButton} ${styles.cellButton}`}
+                                aria-label={label}
+                                tabIndex={note ? 0 : undefined}
+                            >
                                 {cellLabel(entry)}
                             </span>
                         )}
@@ -132,7 +137,7 @@ const AttendanceHeader = memo(function AttendanceHeader({
                         {canManage && (
                             <button
                                 type="button"
-                                className={styles.deleteDay}
+                                className={`${common.removeButton} ${styles.deleteDay}`}
                                 aria-label={`Delete attendance day ${date}`}
                                 onClick={() => {
                                     if (
@@ -182,7 +187,7 @@ function Attendance({ players, days, attendanceByPlayer, canManage, busy, mutate
 
     return (
         <section>
-            <div className={styles.toolbar}>
+            <div className={common.toolbar}>
                 <h2>Attendance</h2>
                 {canManage && (
                     <button className="button" type="button" disabled={busy} onClick={() => setAddingDays(true)}>
@@ -195,7 +200,7 @@ function Attendance({ players, days, attendanceByPlayer, canManage, busy, mutate
             )}
             {hasDays ? (
                 <fieldset disabled={busy} className={styles.attendanceScroll} aria-label="Attendance records">
-                    <table ref={tableRef} className={`${styles.table} ${styles.attendanceTable}`}>
+                    <table ref={tableRef} className={`${common.table} ${styles.attendanceTable}`}>
                         <AttendanceHeader days={days} canManage={canManage} mutate={mutate} />
                         <tbody>
                             {players.map((player) => (

@@ -1,3 +1,4 @@
+import { GROUP_SIZE } from "@/shared/planner";
 import type { AttendanceEntry, PlannerData, PlannerMember, PlannerUpdate, RaidSetup } from "@/shared/planner";
 
 export function memberLabel(member: PlannerMember): string {
@@ -17,10 +18,10 @@ export function resolveMember(members: PlannerMember[], input: string): PlannerM
 export function setupSheetText({ groupCount, slots }: RaidSetup): string {
     const names = new Map(slots.map(({ position, name }) => [position, name]));
     const rows = [];
-    for (let rowNum = 0; rowNum < 5; rowNum++) {
+    for (let rowNum = 0; rowNum < GROUP_SIZE; rowNum++) {
         const row = [];
         for (let groupNum = 0; groupNum < groupCount; groupNum++) {
-            row.push(names.get(groupNum * 5 + rowNum) ?? "");
+            row.push(names.get(groupNum * GROUP_SIZE + rowNum) ?? "");
         }
         rows.push(row);
     }

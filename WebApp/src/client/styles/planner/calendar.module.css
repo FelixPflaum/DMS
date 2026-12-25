@@ -1,0 +1,90 @@
+@value dialog from "./planner.module.css";
+
+.dialog:has(.calendar) {
+    width: min(24rem, calc(100vw - 3.5rem));
+}
+
+.calendar {
+    margin: 1rem 0 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+
+.monthNav,
+.calendarSummary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.monthGrid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.25rem;
+    text-align: center;
+    margin-top: 0.5rem;
+}
+
+.monthGrid span {
+    color: var(--planner-muted);
+    padding-bottom: 0.35rem;
+    font-size: 0.9rem;
+}
+
+.monthNav button,
+.monthGrid button,
+.calendarSummary button {
+    border: 1px solid transparent;
+    border-radius: 0.35rem;
+    background: #343c45;
+    padding: 0;
+    min-height: 2.4rem;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+
+.calendar .monthNav button[type="button"] {
+    width: 2.4rem;
+    font-size: 1.5rem;
+}
+
+.calendar .monthGrid button[aria-current="date"] {
+    border-color: #91c7ff;
+}
+
+.calendar .monthGrid button[aria-pressed="true"] {
+    background: #2565a5;
+    border-color: #91c7ff;
+    font-weight: 700;
+}
+
+.calendar button[type="button"]:enabled:hover {
+    border-color: #91c7ff;
+}
+
+.calendar .monthGrid button[disabled] {
+    color: #a4adb5;
+    background: #202428;
+    text-decoration: line-through;
+    cursor: default;
+}
+
+.calendarSummary {
+    margin: 0.75rem 0;
+    border-bottom: 1px solid var(--planner-line);
+    padding-bottom: 0.5rem;
+}
+
+.calendar .calendarSummary button[type="button"] {
+    padding: 0 0.75rem;
+    background: transparent;
+    color: #91c7ff;
+}
+
+.calendar .calendarSummary button:disabled,
+.calendar .monthNav button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
