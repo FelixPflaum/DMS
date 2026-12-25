@@ -30,6 +30,7 @@ async function start() {
     startDecayCheck();
 
     const bot = new Discordbot(getConfig().discordBotToken);
+    apiApp.locals.discordBot = bot;
     const recipeCommand = new RecipeCommand();
     if (!(await recipeCommand.init())) {
         logger.logError("Recipe command initialization failed, exiting.");

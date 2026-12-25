@@ -8,8 +8,8 @@ import type { SettingsRow } from "../types";
  * @param key
  * @returns
  */
-export const getSetting = (key: string): Promise<DbRowResult<SettingsRow>> => {
-    return querySelectSingle<SettingsRow>("SELECT * FROM settings WHERE skey=?", [key]);
+export const getSetting = (key: string, conn?: PoolConnection): Promise<DbRowResult<SettingsRow>> => {
+    return querySelectSingle<SettingsRow>("SELECT * FROM settings WHERE skey=?", [key], conn);
 };
 
 /**

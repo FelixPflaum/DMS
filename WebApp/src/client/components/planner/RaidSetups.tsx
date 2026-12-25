@@ -2,7 +2,9 @@ import { config } from "../../config";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import type { AttendanceEntry, RaidCharacter, RaidPlayer, RaidRole, RaidSetup, RaidSlot, SlotEdit } from "@/shared/planner";
-import { benchPositions, benchStart } from "@/shared/planner";
+import { benchPositions, benchStart, channelKey } from "@/shared/planner";
+import type { DiscordPostAction } from "@/shared/planner";
+import { usePlannerChannels } from "./usePlannerChannels";
 import { classData } from "@/shared/wow";
 import type { PlannerActions } from "./PlannerControls";
 import {
@@ -19,7 +21,7 @@ import styles from "../../styles/pagePlanner.module.css";
 import type { LivePlanner } from "../../data/planner";
 import { setupSheetText } from "../../data/planner";
 type Props = PlannerActions &
-    Pick<LivePlanner, "attendance" | "players" | "setups"> & {
+    Pick<LivePlanner, "attendance" | "players" | "setups" | "channelsRevision" | "defaultSetupTime"> & {
         admin: boolean;
         selectedId?: number;
     };
@@ -81,12 +83,55 @@ function ExportSetupDialog({ setup, close }: { setup: RaidSetup; close: () => vo
     );
 }
 
+const noChannel = "<No discord channel>";
+
+function ChannelSelect({
+    channels,
+    value,
+    change,
+    disabled,
+}: {
+    channels: Map<string, string>;
+    value: string | null;
+    change: (value: string | null) => void;
+    disabled: boolean;
+}): JSX.Element {
+    return (
+        <select
+            aria-label="Discord channel"
+            value={value ?? ""}
+            onChange={(event) => change(event.target.value || null)}
+            disabled={disabled}
+        >
+            <option value="">{noChannel}</option>
+            {value && !channels.has(value) && (
+                <option value={value} disabled>
+                    {value} (unavailable)
+                </option>
+            )}
+            {[...channels].map(([key, label]) => (
+                <option key={key} value={key}>
+                    {label}
+                </option>
+            ))}
+        </select>
+    );
+}
+
 function NewSetupDialog({
+    defaultSetupTime,
+    channels,
     busy,
     mutate,
     close,
     open,
-}: Pick<PlannerActions, "busy" | "mutate"> & { close: () => void; open: (id: number) => void }): JSX.Element {
+}: Pick<PlannerActions, "busy" | "mutate"> & {
+    defaultSetupTime: string;
+    channels: Map<string, string>;
+    close: () => void;
+    open: (id: number) => void;
+}): JSX.Element {
+    const [discordChannel, setDiscordChannel] = useState<string | null>(null);
     const [error, setError] = useState("");
     const groups = config.wowheadBranch === "forever" ? 4 : config.wowheadBranch === "classic" ? 8 : 5;
     return (
@@ -109,6 +154,8 @@ function NewSetupDialog({
                             revision: 0,
                             title: fields.get("title"),
                             day: fields.get("day"),
+                            time: fields.get("time"),
+                            discordChannel,
                             groupCount: Number(fields.get("groups")),
                             createAttendanceDay: fields.has("attendance"),
                             slots: [],
@@ -126,10 +173,22 @@ function NewSetupDialog({
                         Date <input required name="day" type="date" defaultValue={localDay()} disabled={busy} />
                     </label>
                     <label>
+                        Time <input required name="time" type="time" defaultValue={defaultSetupTime} disabled={busy} />
+                    </label>
+                    <label>
                         Groups{" "}
                         <select name="groups" defaultValue={groups} disabled={busy}>
                             {groupOptions}
                         </select>
+                    </label>
+                    <label>
+                        Discord channel{" "}
+                        <ChannelSelect
+                            channels={channels}
+                            value={discordChannel}
+                            change={setDiscordChannel}
+                            disabled={busy}
+                        />
                     </label>
                 </div>
                 <label>
@@ -327,6 +386,11 @@ function RoleMenu({
     );
 }
 
+function discordWarning(setup: RaidSetup): string {
+    if (!setup.discordPostId || setup.discordPostRevision === setup.revision) return "";
+    return setup.discordPostRevision == null ? "The Discord post may be outdated." : "The Discord post is outdated.";
+}
+
 function absenceWarning(setup: RaidSetup, attendance: LivePlanner["attendance"]): string {
     const day = attendance.get(setup.day);
     if (!day) return "";
@@ -335,10 +399,12 @@ function absenceWarning(setup: RaidSetup, attendance: LivePlanner["attendance"])
         if (entry?.status !== "absent") return [];
         return [entry.note ? `${name} (${entry.note})` : name];
     });
-    return names.length ? `Absent players in this setup: ${names.join(", ")}.` : "";
+    return names.length ? `Setup has absent players.` : "";
 }
 
 export default function RaidSetups({
+    defaultSetupTime,
+    channelsRevision,
     attendance,
     players,
     setups,
@@ -351,12 +417,32 @@ export default function RaidSetups({
     const navigate = useNavigate();
     const [creating, setCreating] = useState(false);
     const [exporting, setExporting] = useState(false);
-    const [header, setHeader] = useState<{ title: string; day: string; original: RaidSetup }>();
+    const [header, setHeader] = useState<{
+        title: string;
+        day: string;
+        time: string;
+        discordChannel: string | null;
+        original: RaidSetup;
+    }>();
     const [drag, setDrag] = useState<DragSource>();
     const [hover, setHover] = useState<number>();
     const [roleTarget, setRoleTarget] = useState<RoleTarget>();
 
     const selected = setups.find((item) => item.id === selectedId);
+    const { data: destinations, error: channelError, loading, reload } = usePlannerChannels(channelsRevision, canManage);
+    const channels = new Map<string, string>();
+    for (const channel of destinations?.channels ?? []) {
+        const key = channelKey(channel);
+        if (destinations?.allowed.includes(key)) channels.set(key, `${channel.serverName} #${channel.channelName}`);
+    }
+    const channelWarning = canManage && (channelError || destinations?.botReady === false) && (
+        <p className={styles.warning}>
+            {channelError || "The Discord bot is offline."}{" "}
+            <button type="button" className="button" disabled={loading} onClick={reload}>
+                Retry
+            </button>
+        </p>
+    );
 
     const canEditSlots = canManage && !!selected && !selected.locked && !busy && !header;
 
@@ -409,16 +495,24 @@ export default function RaidSetups({
                 {setups.length ? (
                     <ul className={styles.setupList}>
                         {setups.map((setup) => {
-                            const warning = absenceWarning(setup, attendance);
+                            const absence = absenceWarning(setup, attendance);
+                            const postWarning = discordWarning(setup);
                             return (
                                 <li key={setup.id}>
                                     <button type="button" disabled={busy} onClick={() => open(setup.id)}>
-                                        <time dateTime={setup.day}>{setup.day}</time>
+                                        <time dateTime={`${setup.day}T${setup.time}`}>
+                                            {setup.day} {setup.time}
+                                        </time>
                                         <strong>
                                             {setup.title}
-                                            {warning && (
+                                            {absence && (
                                                 <span className={styles.setupAbsence}>
-                                                    <span aria-hidden="true">⚠︎</span> {warning}
+                                                    <span aria-hidden="true">⚠︎</span> {absence}
+                                                </span>
+                                            )}
+                                            {postWarning && (
+                                                <span className={styles.postWarning}>
+                                                    <span aria-hidden="true">⚠︎</span> {postWarning}
                                                 </span>
                                             )}
                                         </strong>
@@ -435,13 +529,26 @@ export default function RaidSetups({
                 ) : (
                     <p>No raid setups yet.</p>
                 )}
+                {channelWarning}
                 {creating && canManage && (
-                    <NewSetupDialog busy={busy} mutate={mutate} close={() => setCreating(false)} open={open} />
+                    <NewSetupDialog
+                        defaultSetupTime={defaultSetupTime}
+                        channels={channels}
+                        busy={busy}
+                        mutate={mutate}
+                        close={() => setCreating(false)}
+                        open={open}
+                    />
                 )}
             </section>
         );
     const stale =
-        !!header && (selected.locked || selected.title !== header.original.title || selected.day !== header.original.day);
+        !!header &&
+        (selected.locked ||
+            selected.title !== header.original.title ||
+            selected.day !== header.original.day ||
+            selected.time !== header.original.time ||
+            selected.discordChannel !== header.original.discordChannel);
     const editable = canManage && !selected.locked;
     const slots = selected.slots;
 
@@ -466,7 +573,8 @@ export default function RaidSetups({
             .filter((entry) => entry.status === "absent")
             .map((entry) => [entry.playerId, entry])
     );
-    const warning = absenceWarning(selected, attendance);
+    const absence = absenceWarning(selected, attendance);
+    const postWarning = discordWarning(selected);
 
     function startDrag(event: React.DragEvent, source: DragSource): void {
         if (!canEditSlots) {
@@ -580,16 +688,24 @@ export default function RaidSetups({
         );
     }
 
-    function saveSetup({ id, revision, title, day, groupCount, slots }: RaidSetup) {
+    function saveSetup({ id, revision, title, day, time, discordChannel, groupCount, slots }: RaidSetup) {
         return mutate("/setup/save", {
             id,
             revision,
             title,
             day,
+            time,
+            discordChannel,
             groupCount,
             createAttendanceDay: false,
             slots: slots.map(({ position, characterId, role }) => ({ position, characterId, role })),
         });
+    }
+
+    function post(action: DiscordPostAction, confirmation = "Delete this setup’s Discord post?") {
+        if (!selected || !canManage || busy) return;
+        if (action === "delete" && !confirm(confirmation)) return;
+        return mutate("/setup/post", { id: selected.id, revision: selected.revision, action });
     }
 
     return (
@@ -617,8 +733,23 @@ export default function RaidSetups({
                         onSubmit={async (event) => {
                             event.preventDefault();
                             if (!editable || stale || busy) return;
-                            if (!(await saveSetup({ ...selected, title: header.title, day: header.day }))) return;
-                            setHeader(undefined);
+                            let setup = selected;
+                            if (selected.discordPostId && header.discordChannel !== selected.discordChannel) {
+                                const result = await post(
+                                    "delete",
+                                    "Changing the channel will delete the existing Discord post. Continue?"
+                                );
+                                if (!result?.changes.setup) return;
+                                setup = result.changes.setup;
+                            }
+                            const saved = await saveSetup({
+                                ...setup,
+                                title: header.title,
+                                day: header.day,
+                                time: header.time,
+                                discordChannel: header.discordChannel,
+                            });
+                            if (saved) setHeader(undefined);
                         }}
                     >
                         <input
@@ -637,6 +768,20 @@ export default function RaidSetups({
                             value={header.day}
                             onChange={(event) => setHeader({ ...header, day: event.target.value })}
                         />
+                        <input
+                            aria-label="Time"
+                            type="time"
+                            required
+                            disabled={busy || stale}
+                            value={header.time}
+                            onChange={(event) => setHeader({ ...header, time: event.target.value })}
+                        />
+                        <ChannelSelect
+                            channels={channels}
+                            value={header.discordChannel}
+                            change={(discordChannel) => setHeader({ ...header, discordChannel })}
+                            disabled={busy || stale}
+                        />
                         <button className="button" type="submit" disabled={busy || stale || !header.title.trim()}>
                             Save
                         </button>
@@ -647,15 +792,30 @@ export default function RaidSetups({
                 ) : (
                     <>
                         <h2>{selected.title}</h2>
-                        <time dateTime={selected.day}>{formatDayHeader(selected.day)}</time>
+                        <time dateTime={`${selected.day}T${selected.time}`}>
+                            {formatDayHeader(selected.day)} {selected.time}
+                        </time>
+                        <span>
+                            {selected.discordChannel
+                                ? (channels.get(selected.discordChannel) ?? selected.discordChannel)
+                                : noChannel}
+                        </span>
                         {editable && (
                             <button
                                 type="button"
                                 className={styles.setupIcon}
-                                aria-label="Edit title and date"
-                                title="Edit title and date"
+                                aria-label="Edit title, date, time and Discord channel"
+                                title="Edit title, date, time and Discord channel"
                                 disabled={busy || stale}
-                                onClick={() => setHeader({ title: selected.title, day: selected.day, original: selected })}
+                                onClick={() =>
+                                    setHeader({
+                                        title: selected.title,
+                                        day: selected.day,
+                                        time: selected.time,
+                                        discordChannel: selected.discordChannel,
+                                        original: selected,
+                                    })
+                                }
                             >
                                 <svg aria-hidden="true" viewBox="0 0 24 24">
                                     <path d="M3 21l1-5L17 3a2.83 2.83 0 0 1 4 4L8 20zM15 5l4 4" />
@@ -666,11 +826,12 @@ export default function RaidSetups({
                 )}
             </div>
 
+            {channelWarning}
             {stale && !busy && (
                 <div role="alert" className={styles.warning}>
                     {selected.locked
                         ? "This setup was locked."
-                        : "The title or date changed. Cancel to see the latest values."}
+                        : "The title, date, time or channel changed. Cancel to see the latest values."}
                 </div>
             )}
             <fieldset disabled={busy || stale || !!header} className={styles.setupForm}>
@@ -743,19 +904,15 @@ export default function RaidSetups({
                                     type="button"
                                     className={`button ${styles.deleteSetup}`}
                                     onClick={async () => {
-                                        if (
-                                            confirm(
-                                                `Delete the setup “${selected.title}” on ${selected.day}? An empty attendance day will also be removed if no other setup uses it.`
-                                            )
-                                        ) {
-                                            const result = await mutate("/setup/delete", {
-                                                id: selected.id,
-                                                revision: selected.revision,
-                                            });
-                                            if (result) {
-                                                navigate("/raid-planner/setups", { replace: true });
-                                            }
-                                        }
+                                        const prompt = `Delete the setup “${selected.title}” on ${selected.day} at ${selected.time}${selected.discordPostId ? " and its Discord post" : ""}? An empty attendance day will also be removed if no other setup uses it.`;
+                                        let revision = selected.revision;
+                                        if (selected.discordPostId) {
+                                            const deleted = await post("delete", prompt);
+                                            if (!deleted?.changes.setup) return;
+                                            revision = deleted.changes.setup.revision;
+                                        } else if (!confirm(prompt)) return;
+                                        const result = await mutate("/setup/delete", { id: selected.id, revision });
+                                        if (result) navigate("/raid-planner/setups", { replace: true });
                                     }}
                                 >
                                     Delete setup
@@ -764,9 +921,51 @@ export default function RaidSetups({
                         )
                     )}
                 </div>
-                {warning && (
+                {((canManage && selected.discordChannel) || postWarning) && (
+                    <div className={styles.toolbar}>
+                        {canManage &&
+                            selected.discordChannel &&
+                            (selected.discordPostId ? (
+                                <>
+                                    <button
+                                        className="button"
+                                        type="button"
+                                        disabled={!channels.has(selected.discordChannel)}
+                                        onClick={() => post("update")}
+                                    >
+                                        Update Post
+                                    </button>
+                                    <button
+                                        className={`button ${styles.deleteSetup}`}
+                                        type="button"
+                                        onClick={() => post("delete")}
+                                    >
+                                        Delete Post
+                                    </button>
+                                </>
+                            ) : (
+                                <button
+                                    className="button"
+                                    type="button"
+                                    disabled={!channels.has(selected.discordChannel)}
+                                    onClick={() => post("create")}
+                                >
+                                    Post setup
+                                </button>
+                            ))}
+                        {canManage && selected.discordChannel && !loading && !channels.has(selected.discordChannel) && (
+                            <span>The selected channel is unavailable.</span>
+                        )}
+                        {postWarning && (
+                            <span className={styles.postWarning} role="status">
+                                <span aria-hidden="true">⚠︎</span> {postWarning}
+                            </span>
+                        )}
+                    </div>
+                )}
+                {absence && (
                     <p className={styles.warning} role="status">
-                        {warning}
+                        {absence}
                     </p>
                 )}
                 <div className={styles.raidGroups}>

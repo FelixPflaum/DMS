@@ -4,7 +4,7 @@ import type { AttendanceCell } from "./AttendanceMenu";
 import type { AttendanceEntry, AttendanceStatus, RaidPlayer } from "@/shared/planner";
 import type { LivePlanner } from "../../data/planner";
 import type { PlannerActions } from "./PlannerControls";
-import { formatDayHeader, mainName } from "./PlannerControls";
+import { CharacterLabel, formatDayHeader, shortenName } from "./PlannerControls";
 import AddDayDialog from "./AddDayDialog";
 import styles from "../../styles/pagePlanner.module.css";
 
@@ -51,6 +51,7 @@ function makePlayerRow(
     busy: boolean,
     onClick: (cell: AttendanceCell) => void
 ) {
+    const main = player.characters.find((character) => character.main)!;
     const attendanceCounts = getAttendanceCounts(player, attendance);
     const percent = attendanceCounts.total
         ? Math.round(((attendanceCounts.attended + attendanceCounts.benched) / attendanceCounts.total) * 1000) / 10
@@ -71,7 +72,9 @@ function makePlayerRow(
 
     return (
         <tr key={player.id}>
-            <th scope="row">{mainName(player)}</th>
+            <th scope="row">
+                <CharacterLabel name={shortenName(main.name)} classId={main.classId} />
+            </th>
             <th scope="row" style={{ backgroundColor: bgColor }}>
                 {percent}% ({attendanceCounts.attended + attendanceCounts.benched}/{attendanceCounts.total})
             </th>
@@ -79,7 +82,7 @@ function makePlayerRow(
             {days.map((date) => {
                 const entry = attendance.get(date)?.get(player.id);
                 const status = entry?.status ?? "none";
-                const label = `${mainName(player)}, ${date}, ${statusNames[status]}${entry?.characterName ? `, ${entry.characterName}` : ""}${entry?.note ? `, note: ${entry.note}` : ""}`;
+                const label = `${main.name}, ${date}, ${statusNames[status]}${entry?.characterName ? `, ${entry.characterName}` : ""}${entry?.note ? `, note: ${entry.note}` : ""}`;
                 const note = entry?.note;
                 return (
                     <td

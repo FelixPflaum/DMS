@@ -1,4 +1,18 @@
-import type { AttendanceEntry, PlannerData, PlannerUpdate, RaidSetup } from "@/shared/planner";
+import type { AttendanceEntry, PlannerData, PlannerMember, PlannerUpdate, RaidSetup } from "@/shared/planner";
+
+export function memberLabel(member: PlannerMember): string {
+    return `${member.name} (@${member.username})`;
+}
+
+export function resolveMember(members: PlannerMember[], input: string): PlannerMember | undefined {
+    const text = input.trim().toLowerCase();
+    const selected = members.filter((member) => memberLabel(member).toLowerCase() === text);
+    if (selected.length) return selected.length === 1 ? selected[0] : undefined;
+    const matches = members.filter(
+        (member) => member.name.toLowerCase() === text || "@" + member.username.toLowerCase() === text
+    );
+    return matches.length === 1 ? matches[0] : undefined;
+}
 
 export function setupSheetText({ groupCount, slots }: RaidSetup): string {
     const names = new Map(slots.map(({ position, name }) => [position, name]));
@@ -15,7 +29,11 @@ export function setupSheetText({ groupCount, slots }: RaidSetup): string {
     return rows.map((row) => row.map(cell).join("\t")).join("\n");
 }
 
-export type LivePlanner = Omit<PlannerData, "attendance"> & { attendance: Map<string, Map<number, AttendanceEntry>> };
+export type LivePlanner = Omit<PlannerData, "attendance"> & {
+    attendance: Map<string, Map<number, AttendanceEntry>>;
+    channelsRevision: number;
+    rolesRevision: number;
+};
 
 export function indexPlanner(data: PlannerData): LivePlanner {
     const attendance: LivePlanner["attendance"] = new Map();
@@ -24,7 +42,7 @@ export function indexPlanner(data: PlannerData): LivePlanner {
         cells.set(entry.playerId, entry);
         attendance.set(entry.day, cells);
     }
-    return { ...data, attendance };
+    return { ...data, attendance, channelsRevision: data.revision, rolesRevision: data.revision };
 }
 
 // An undefined result signals a missed update and requires a fresh snapshot.
@@ -33,11 +51,15 @@ export function applyPlannerUpdate(data: LivePlanner, update: PlannerUpdate): Li
     if (update.revision !== data.revision + 1) return;
     const { player, deletedPlayer, day, deletedDay, setup, deletedSetup, attendance, clearedCell } = update.changes;
     const next = { ...data, revision: update.revision };
+    if (update.changes.defaultSetupTime) next.defaultSetupTime = update.changes.defaultSetupTime;
+    if (update.changes.channelsChanged) next.channelsRevision = update.revision;
+    if (update.changes.rolesChanged) next.rolesRevision = update.revision;
     if (player) next.players = [...data.players.filter((item) => item.id !== player.id), player];
     if (deletedPlayer) next.players = data.players.filter((item) => item.id !== deletedPlayer);
     if (setup)
         next.setups = [...data.setups.filter((item) => item.id !== setup.id), setup].sort(
-            (a, b) => b.day.localeCompare(a.day) || a.title.localeCompare(b.title) || b.id - a.id
+            (a, b) =>
+                b.day.localeCompare(a.day) || b.time.localeCompare(a.time) || a.title.localeCompare(b.title) || b.id - a.id
         );
     if (deletedSetup) next.setups = data.setups.filter((item) => item.id !== deletedSetup);
     const addedDays = update.changes.addedDays ?? (day ? [day] : []);

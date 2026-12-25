@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import type { PlannerResult, RaidPlayer, RaidRole } from "@/shared/planner";
+import { classIcons } from "@/shared/planner";
 import type { ClassId } from "@/shared/wow";
 import { classData } from "@/shared/wow";
 import styles from "../../styles/pagePlanner.module.css";
@@ -15,7 +16,11 @@ export type PlannerActions = {
 
 export const roleLabels: Record<RaidRole, string> = { tank: "Tank", dps: "DPS", heal: "Heal" };
 const roleIcons: Record<RaidRole, string> = { tank: "🛡", dps: "⚔", heal: "✚" };
-const classIcons = new Set([1, 2, 3, 4, 5, 7, 8, 9, 11]);
+
+export function shortenName(fullName: string): string {
+    if (fullName.length < 6) return fullName;
+    return fullName.split(" ")[0];
+}
 
 export function mainName(player: RaidPlayer): string {
     return player.characters.find((character) => character.main)!.name;

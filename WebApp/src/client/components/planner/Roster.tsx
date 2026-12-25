@@ -1,26 +1,42 @@
-import { useState } from "react";
-import type { RaidCharacter, RaidPlayer, RaidRole } from "@/shared/planner";
+import { useMemo, useState } from "react";
+import type { usePlannerMembers } from "./usePlannerChannels";
+import { memberLabel, resolveMember } from "../../data/planner";
+import type { PlannerMember, RaidCharacter, RaidPlayer, RaidRole } from "@/shared/planner";
 import type { ApiPlayerEntry } from "@/shared/types";
 import { raidRoles } from "@/shared/planner";
 import { ClassId, classData } from "@/shared/wow";
 import type { PlannerActions } from "./PlannerControls";
-import { CharacterLabel, mainName, PlannerDialog, roleLabels, RoleIcons } from "./PlannerControls";
+import { CharacterLabel, mainName, PlannerDialog, roleLabels, RoleIcons, shortenName } from "./PlannerControls";
 import styles from "../../styles/pagePlanner.module.css";
 
-type Props = PlannerActions & { players: RaidPlayer[]; suggestions: Pick<ApiPlayerEntry, "playerName" | "classId">[] };
+type Props = PlannerActions & {
+    directory: ReturnType<typeof usePlannerMembers>;
+    players: RaidPlayer[];
+    suggestions: Pick<ApiPlayerEntry, "playerName" | "classId">[];
+};
 type EditorCharacter = RaidCharacter & { key: number };
-type PlayerDraft = { id: number | null; revision: number; characters: EditorCharacter[]; nextKey: number };
-const columns = ["Player", "Character", "Roles", "Type"] as const;
+type PlayerDraft = {
+    memberText?: string;
+    discordId: string | null;
+    id: number | null;
+    revision: number;
+    characters: EditorCharacter[];
+    nextKey: number;
+};
+const columns = ["Player", "Discord", "Character", "Roles", "Type"] as const;
 type SortColumn = (typeof columns)[number];
 
-function rosterRows(players: RaidPlayer[], column: SortColumn, descending: boolean) {
+function rosterRows(players: RaidPlayer[], members: Map<string, PlannerMember>, column: SortColumn, descending: boolean) {
     const rows = players.flatMap((player) => {
         const owner = mainName(player);
+        const member = player.discordId ? members.get(player.discordId) : undefined;
         return player.characters.map((character) => ({
             player,
             character,
             rowSpan: 0,
             Player: owner,
+            member,
+            Discord: member?.name ?? "",
             Character: character.name,
             Roles: roleLabels[character.roles[0]],
             Type: character.main ? "Main" : "Alt",
@@ -63,16 +79,18 @@ function findDuplicateNames(players: RaidPlayer[], draft: PlayerDraft): Set<stri
     return duplicates;
 }
 
-function shortenName(fullName: string) {
-    if (fullName.length < 6) return fullName;
-    return fullName.split(" ")[0];
-}
-
-export default function Roster({ players, suggestions, canManage, busy, mutate }: Props): JSX.Element {
+export default function Roster({ players, directory, suggestions, canManage, busy, mutate }: Props): JSX.Element {
     const [draft, setDraft] = useState<PlayerDraft>();
     const [error, setError] = useState("");
     const [sort, setSort] = useState<{ column: SortColumn; descending: boolean }>({ column: "Player", descending: false });
-    const rows = rosterRows(players, sort.column, sort.descending);
+    const members = useMemo(() => new Map(directory.data?.members.map((member) => [member.id, member])), [directory.data]);
+    const linked = draft?.discordId ? members.get(draft.discordId) : undefined;
+    const initialMember = linked
+        ? memberLabel(linked)
+        : draft?.discordId && !directory.loading
+          ? `Unavailable member (${draft.discordId})`
+          : "";
+    const rows = rosterRows(players, members, sort.column, sort.descending);
     const counts = { tank: 0, heal: 0, dps: 0 };
     for (const { character } of rows) {
         if (character.main) counts[character.roles[0]]++;
@@ -84,7 +102,13 @@ export default function Roster({ players, suggestions, canManage, busy, mutate }
     function open(player?: RaidPlayer): void {
         setError("");
         const characters = player?.characters.map((character, key) => ({ ...character, key })) ?? [blankCharacter(0, true)];
-        setDraft({ id: player?.id ?? null, revision: player?.revision ?? 0, characters, nextKey: characters.length });
+        setDraft({
+            discordId: player?.discordId ?? null,
+            id: player?.id ?? null,
+            revision: player?.revision ?? 0,
+            characters,
+            nextKey: characters.length,
+        });
     }
 
     function changeCharacter(key: number, change: Partial<RaidCharacter>): void {
@@ -133,44 +157,75 @@ export default function Roster({ players, suggestions, canManage, busy, mutate }
                     <RoleIcons roles={["dps"]} /> DPS: {counts.dps}
                 </span>
             </div>
+            {canManage && directory.error && (
+                <p role="alert" className={styles.warning}>
+                    {directory.error}{" "}
+                    <button type="button" className="button" onClick={directory.reload}>
+                        Retry
+                    </button>
+                </p>
+            )}
             {players.length ? (
                 <div className={styles.tableScroll}>
                     <table className={styles.table}>
                         <thead>
                             <tr>
-                                {columns.map((column) => (
-                                    <th
-                                        key={column}
-                                        scope="col"
-                                        aria-sort={
-                                            sort.column === column
-                                                ? sort.descending
-                                                    ? "descending"
-                                                    : "ascending"
-                                                : undefined
-                                        }
-                                    >
-                                        <button
-                                            type="button"
-                                            className={styles.sortHeader}
-                                            onClick={() =>
-                                                setSort({ column, descending: sort.column === column && !sort.descending })
+                                {columns
+                                    .filter((column) => canManage || column !== "Discord")
+                                    .map((column) => (
+                                        <th
+                                            key={column}
+                                            scope="col"
+                                            aria-sort={
+                                                sort.column === column
+                                                    ? sort.descending
+                                                        ? "descending"
+                                                        : "ascending"
+                                                    : undefined
                                             }
                                         >
-                                            {column}{" "}
-                                            <span aria-hidden="true">
-                                                {sort.column === column ? (sort.descending ? "↓" : "↑") : "↕"}
-                                            </span>
-                                        </button>
-                                    </th>
-                                ))}
+                                            <button
+                                                type="button"
+                                                className={styles.sortHeader}
+                                                onClick={() =>
+                                                    setSort({
+                                                        column,
+                                                        descending: sort.column === column && !sort.descending,
+                                                    })
+                                                }
+                                            >
+                                                {column}{" "}
+                                                <span aria-hidden="true">
+                                                    {sort.column === column ? (sort.descending ? "↓" : "↑") : "↕"}
+                                                </span>
+                                            </button>
+                                        </th>
+                                    ))}
                                 {canManage && <th>Actions</th>}
                             </tr>
                         </thead>
                         <tbody>
-                            {rows.map(({ player, character, Player, Type, rowSpan }) => (
+                            {rows.map(({ player, character, Player, Type, rowSpan, member }) => (
                                 <tr key={character.id}>
                                     {rowSpan > 0 && <th rowSpan={rowSpan}>{shortenName(Player)}</th>}
+                                    {canManage && rowSpan > 0 && (
+                                        <td rowSpan={rowSpan}>
+                                            {member ? (
+                                                <span className={styles.discordMember} title={memberLabel(member)}>
+                                                    <img width={24} height={24} src={member.avatar} alt="" />
+                                                    {member.name}
+                                                </span>
+                                            ) : player.discordId ? (
+                                                directory.loading ? (
+                                                    "Loading…"
+                                                ) : (
+                                                    "Unavailable member"
+                                                )
+                                            ) : (
+                                                "—"
+                                            )}
+                                        </td>
+                                    )}
                                     <td>
                                         <CharacterLabel name={character.name} classId={character.classId} />
                                     </td>
@@ -233,9 +288,20 @@ export default function Roster({ players, suggestions, canManage, busy, mutate }
                                 setError("Select a main role for each character.");
                                 return;
                             }
-                            const { id, revision, characters } = draft;
+                            const { id, revision, characters, memberText = initialMember } = draft;
+                            const changed = memberText !== initialMember;
+                            const member =
+                                changed && memberText.trim()
+                                    ? resolveMember(directory.data?.members ?? [], memberText)
+                                    : undefined;
+                            if (changed && memberText.trim() && !member) {
+                                setError("Select an allowed Discord member from the suggestions or clear the field.");
+                                return;
+                            }
+                            const discordId = changed ? (member?.id ?? null) : undefined;
                             setError("");
-                            if (await mutate("/roster/save", { id, revision, characters }, setError)) setDraft(undefined);
+                            if (await mutate("/roster/save", { id, revision, characters, discordId }, setError))
+                                setDraft(undefined);
                         }}
                     >
                         {error && <p role="alert">{error}</p>}
@@ -250,6 +316,26 @@ export default function Roster({ players, suggestions, canManage, busy, mutate }
                             ))}
                         </datalist>
                         <fieldset className={styles.formFields} disabled={busy}>
+                            <label>
+                                Discord member{" "}
+                                <input
+                                    type="text"
+                                    list="planner-discord-members"
+                                    autoComplete="off"
+                                    disabled={directory.loading || !!directory.error}
+                                    placeholder={directory.loading ? "Loading members…" : "Optional"}
+                                    value={draft.memberText ?? initialMember}
+                                    onChange={(event) => {
+                                        setDraft({ ...draft, memberText: event.target.value });
+                                        setError("");
+                                    }}
+                                />
+                            </label>
+                            <datalist id="planner-discord-members">
+                                {directory.data?.members.map((member) => (
+                                    <option key={member.id} value={memberLabel(member)} />
+                                ))}
+                            </datalist>
                             {draft.characters.map((character) => (
                                 <fieldset key={character.key} className={styles.characterEditor}>
                                     <legend>{character.main ? "Main" : "Alt"}</legend>

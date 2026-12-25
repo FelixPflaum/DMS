@@ -5,14 +5,16 @@ import { usePlanner } from "../components/planner/usePlanner";
 import type { ApiPlayerListRes } from "@/shared/types";
 import { useAuthContext } from "../AuthProvider";
 import { apiGet, apiPost } from "../serverApi";
+import { usePlannerMembers } from "../components/planner/usePlannerChannels";
 import Roster from "../components/planner/Roster";
 import Attendance from "../components/planner/Attendance";
 import RaidSetups from "../components/planner/RaidSetups";
+import PlannerSettings from "../components/planner/PlannerSettings";
 import type { PlannerResponse } from "../components/planner/PlannerControls";
 import { mainName } from "../components/planner/PlannerControls";
 import styles from "../styles/pagePlanner.module.css";
 
-const sections = [
+const plannerSections = [
     { path: "setups", name: "Raid setups" },
     { path: "roster", name: "Roster" },
     { path: "attendance", name: "Attendance" },
@@ -25,12 +27,14 @@ export default function RaidPlannerPage(): JSX.Element {
     const canManage = hasPermission(AccPermissions.PLANNER_MANAGE);
     const canSuggest = canView && canManage && hasPermission(AccPermissions.DATA_VIEW);
     const admin = hasPermission(AccPermissions.ADMIN);
+    const sections = admin ? [...plannerSections, { path: "settings", name: "Settings" }] : plannerSections;
     const navigate = useNavigate();
     const path = useParams()["*"]?.replace(/\/+$/, "");
     const editor = useMatch("/raid-planner/setup/:id");
     const setupId = editor ? Number(editor.params.id) : undefined;
     const section = editor ? "setups" : path;
     const { data, status, receive } = usePlanner(canView);
+    const directory = usePlannerMembers(canView && canManage);
     const [suggestions, setSuggestions] = useState<ApiPlayerListRes["list"]>([]);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
@@ -127,9 +131,18 @@ export default function RaidPlannerPage(): JSX.Element {
                 />
             )}
             {data && section === "roster" && (
-                <Roster {...actions} players={players} suggestions={canSuggest ? suggestions : []} />
+                <Roster {...actions} directory={directory} players={players} suggestions={canSuggest ? suggestions : []} />
             )}
             {data && section === "attendance" && <Attendance {...actions} {...data} players={players} />}
+            {data && admin && section === "settings" && (
+                <PlannerSettings
+                    defaultSetupTime={data.defaultSetupTime}
+                    busy={busy}
+                    mutate={mutate}
+                    revision={data.channelsRevision}
+                    rolesRevision={data.rolesRevision}
+                />
+            )}
         </div>
     );
 }

@@ -31,7 +31,7 @@ export async function getPlayers(conn: PoolConnection, id?: number): Promise<Rai
     const params = id === undefined ? [] : [id];
     const players = await rows<Omit<RaidPlayer, "characters">>(
         conn,
-        "SELECT id, revision FROM planner_players" + (id === undefined ? "" : " WHERE id = ?"),
+        "SELECT id, revision, discord_id AS discordId FROM planner_players" + (id === undefined ? "" : " WHERE id = ?"),
         params
     );
     const characters = await rows<CharacterRow>(
@@ -53,8 +53,9 @@ export async function getSetups(conn: PoolConnection, id?: number): Promise<Raid
     const params = id === undefined ? [] : [id];
     const setups = await rows<SetupRow>(
         conn,
-        `SELECT id, revision, title, DATE_FORMAT(day, '%Y-%m-%d') AS day,
-        group_count AS groupCount, locked FROM planner_setups ${filter} ORDER BY day DESC, title, id DESC`,
+        `SELECT id, revision, title, DATE_FORMAT(day, '%Y-%m-%d') AS day, TIME_FORMAT(start_time, '%H:%i') AS time,
+        discord_channel AS discordChannel, discord_post_id AS discordPostId, discord_post_revision AS discordPostRevision,
+        group_count AS groupCount, locked FROM planner_setups ${filter} ORDER BY day DESC, start_time DESC, title, id DESC`,
         params
     );
     const slots = await rows<SlotRow>(
@@ -90,6 +91,13 @@ export async function getAttendance(conn: PoolConnection, day?: string, playerId
     );
 }
 
+export const setupTimeSetting = "planner_time";
+
+export async function getDefaultSetupTime(conn: PoolConnection): Promise<string> {
+    const [setting] = await rows<{ svalue: string }>(conn, "SELECT svalue FROM settings WHERE skey = ?", [setupTimeSetting]);
+    return setting?.svalue ?? "20:00";
+}
+
 export async function getPlannerData(conn: PoolConnection): Promise<PlannerData> {
     const revision = await getRevision(conn);
     const players = await getPlayers(conn);
@@ -99,14 +107,16 @@ export async function getPlannerData(conn: PoolConnection): Promise<PlannerData>
     );
     const attendance = await getAttendance(conn);
     const setups = await getSetups(conn);
-    return { revision, players, days: days.map(({ day }) => day), attendance, setups };
+    const defaultSetupTime = await getDefaultSetupTime(conn);
+    return { revision, players, days: days.map(({ day }) => day), attendance, setups, defaultSetupTime };
 }
 
 export async function saveRaidPlayer(
     conn: PoolConnection,
     id: number | null,
     revision: number,
-    characters: RaidCharacter[]
+    characters: RaidCharacter[],
+    discordId: string | null = null
 ): Promise<number> {
     // The planner write lock covers both this roster read and the subsequent save.
     const roster = await getPlayers(conn);
@@ -124,7 +134,10 @@ export async function saveRaidPlayer(
     let playerId: number;
     let oldCharacters: RaidCharacter[] = [];
     if (id === null) {
-        const [result] = await conn.execute<ResultSetHeader>("INSERT INTO planner_players (revision) VALUES (1)");
+        const [result] = await conn.execute<ResultSetHeader>(
+            "INSERT INTO planner_players (revision, discord_id) VALUES (1, ?)",
+            [discordId]
+        );
         playerId = result.insertId;
     } else {
         const current = roster.find((player) => player.id === id);
@@ -132,7 +145,10 @@ export async function saveRaidPlayer(
             throw new PlannerError("The roster player changed. Reload and try again.");
         oldCharacters = current.characters;
         playerId = id;
-        await conn.execute("UPDATE planner_players SET revision = revision + 1 WHERE id = ?", [id]);
+        await conn.execute("UPDATE planner_players SET revision = revision + 1, discord_id = ? WHERE id = ?", [
+            discordId,
+            id,
+        ]);
     }
 
     const knownIds = new Set(oldCharacters.map((character) => character.id));
@@ -245,7 +261,7 @@ async function requireSetup(conn: PoolConnection, id: number, revision: number, 
     return setup;
 }
 
-export type SetupInput = Pick<RaidSetup, "title" | "day" | "groupCount"> & {
+export type SetupInput = Pick<RaidSetup, "title" | "day" | "time" | "groupCount" | "discordChannel"> & {
     createAttendanceDay: boolean;
     slots: Pick<RaidSlot, "position" | "characterId" | "role">[];
 };
@@ -313,6 +329,8 @@ export async function saveSetup(
     input: SetupInput
 ): Promise<{ setupId: number; addedDays: string[] }> {
     const old = id === null ? undefined : await requireSetup(conn, id, revision);
+    if (old?.discordPostId && input.discordChannel !== old.discordChannel)
+        throw new PlannerError("Delete the Discord post before changing the channel.");
     return persistSetup(conn, old, input);
 }
 
@@ -355,19 +373,19 @@ async function persistSetup(
         return slot;
     });
 
-    const { title, day, groupCount } = input;
+    const { title, day, time, groupCount, discordChannel } = input;
     let setupId: number;
     if (!old) {
         const [result] = await conn.execute<ResultSetHeader>(
-            "INSERT INTO planner_setups (title, day, group_count) VALUES (?, ?, ?)",
-            [title, day, groupCount]
+            "INSERT INTO planner_setups (title, day, start_time, group_count, discord_channel) VALUES (?, ?, ?, ?, ?)",
+            [title, day, time, groupCount, discordChannel]
         );
         setupId = result.insertId;
     } else {
         setupId = old.id;
         await conn.execute(
-            "UPDATE planner_setups SET title = ?, day = ?, group_count = ?, revision = revision + 1 WHERE id = ?",
-            [title, day, groupCount, setupId]
+            "UPDATE planner_setups SET title = ?, day = ?, start_time = ?, group_count = ?, discord_channel = ?, revision = revision + 1 WHERE id = ?",
+            [title, day, time, groupCount, discordChannel, setupId]
         );
         const removed = old.slots.filter((slot) => !slots.includes(slot)).map((slot) => slot.position);
         if (removed.length)
@@ -395,12 +413,25 @@ async function persistSetup(
     return { setupId, addedDays };
 }
 
+export async function saveDiscordPost(conn: PoolConnection, setup: RaidSetup, postId: string | null): Promise<RaidSetup> {
+    const revision = setup.revision + 1;
+    const discordPostRevision = postId === null ? null : revision;
+    const [result] = await conn.execute<ResultSetHeader>(
+        "UPDATE planner_setups SET discord_post_id = ?, discord_post_revision = ?, revision = ? WHERE id = ? AND revision = ?",
+        [postId, discordPostRevision, revision, setup.id, setup.revision]
+    );
+    if (!result.affectedRows)
+        throw new PlannerError("The setup changed while saving the Discord post. Reload to check its status.");
+    return { ...setup, discordPostId: postId, discordPostRevision, revision };
+}
+
 export async function deleteSetup(
     conn: PoolConnection,
     id: number,
     revision: number
 ): Promise<{ notice?: string; deletedDay?: string }> {
-    const { day } = await requireSetup(conn, id, revision);
+    const { day, discordPostId } = await requireSetup(conn, id, revision);
+    if (discordPostId) throw new PlannerError("Delete the Discord post before deleting the setup.");
     await conn.execute("DELETE FROM planner_setups WHERE id = ?", [id]);
     const [attendanceDay] = await rows<{ day: string }>(conn, "SELECT day FROM planner_days WHERE day = ?", [day]);
     if (!attendanceDay) return {};

@@ -2,7 +2,38 @@ import type { ApiResponse } from "./types";
 import type { ClassId } from "./wow";
 
 export const raidRoles = ["tank", "dps", "heal"] as const;
+export const classIcons: ReadonlySet<ClassId> = new Set([1, 2, 3, 4, 5, 7, 8, 9, 11]);
 export type RaidRole = (typeof raidRoles)[number];
+type PlannerServer = {
+    serverId: string;
+    serverName: string;
+    serverIcon: string | null;
+};
+export type PlannerDiscordRole = PlannerServer & { roleId: string; roleName: string };
+export type PlannerMember = { id: string; name: string; username: string; avatar: string };
+export type PlannerMembersResponse = ApiResponse & { members: PlannerMember[] };
+export type PlannerRolesResponse = ApiResponse & {
+    roles: PlannerDiscordRole[];
+    allowed: string[];
+    botReady: boolean;
+};
+export function roleKey(role: PlannerDiscordRole): string {
+    return `${role.serverId}:${role.roleId}`;
+}
+export type PlannerChannel = PlannerServer & {
+    channelId: string;
+    channelName: string;
+};
+export type PlannerChannelsResponse = ApiResponse & {
+    channels: PlannerChannel[];
+    allowed: string[];
+    botReady: boolean;
+};
+
+export function channelKey(channel: PlannerChannel): string {
+    return `${channel.serverId}:${channel.channelId}`;
+}
+
 export const attendanceStatuses = ["absent", "attended", "benched", "none"] as const;
 export type AttendanceStatus = (typeof attendanceStatuses)[number];
 
@@ -15,7 +46,7 @@ export type RaidCharacter = {
     main: boolean;
 };
 
-export type RaidPlayer = { id: number; revision: number; characters: RaidCharacter[] };
+export type RaidPlayer = { id: number; revision: number; discordId: string | null; characters: RaidCharacter[] };
 export type AttendanceEntry = {
     revision: number;
     day: string;
@@ -65,18 +96,27 @@ export type RaidSetup = {
     revision: number;
     title: string;
     day: string;
+    time: string;
+    discordChannel: string | null;
+    discordPostId: string | null;
+    discordPostRevision: number | null;
     groupCount: number;
     locked: boolean;
     slots: RaidSlot[];
 };
+export type DiscordPostAction = "create" | "update" | "delete";
 export type PlannerData = ApiResponse & {
     revision: number;
+    defaultSetupTime: string;
     players: RaidPlayer[];
     days: string[];
     attendance: AttendanceEntry[];
     setups: RaidSetup[];
 };
 export type PlannerChanges = {
+    defaultSetupTime?: string;
+    channelsChanged?: boolean;
+    rolesChanged?: boolean;
     player?: RaidPlayer;
     deletedPlayer?: number;
     day?: string;
