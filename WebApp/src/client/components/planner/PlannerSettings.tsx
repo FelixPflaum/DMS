@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { channelKey, roleKey } from "@/shared/planner";
-import { usePlannerChannels, usePlannerRoles } from "./usePlannerChannels";
-import type { PlannerActions } from "./PlannerControls";
+import { usePlannerChannels, usePlannerRoles } from "./usePlannerDiscord";
+import type { PlannerActions } from "./usePlannerMutations";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/plannerSettings.module.css";
 

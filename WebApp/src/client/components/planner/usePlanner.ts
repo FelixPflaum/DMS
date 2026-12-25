@@ -3,15 +3,15 @@ import type { PlannerData, PlannerUpdate } from "@/shared/planner";
 import type { LivePlanner } from "../../data/planner";
 import { applyPlannerUpdate, indexPlanner } from "../../data/planner";
 import { apiGet } from "../../serverApi";
+import { usePlannerMutations } from "./usePlannerMutations";
 
-export function usePlanner(enabled: boolean): {
-    data?: LivePlanner;
-    status: string;
-    receive: React.MutableRefObject<(update: PlannerUpdate) => void>;
-} {
+export function usePlanner(
+    enabled: boolean
+): ReturnType<typeof usePlannerMutations> & { data?: LivePlanner; status: string } {
     const [data, setData] = useState<LivePlanner>();
     const [status, setStatus] = useState("");
     const receive = useRef<(update: PlannerUpdate) => void>(() => {});
+    const mutations = usePlannerMutations(receive);
     useEffect(() => {
         if (!enabled) return;
         let current: LivePlanner | undefined;
@@ -85,5 +85,5 @@ export function usePlanner(enabled: boolean): {
         synchronize();
         return stop;
     }, [enabled]);
-    return { data, status, receive };
+    return { data, status, ...mutations };
 }

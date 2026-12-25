@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { GROUP_SIZE, benchPositions, BENCH_START } from "@/shared/planner";
-import type { PlannerActions } from "../PlannerControls";
+import type { LivePlanner } from "../../../data/planner";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/setups.module.css";
 
-import type { EditorProps, SpecTarget } from "./types";
+import type { SetupActions, SpecTarget } from "./types";
 import { absenceWarning } from "./setupWarnings";
 import { changeSpec } from "./setupEdits";
 import { useSetupDrag } from "./useSetupDrag";
@@ -12,10 +12,10 @@ import SetupSlot from "./SetupSlot";
 import SpecMenu from "./SpecMenu";
 import CharacterPool from "./CharacterPool";
 
-type Props = PlannerActions & Pick<EditorProps, "selected" | "players" | "attendance"> & { editingHeader: boolean };
+type Props = SetupActions & Pick<LivePlanner, "players" | "attendance"> & { editingHeader: boolean };
 
 export default function SetupGroups({
-    selected,
+    setup,
     players,
     attendance,
     editingHeader,
@@ -24,11 +24,11 @@ export default function SetupGroups({
     mutate,
 }: Props): JSX.Element {
     const [specTarget, setSpecTarget] = useState<SpecTarget>();
-    const editable = canManage && !selected.locked;
-    const slots = selected.slots;
+    const editable = canManage && !setup.locked;
+    const slots = setup.slots;
     const canEditSlots = editable && !busy && !editingHeader;
     const bench = benchPositions(slots);
-    const groupPositions = Array.from({ length: selected.groupCount * GROUP_SIZE }, (_, i) => i);
+    const groupPositions = Array.from({ length: setup.groupCount * GROUP_SIZE }, (_, i) => i);
     function slotName(position: number): string {
         return position >= BENCH_START
             ? `Bench, slot ${bench.indexOf(position) + 1}`
@@ -44,13 +44,13 @@ export default function SetupGroups({
     const visibleBench = bench.length === 1 ? bench : bench.filter((position) => position !== emptyBench);
     const firstEmpty = groupPositions.find((position) => !slotByPosition.has(position)) ?? emptyBench;
     const absent = new Map(
-        Array.from(attendance.get(selected.day)?.values() ?? [])
+        Array.from(attendance.get(setup.day)?.values() ?? [])
             .filter((entry) => entry.status === "absent")
             .map((entry) => [entry.playerId, entry])
     );
-    const absence = absenceWarning(selected, attendance);
+    const absence = absenceWarning(setup, attendance);
 
-    const drag = useSetupDrag(selected.id, slotByPosition, canEditSlots, mutate);
+    const drag = useSetupDrag(setup.id, slotByPosition, canEditSlots, mutate);
     const { hover, dragOver, drop, pick, startDrag, saveSlots } = drag;
     function renderSlot(position: number): JSX.Element {
         const slot = slotByPosition.get(position);
@@ -77,7 +77,7 @@ export default function SetupGroups({
                 </p>
             )}
             <div className={styles.raidGroups}>
-                {Array.from({ length: selected.groupCount }, (_, group) => (
+                {Array.from({ length: setup.groupCount }, (_, group) => (
                     <section key={group} className={styles.raidGroup}>
                         <h4>Group {group + 1}</h4>
                         <ol>{Array.from({ length: GROUP_SIZE }, (_, index) => renderSlot(group * GROUP_SIZE + index))}</ol>

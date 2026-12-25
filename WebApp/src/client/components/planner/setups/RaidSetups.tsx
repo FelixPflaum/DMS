@@ -1,7 +1,7 @@
 import { Navigate } from "react-router-dom";
 import { channelKey } from "@/shared/planner";
-import { usePlannerChannels } from "../usePlannerChannels";
-import type { PlannerActions } from "../PlannerControls";
+import { usePlannerChannels } from "../usePlannerDiscord";
+import type { PlannerActions } from "../usePlannerMutations";
 import common from "@/client/styles/planner/planner.module.css";
 
 import type { LivePlanner } from "../../../data/planner";
@@ -49,7 +49,7 @@ export default function RaidSetups({
     return (
         <SetupEditor
             {...actions}
-            selected={selected}
+            setup={selected}
             admin={admin}
             players={players}
             loading={loading}

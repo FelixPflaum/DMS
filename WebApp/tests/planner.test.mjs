@@ -36,8 +36,10 @@ const {
     saveSetup,
     unlockSetup,
 } = await loadModule("../src/server/database/tableFunctions/planner.ts");
-const { indexPlanner, applyPlannerUpdate, setupSheetText, resolveMember, memberLabel } =
-    await loadModule("../src/client/data/planner.ts");
+const { indexPlanner, applyPlannerUpdate } = await loadModule("../src/client/data/planner.ts");
+const { attendanceRows, sortRows, cellLabel } = await loadModule("../src/client/components/planner/attendance/attendanceRows.ts");
+const { setupSheetText } = await loadModule("../src/client/components/planner/setups/setupExport.ts");
+const { resolveMember, memberLabel } = await loadModule("../src/client/components/planner/roster/discordMembers.ts");
 const { serverRoles, allowedMembers } = await loadModule("../src/server/discordBot/members.ts");
 const { postableChannels } = await loadModule("../src/server/discordBot/channels.ts");
 const { manageSetupPost, setupEmbed, SetupPostError } = await loadModule("../src/server/discordBot/setupPosts.ts");
@@ -153,12 +155,16 @@ test("Discord destinations require visibility and permission to send in that cha
     assert.equal(postableChannels({ isReady: () => false }), null);
 });
 
-test("channel settings refresh only on changes or planner resync", () => {
+test("Discord channels and member roles refresh independently", () => {
     const data = indexPlanner({ revision: 1, attendance: [] });
     const unchanged = applyPlannerUpdate(data, { revision: 2, changes: {} });
     assert.equal(unchanged.channelsRevision, 1);
     const changed = applyPlannerUpdate(unchanged, { revision: 3, changes: { channelsChanged: true } });
     assert.equal(changed.channelsRevision, 3);
+    assert.equal(changed.rolesRevision, 1);
+    const roles = applyPlannerUpdate(changed, { revision: 4, changes: { rolesChanged: true } });
+    assert.equal(roles.rolesRevision, 4);
+    assert.equal(roles.channelsRevision, 3);
 });
 
 test("sheet export keeps groups side by side, preserves empty cells and excludes the bench", () => {
@@ -572,6 +578,24 @@ test("adding several attendance days keeps existing entries and sorts unique dat
     });
     assert.deepEqual(next.days, ["2026-12-28", setup.day, "2026-12-20"]);
     assert.equal(next.attendance.get(setup.day).get(2), entry);
+});
+
+test("attendance rows count bench as present, ignore notes-only cells and sort without changing source order", () => {
+    const players = ["Rook", "Finch"].map((name, id) => ({ id, characters: [{ name, classId: 1, main: true }] }));
+    const entries = [
+        { day: "2026-12-01", status: "attended", characterName: "Alt" },
+        { day: "2026-12-02", status: "absent" },
+        { day: "2026-12-03", status: "benched" },
+        { day: "2026-12-04", status: "none", note: "Maybe" },
+    ];
+    const records = attendanceRows(players, new Map([[0, new Map(entries.map(entry => [entry.day, entry]))]]));
+    const { percent, total, present, benched } = records[0];
+    assert.deepEqual({ percent, total, present, benched }, { percent: 66.7, total: 3, present: 2, benched: 1 });
+    assert.equal(records[1].percent, 0);
+    assert.equal(cellLabel(entries[0]), "Alt");
+    assert.equal(sortRows(records, { column: "Player", descending: false })[0].name, "Finch");
+    assert.equal(sortRows(records, { column: "Attendance", descending: true })[0].name, "Rook");
+    assert.equal(records[0].name, "Rook");
 });
 
 test("live attendance edits replace only affected rows and keep both indexes consistent", () => {

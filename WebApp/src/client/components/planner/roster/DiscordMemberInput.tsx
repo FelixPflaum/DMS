@@ -1,4 +1,4 @@
-import { memberLabel } from "../../../data/planner";
+import { memberLabel } from "./discordMembers";
 import type { RosterProps } from "./types";
 
 type Props = Pick<RosterProps, "directory"> & { value: string; onChange: (value: string) => void };

@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { mainCharacter, MAX_NOTE_LENGTH } from "@/shared/planner";
 import type { AttendanceEntry, AttendanceStatus, RaidPlayer } from "@/shared/planner";
-import type { PlannerActions } from "./PlannerControls";
-import { CharacterLabel } from "./PlannerControls";
+import type { PlannerActions } from "../usePlannerMutations";
+import { CharacterLabel } from "../PlannerControls";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/attendance.module.css";
 
@@ -97,7 +97,7 @@ export default function AttendanceMenu({ cell, stale, busy, mutate, close }: Pro
     return (
         <div
             ref={menu}
-            className={common.contextMenu}
+            className={`${common.contextMenu} ${styles.attendanceMenu}`}
             role="dialog"
             tabIndex={-1}
             aria-label={`Attendance for ${mainCharacter(player).name} on ${day}`}

@@ -1,34 +1,4 @@
-import { GROUP_SIZE } from "@/shared/planner";
-import type { AttendanceEntry, PlannerData, PlannerMember, PlannerUpdate, RaidSetup } from "@/shared/planner";
-
-export function memberLabel(member: PlannerMember): string {
-    return `${member.name} (@${member.username})`;
-}
-
-export function resolveMember(members: PlannerMember[], input: string): PlannerMember | undefined {
-    const text = input.trim().toLowerCase();
-    const selected = members.filter((member) => memberLabel(member).toLowerCase() === text);
-    if (selected.length) return selected.length === 1 ? selected[0] : undefined;
-    const matches = members.filter(
-        (member) => member.name.toLowerCase() === text || "@" + member.username.toLowerCase() === text
-    );
-    return matches.length === 1 ? matches[0] : undefined;
-}
-
-export function setupSheetText({ groupCount, slots }: RaidSetup): string {
-    const names = new Map(slots.map(({ position, name }) => [position, name]));
-    const rows = [];
-    for (let rowNum = 0; rowNum < GROUP_SIZE; rowNum++) {
-        const row = [];
-        for (let groupNum = 0; groupNum < groupCount; groupNum++) {
-            row.push(names.get(groupNum * GROUP_SIZE + rowNum) ?? "");
-        }
-        rows.push(row);
-    }
-    // Keep each character in one text cell even if a roster name contains spreadsheet syntax.
-    const cell = (name: string) => name.replace(/[\t\r\n]/g, " ").replace(/^(?=\s*[=+@-])/, "'");
-    return rows.map((row) => row.map(cell).join("\t")).join("\n");
-}
+import type { AttendanceEntry, PlannerData, PlannerUpdate } from "@/shared/planner";
 
 export type LivePlanner = Omit<PlannerData, "attendance"> & {
     attendance: Map<string, Map<number, AttendanceEntry>>;

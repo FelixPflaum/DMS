@@ -3,14 +3,21 @@ import { GROUP_SIZE, BENCH_START } from "@/shared/planner";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/setups.module.css";
 
-import type { EditorProps, PostAction } from "./types";
+import type { SetupActions, PostAction } from "./types";
 import { groupOptions } from "./SetupFields";
 import { discordWarning } from "./setupWarnings";
 
-type Props = Omit<EditorProps, "players" | "attendance" | "channelWarning"> & { onExport: () => void; post: PostAction };
+type Props = SetupActions & {
+    channels: Map<string, string>;
+    admin: boolean;
+    loading: boolean;
+    botReady: boolean;
+    onExport: () => void;
+    post: PostAction;
+};
 
 export default function SetupToolbar({
-    selected,
+    setup,
     channels,
     canManage,
     admin,
@@ -21,16 +28,16 @@ export default function SetupToolbar({
     post,
 }: Props): JSX.Element {
     const navigate = useNavigate();
-    const editable = canManage && !selected.locked;
-    const slots = selected.slots;
-    const postWarning = discordWarning(selected, true);
+    const editable = canManage && !setup.locked;
+    const slots = setup.slots;
+    const postWarning = discordWarning(setup, true);
 
     async function changeGroupCount(groupCount: number): Promise<void> {
         const removed = slots.filter((slot) => slot.position >= groupCount * GROUP_SIZE && slot.position < BENCH_START);
         if (removed.length && !confirm("Remove characters from the groups being removed?")) return;
         await mutate("/setup/groups", {
-            id: selected.id,
-            previousGroupCount: selected.groupCount,
+            id: setup.id,
+            previousGroupCount: setup.groupCount,
             groupCount,
             removed: removed.map(({ position, characterId, specId }) => ({
                 position,
@@ -41,14 +48,14 @@ export default function SetupToolbar({
     }
 
     async function deleteSetup(): Promise<void> {
-        const prompt = `Delete the setup “${selected.title}” on ${selected.day} at ${selected.time}${selected.discordPostId ? " and its Discord post" : ""}? An empty attendance day will also be removed if no other setup uses it.`;
-        let revision = selected.revision;
-        if (selected.discordPostId) {
+        const prompt = `Delete the setup “${setup.title}” on ${setup.day} at ${setup.time}${setup.discordPostId ? " and its Discord post" : ""}? An empty attendance day will also be removed if no other setup uses it.`;
+        let revision = setup.revision;
+        if (setup.discordPostId) {
             const deleted = await post("delete", prompt);
             if (!deleted?.changes.setup) return;
             revision = deleted.changes.setup.revision;
         } else if (!confirm(prompt)) return;
-        const result = await mutate("/setup/delete", { id: selected.id, revision });
+        const result = await mutate("/setup/delete", { id: setup.id, revision });
         if (result) navigate("/raid-planner/setups", { replace: true });
     }
     return (
@@ -57,10 +64,7 @@ export default function SetupToolbar({
                 {editable && (
                     <label>
                         Groups{" "}
-                        <select
-                            value={selected.groupCount}
-                            onChange={(event) => changeGroupCount(Number(event.target.value))}
-                        >
+                        <select value={setup.groupCount} onChange={(event) => changeGroupCount(Number(event.target.value))}>
                             {groupOptions}
                         </select>
                     </label>
@@ -68,14 +72,14 @@ export default function SetupToolbar({
                 <button className="button" type="button" onClick={onExport}>
                     Export
                 </button>
-                {selected.locked ? (
+                {setup.locked ? (
                     <>
                         <span>Locked</span>
                         {admin && (
                             <button
                                 type="button"
                                 className="button"
-                                onClick={() => mutate("/setup/unlock", { id: selected.id, revision: selected.revision })}
+                                onClick={() => mutate("/setup/unlock", { id: setup.id, revision: setup.revision })}
                             >
                                 Unlock setup
                             </button>
@@ -94,7 +98,7 @@ export default function SetupToolbar({
                                             "Mark group members as Attended and bench players as Bench for this day and lock this setup? Existing statuses for these players will be updated. Notes will be kept."
                                         )
                                     ) {
-                                        mutate("/setup/attend", { id: selected.id, revision: selected.revision });
+                                        mutate("/setup/attend", { id: setup.id, revision: setup.revision });
                                     }
                                 }}
                             >
@@ -107,11 +111,11 @@ export default function SetupToolbar({
                     )
                 )}
             </div>
-            {((editable && selected.discordChannel) || postWarning) && (
+            {((editable && setup.discordChannel) || postWarning) && (
                 <div className={common.toolbar}>
                     {editable &&
-                        selected.discordChannel &&
-                        (selected.discordPostId ? (
+                        setup.discordChannel &&
+                        (setup.discordPostId ? (
                             <>
                                 <button
                                     className="button"
@@ -139,7 +143,7 @@ export default function SetupToolbar({
                                 Post setup
                             </button>
                         ))}
-                    {editable && selected.discordChannel && !loading && !channels.has(selected.discordChannel) && (
+                    {editable && setup.discordChannel && !loading && !channels.has(setup.discordChannel) && (
                         <span>The selected channel is unavailable.</span>
                     )}
                     {postWarning && (

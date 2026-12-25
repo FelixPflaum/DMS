@@ -1,7 +1,7 @@
 import SortHeader, { type SortState } from "../SortHeader";
 import { mainCharacter } from "@/shared/planner";
 import { useMemo, useState } from "react";
-import { memberLabel } from "../../../data/planner";
+import { memberLabel } from "./discordMembers";
 import type { RaidPlayer } from "@/shared/planner";
 import type { CharacterSpec } from "@/shared/wow";
 import { ClassIcon, RoleIcon, SpecIcon } from "../PlannerControls";

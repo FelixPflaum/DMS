@@ -1,12 +1,13 @@
 import { config } from "../../../config";
 import { useState } from "react";
-import { MAX_GROUPS, MAX_SETUP_TITLE_LENGTH } from "@/shared/planner";
-import type { PlannerActions } from "../PlannerControls";
+import { MAX_GROUPS } from "@/shared/planner";
+import type { PlannerActions } from "../usePlannerMutations";
 import { PlannerDialog } from "../PlannerControls";
 import { localDay } from "../formatting";
 import common from "@/client/styles/planner/planner.module.css";
 
-import { groupOptions, ChannelSelect } from "./SetupFields";
+import type { SetupDetails } from "./types";
+import { groupOptions, SetupFields } from "./SetupFields";
 
 export default function NewSetupDialog({
     defaultSetupTime,
@@ -21,7 +22,12 @@ export default function NewSetupDialog({
     close: () => void;
     open: (id: number) => void;
 }): JSX.Element {
-    const [discordChannel, setDiscordChannel] = useState<string | null>(null);
+    const [values, setValues] = useState<SetupDetails>(() => ({
+        title: "",
+        day: localDay(),
+        time: defaultSetupTime,
+        discordChannel: null,
+    }));
     const [error, setError] = useState("");
     const groups = config.wowheadBranch === "forever" ? 4 : config.wowheadBranch === "classic" ? MAX_GROUPS : 5;
     return (
@@ -42,10 +48,7 @@ export default function NewSetupDialog({
                         {
                             id: null,
                             revision: 0,
-                            title: String(fields.get("title") ?? ""),
-                            day: String(fields.get("day") ?? ""),
-                            time: String(fields.get("time") ?? ""),
-                            discordChannel,
+                            ...values,
                             groupCount: Number(fields.get("groups")),
                             createAttendanceDay: fields.has("attendance"),
                             slots: [],
@@ -56,30 +59,14 @@ export default function NewSetupDialog({
                 }}
             >
                 <div className={common.fieldGrid}>
-                    <label>
-                        Title <input required name="title" maxLength={MAX_SETUP_TITLE_LENGTH} disabled={busy} />
-                    </label>
-                    <label>
-                        Date <input required name="day" type="date" defaultValue={localDay()} disabled={busy} />
-                    </label>
-                    <label>
-                        Time <input required name="time" type="time" defaultValue={defaultSetupTime} disabled={busy} />
-                    </label>
-                    <label>
-                        Groups{" "}
-                        <select name="groups" defaultValue={groups} disabled={busy}>
-                            {groupOptions}
-                        </select>
-                    </label>
-                    <label>
-                        Discord channel{" "}
-                        <ChannelSelect
-                            channels={channels}
-                            value={discordChannel}
-                            change={setDiscordChannel}
-                            disabled={busy}
-                        />
-                    </label>
+                    <SetupFields channels={channels} values={values} change={setValues} disabled={busy}>
+                        <label>
+                            Groups{" "}
+                            <select name="groups" defaultValue={groups} disabled={busy}>
+                                {groupOptions}
+                            </select>
+                        </label>
+                    </SetupFields>
                 </div>
                 <label>
                     <input type="checkbox" name="attendance" defaultChecked disabled={busy} /> Create attendance day

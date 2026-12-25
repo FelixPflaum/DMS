@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { memberLabel, resolveMember } from "../../../data/planner";
+import { memberLabel, resolveMember } from "./discordMembers";
 import type { RaidCharacter, RaidPlayer } from "@/shared/planner";
 import { normalizeCharacterName } from "@/shared/planner";
 import { ClassId } from "@/shared/wow";

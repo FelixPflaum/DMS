@@ -11,7 +11,7 @@ import ExportSetupDialog from "./ExportSetupDialog";
 
 export default function SetupEditor({
     channelWarning,
-    selected,
+    setup,
     channels,
     admin,
     players,
@@ -27,10 +27,10 @@ export default function SetupEditor({
     function post(action: DiscordPostAction, confirmation = "Delete this setup’s Discord post?") {
         if (!canManage || busy) return;
         if (action === "delete" && !confirm(confirmation)) return;
-        return mutate("/setup/post", { id: selected.id, revision: selected.revision, action });
+        return mutate("/setup/post", { id: setup.id, revision: setup.revision, action });
     }
 
-    const actions = { selected, canManage, busy, mutate };
+    const actions = { setup, canManage, busy, mutate };
     return (
         <section className={styles.setupEditor}>
             <SetupHeader {...actions} channels={channels} header={header} setHeader={setHeader} post={post} />
@@ -48,7 +48,7 @@ export default function SetupEditor({
                 />
                 <SetupGroups {...actions} players={players} attendance={attendance} editingHeader={!!header} />
             </fieldset>
-            {exporting && <ExportSetupDialog setup={selected} close={() => setExporting(false)} />}
+            {exporting && <ExportSetupDialog setup={setup} close={() => setExporting(false)} />}
         </section>
     );
 }

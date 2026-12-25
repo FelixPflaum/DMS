@@ -1,23 +1,21 @@
 import { useNavigate } from "react-router-dom";
 import type { RaidSetup } from "@/shared/planner";
-import { MAX_SETUP_TITLE_LENGTH } from "@/shared/planner";
-import type { PlannerActions } from "../PlannerControls";
 import { formatDayHeader } from "../formatting";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/setups.module.css";
 
-import type { EditorProps, PostAction, HeaderDraft } from "./types";
-import { noChannel, ChannelSelect } from "./SetupFields";
+import type { SetupActions, PostAction, HeaderDraft } from "./types";
+import { noChannel, SetupFields } from "./SetupFields";
 
-type Props = PlannerActions &
-    Pick<EditorProps, "selected" | "channels"> & {
-        header?: HeaderDraft;
-        setHeader: (value: HeaderDraft | undefined) => void;
-        post: PostAction;
-    };
+type Props = SetupActions & {
+    channels: Map<string, string>;
+    header?: HeaderDraft;
+    setHeader: (value: HeaderDraft | undefined) => void;
+    post: PostAction;
+};
 
 export default function SetupHeader({
-    selected,
+    setup,
     channels,
     header,
     setHeader,
@@ -29,12 +27,12 @@ export default function SetupHeader({
     const navigate = useNavigate();
     const stale =
         !!header &&
-        (selected.locked ||
-            selected.title !== header.original.title ||
-            selected.day !== header.original.day ||
-            selected.time !== header.original.time ||
-            selected.discordChannel !== header.original.discordChannel);
-    const editable = canManage && !selected.locked;
+        (setup.locked ||
+            setup.title !== header.original.title ||
+            setup.day !== header.original.day ||
+            setup.time !== header.original.time ||
+            setup.discordChannel !== header.original.discordChannel);
+    const editable = canManage && !setup.locked;
     function saveSetup({ id, revision, title, day, time, discordChannel, groupCount, slots }: RaidSetup) {
         return mutate("/setup/save", {
             id,
@@ -74,56 +72,27 @@ export default function SetupHeader({
                         onSubmit={async (event) => {
                             event.preventDefault();
                             if (!editable || stale || busy) return;
-                            let setup = selected;
-                            if (selected.discordPostId && header.discordChannel !== selected.discordChannel) {
+                            let current = setup;
+                            if (setup.discordPostId && header.values.discordChannel !== setup.discordChannel) {
                                 const result = await post(
                                     "delete",
                                     "Changing the channel will delete the existing Discord post. Continue?"
                                 );
                                 if (!result?.changes.setup) return;
-                                setup = result.changes.setup;
+                                current = result.changes.setup;
                             }
-                            const saved = await saveSetup({
-                                ...setup,
-                                title: header.title,
-                                day: header.day,
-                                time: header.time,
-                                discordChannel: header.discordChannel,
-                            });
+                            const saved = await saveSetup({ ...current, ...header.values });
                             if (saved) setHeader(undefined);
                         }}
                     >
-                        <input
-                            aria-label="Title"
-                            required
-                            maxLength={MAX_SETUP_TITLE_LENGTH}
-                            disabled={busy || stale}
-                            value={header.title}
-                            onChange={(event) => setHeader({ ...header, title: event.target.value })}
-                        />
-                        <input
-                            aria-label="Date"
-                            type="date"
-                            required
-                            disabled={busy || stale}
-                            value={header.day}
-                            onChange={(event) => setHeader({ ...header, day: event.target.value })}
-                        />
-                        <input
-                            aria-label="Time"
-                            type="time"
-                            required
-                            disabled={busy || stale}
-                            value={header.time}
-                            onChange={(event) => setHeader({ ...header, time: event.target.value })}
-                        />
-                        <ChannelSelect
+                        <SetupFields
+                            inline
                             channels={channels}
-                            value={header.discordChannel}
-                            change={(discordChannel) => setHeader({ ...header, discordChannel })}
+                            values={header.values}
+                            change={(values) => setHeader({ ...header, values })}
                             disabled={busy || stale}
                         />
-                        <button className="button" type="submit" disabled={busy || stale || !header.title.trim()}>
+                        <button className="button" type="submit" disabled={busy || stale || !header.values.title.trim()}>
                             Save
                         </button>
                         <button className="button" type="button" disabled={busy} onClick={() => setHeader(undefined)}>
@@ -132,14 +101,12 @@ export default function SetupHeader({
                     </form>
                 ) : (
                     <>
-                        <h2>{selected.title}</h2>
-                        <time dateTime={`${selected.day}T${selected.time}`}>
-                            {formatDayHeader(selected.day)} {selected.time}
+                        <h2>{setup.title}</h2>
+                        <time dateTime={`${setup.day}T${setup.time}`}>
+                            {formatDayHeader(setup.day)} {setup.time}
                         </time>
                         <span>
-                            {selected.discordChannel
-                                ? (channels.get(selected.discordChannel) ?? selected.discordChannel)
-                                : noChannel}
+                            {setup.discordChannel ? (channels.get(setup.discordChannel) ?? setup.discordChannel) : noChannel}
                         </span>
                         {editable && (
                             <button
@@ -148,15 +115,11 @@ export default function SetupHeader({
                                 aria-label="Edit title, date, time and Discord channel"
                                 title="Edit title, date, time and Discord channel"
                                 disabled={busy || stale}
-                                onClick={() =>
-                                    setHeader({
-                                        title: selected.title,
-                                        day: selected.day,
-                                        time: selected.time,
-                                        discordChannel: selected.discordChannel,
-                                        original: selected,
-                                    })
-                                }
+                                onClick={() => {
+                                    const { title, day, time, discordChannel } = setup;
+                                    const original = { title, day, time, discordChannel };
+                                    setHeader({ original, values: original });
+                                }}
                             >
                                 <svg aria-hidden="true" viewBox="0 0 24 24">
                                     <path d="M3 21l1-5L17 3a2.83 2.83 0 0 1 4 4L8 20zM15 5l4 4" />
@@ -168,7 +131,7 @@ export default function SetupHeader({
             </div>
             {stale && !busy && (
                 <div role="alert" className={common.warning}>
-                    {selected.locked
+                    {setup.locked
                         ? "This setup was locked."
                         : "The title, date, time or channel changed. Cancel to see the latest values."}
                 </div>

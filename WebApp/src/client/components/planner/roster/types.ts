@@ -1,7 +1,7 @@
-import type { usePlannerMembers } from "../usePlannerChannels";
+import type { usePlannerMembers } from "../usePlannerDiscord";
 import type { RaidCharacter, RaidPlayer } from "@/shared/planner";
 import type { ApiPlayerEntry } from "@/shared/types";
-import type { PlannerActions } from "../PlannerControls";
+import type { PlannerActions } from "../usePlannerMutations";
 
 export type RosterProps = PlannerActions & {
     directory: ReturnType<typeof usePlannerMembers>;

@@ -3,7 +3,7 @@ import type { RaidSetup } from "@/shared/planner";
 import { PlannerDialog } from "../PlannerControls";
 import common from "@/client/styles/planner/planner.module.css";
 
-import { setupSheetText } from "../../../data/planner";
+import { setupSheetText } from "./setupExport";
 
 export default function ExportSetupDialog({ setup, close }: { setup: RaidSetup; close: () => void }): JSX.Element {
     const area = useRef<HTMLTextAreaElement>(null);

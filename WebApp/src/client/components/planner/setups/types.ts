@@ -1,5 +1,5 @@
 import type { RaidCharacter, RaidSetup, RaidSlot, SlotEdit, DiscordPostAction, PlannerResult } from "@/shared/planner";
-import type { PlannerActions } from "../PlannerControls";
+import type { PlannerActions } from "../usePlannerMutations";
 
 import type { LivePlanner } from "../../../data/planner";
 
@@ -9,14 +9,14 @@ export type SpecTarget = { slot: RaidSlot; x: number; y: number };
 
 export type DragSource = PoolChoice | { slot: SlotEdit };
 
-type SetupActions = PlannerActions & { channels: Map<string, string>; channelWarning: React.ReactNode };
+type SetupView = PlannerActions & { channels: Map<string, string>; channelWarning: React.ReactNode };
 
-export type SetupListProps = SetupActions & Pick<LivePlanner, "attendance" | "setups" | "defaultSetupTime">;
+export type SetupListProps = SetupView & Pick<LivePlanner, "attendance" | "setups" | "defaultSetupTime">;
 
-export type EditorProps = SetupActions &
+export type EditorProps = SetupView &
     Pick<LivePlanner, "attendance" | "players"> & {
         admin: boolean;
-        selected: RaidSetup;
+        setup: RaidSetup;
         loading: boolean;
         botReady: boolean;
     };
@@ -26,4 +26,6 @@ export type PostAction = (
     confirmation?: string
 ) => Promise<PlannerResult | undefined> | undefined;
 
-export type HeaderDraft = Pick<RaidSetup, "title" | "day" | "time" | "discordChannel"> & { original: RaidSetup };
+export type SetupActions = PlannerActions & { setup: RaidSetup };
+export type SetupDetails = Pick<RaidSetup, "title" | "day" | "time" | "discordChannel">;
+export type HeaderDraft = { original: SetupDetails; values: SetupDetails };

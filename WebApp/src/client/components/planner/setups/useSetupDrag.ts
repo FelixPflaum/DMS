@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { RaidSlot, SlotEdit } from "@/shared/planner";
-import type { PlannerActions } from "../PlannerControls";
+import type { PlannerActions } from "../usePlannerMutations";
 
 import type { PoolChoice, DragSource } from "./types";
 import { assignCharacter, moveCharacter } from "./setupEdits";

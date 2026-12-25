@@ -1,20 +1,9 @@
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
-import type { PlannerRequests, PlannerResult } from "@/shared/planner";
 import { getSpec } from "@/shared/planner";
 import { roleLabels } from "./formatting";
 import type { CharacterRole, CharacterSpec } from "@/shared/wow";
 import common from "@/client/styles/planner/planner.module.css";
-
-export type PlannerActions = {
-    canManage: boolean;
-    busy: boolean;
-    mutate: <Path extends keyof PlannerRequests>(
-        path: Path,
-        body: PlannerRequests[Path],
-        onError?: (message: string) => void
-    ) => Promise<PlannerResult | undefined>;
-};
 
 export function ClassIcon({ name }: { name: string }): JSX.Element {
     return (

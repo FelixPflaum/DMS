@@ -1,4 +1,4 @@
-@value contextMenu, table as sharedTable from "./planner.module.css";
+@value table as sharedTable from "./planner.module.css";
 
 .attendanceScroll {
     overflow: auto;
@@ -43,32 +43,32 @@
     min-width: 8rem;
 }
 
-div.contextMenu textarea {
+div.attendanceMenu textarea {
     resize: vertical;
     background: #202428;
 }
 
-.contextMenu .clearStatus {
+.attendanceMenu .clearStatus {
     font-size: 0.85rem;
     padding: 0.15rem;
     background: transparent;
 }
 
-.contextMenu [role="alert"] {
+.attendanceMenu [role="alert"] {
     color: #ffabab;
 }
 
-.contextMenu .absent,
+.attendanceMenu .absent,
 .attendanceCell.absent {
     background: #852c36;
 }
 
-.contextMenu .attended,
+.attendanceMenu .attended,
 .attendanceCell.attended {
     background: #236043;
 }
 
-.contextMenu .benched,
+.attendanceMenu .benched,
 .attendanceCell.benched {
     background: linear-gradient(135deg, #236043 50%, #8b481a 50%);
 }
@@ -137,7 +137,7 @@ div.contextMenu textarea {
     display: block;
 }
 
-section:has(> .contextMenu) .attendanceCell .noteTooltip {
+section:has(> .attendanceMenu) .attendanceCell .noteTooltip {
     display: none;
 }
 

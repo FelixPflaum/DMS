@@ -17,8 +17,8 @@ export function usePlannerRoles(revision: number): DiscordList<PlannerRolesRespo
     return useDiscordList<PlannerRolesResponse>("roles", revision);
 }
 
-export function usePlannerMembers(enabled: boolean): DiscordList<PlannerMembersResponse> {
-    return useDiscordList<PlannerMembersResponse>("members", 0, enabled);
+export function usePlannerMembers(revision: number, enabled: boolean): DiscordList<PlannerMembersResponse> {
+    return useDiscordList<PlannerMembersResponse>("members", revision, enabled);
 }
 
 function useDiscordList<T extends PlannerChannelsResponse | PlannerRolesResponse | PlannerMembersResponse>(

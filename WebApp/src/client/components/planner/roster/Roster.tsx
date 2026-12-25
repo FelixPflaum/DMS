@@ -6,13 +6,22 @@ import { RoleIcon } from "../PlannerControls";
 import { roleLabels } from "../formatting";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/roster.module.css";
-import type { RosterProps } from "./types";
+import { AccPermissions } from "@/shared/permissions";
+import { useAuthContext } from "../../../AuthProvider";
+import { usePlannerMembers } from "../usePlannerDiscord";
+import { usePlayerSuggestions } from "./usePlayerSuggestions";
+import type { PlannerActions } from "../usePlannerMutations";
 import RosterTable from "./RosterTable";
 import PlayerDialog from "./PlayerDialog";
 
-export default function Roster(props: RosterProps): JSX.Element {
+type Props = PlannerActions & { players: RaidPlayer[]; rolesRevision: number };
+
+export default function Roster({ rolesRevision, ...props }: Props): JSX.Element {
     const [editing, setEditing] = useState<RaidPlayer | null>();
-    const { canManage, busy, directory, players } = props;
+    const { canManage, busy, players } = props;
+    const { hasPermission } = useAuthContext();
+    const directory = usePlannerMembers(rolesRevision, canManage);
+    const suggestions = usePlayerSuggestions(canManage && hasPermission(AccPermissions.DATA_VIEW));
     const counts = new Map<CharacterRole, number>();
     for (const player of players) {
         const main = mainCharacter(player);
@@ -46,15 +55,16 @@ export default function Roster(props: RosterProps): JSX.Element {
                 </p>
             )}
 
-            <RosterTable
-                players={players}
-                directory={directory}
-                canManage={canManage}
-                busy={busy}
-                mutate={props.mutate}
-                open={setEditing}
-            />
-            {editing !== undefined && <PlayerDialog {...props} player={editing} close={() => setEditing(undefined)} />}
+            <RosterTable {...props} directory={directory} open={setEditing} />
+            {editing !== undefined && (
+                <PlayerDialog
+                    {...props}
+                    directory={directory}
+                    suggestions={suggestions}
+                    player={editing}
+                    close={() => setEditing(undefined)}
+                />
+            )}
         </section>
     );
 }
