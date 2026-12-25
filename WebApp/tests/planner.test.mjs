@@ -707,7 +707,23 @@ test("recording a setup creates its attendance day, preserves notes, and locks i
         slot.name,
         7,
     ]);
-    assert.match(writes[2].sql, /^UPDATE planner_setups SET locked = 1, revision = revision \+ 1/);
+    assert.deepEqual(writes[2].params, [1, 2, null, setup.id]);
+});
+
+test("locking and unlocking keep current Discord posts current and preserve outdated or unknown revisions", async () => {
+    for (const [before, after] of [[4, 5], [2, 2], [null, null]]) {
+        for (const locked of [0, 1]) {
+            const { conn, calls } = fixture({
+                locked,
+                setup: { revision: 4, discordPostId: "333", discordPostRevision: before },
+            });
+            if (locked) await unlockSetup(conn, setup.id, 4);
+            else await recordSetupAttendance(conn, setup.id, 4, 7);
+            const write = calls.find(({ sql }) => sql.startsWith("UPDATE planner_setups"));
+            assert.match(write.sql, /locked = \?, revision = \?, discord_post_revision = \?/);
+            assert.deepEqual(write.params, [1 - locked, 5, after, setup.id]);
+        }
+    }
 });
 
 test("two characters from the same player cannot occupy slots in one setup", async () => {
@@ -737,7 +753,7 @@ test("a locked setup cannot be deleted or recorded again and unlocking does not 
     await unlockSetup(conn, setup.id, setup.revision);
     const writes = calls.filter(({ sql }) => !sql.startsWith("SELECT"));
     assert.equal(writes.length, 1);
-    assert.match(writes[0].sql, /^UPDATE planner_setups SET locked = 0/);
+    assert.deepEqual(writes[0].params, [0, 2, null, setup.id]);
 });
 
 test("setup deletion keeps shared or populated attendance days and removes an unused day", async () => {

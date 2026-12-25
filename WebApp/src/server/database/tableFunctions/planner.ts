@@ -487,11 +487,23 @@ export async function recordSetupAttendance(
             [setup.day, slot.playerId, ...values, ...values]
         );
     }
-    await conn.execute("UPDATE planner_setups SET locked = 1, revision = revision + 1 WHERE id = ?", [id]);
+    await setSetupLocked(conn, setup, true);
     return { addedDays, previous, playerNames };
 }
 
 export async function unlockSetup(conn: PoolConnection, id: number, revision: number): Promise<void> {
-    await requireSetup(conn, id, revision, true);
-    await conn.execute("UPDATE planner_setups SET locked = 0, revision = revision + 1 WHERE id = ?", [id]);
+    const setup = await requireSetup(conn, id, revision, true);
+    await setSetupLocked(conn, setup, false);
+}
+
+async function setSetupLocked(conn: PoolConnection, setup: RaidSetup, locked: boolean): Promise<void> {
+    // Lock changes leave the embed unchanged. Only advance a post that was already current.
+    const revision = setup.revision + 1;
+    const postRevision = setup.discordPostRevision === setup.revision ? revision : setup.discordPostRevision;
+    await conn.execute("UPDATE planner_setups SET locked = ?, revision = ?, discord_post_revision = ? WHERE id = ?", [
+        Number(locked),
+        revision,
+        postRevision,
+        setup.id,
+    ]);
 }
