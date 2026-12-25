@@ -9,6 +9,7 @@ export const enum AccPermissions {
     DATA_IMPORT = 0x1000,
     ADDON_SETTINGS_VIEW = 0x4000,
     ADDON_SETTINGS_EDIT = 0x8000,
+    // TODO: Change into _ATTENDANCE, _SETUPS and _ROSTER permission? Make sure only required data is provided by the API?
     PLANNER_VIEW = 0x10000,
     PLANNER_MANAGE = 0x20000,
     SETTINGS_VIEW = 0x10000000,
