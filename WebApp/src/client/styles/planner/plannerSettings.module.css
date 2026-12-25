@@ -1,0 +1,28 @@
+.channelList {
+    list-style: none;
+    padding: 0;
+    max-width: 42rem;
+}
+
+.channelList li {
+    display: grid;
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem;
+    background: var(--planner-panel);
+    border-bottom: 1px solid var(--planner-line);
+    overflow-wrap: anywhere;
+}
+
+.channelList img,
+.serverInitial {
+    border-radius: 50%;
+}
+
+.serverInitial {
+    display: grid;
+    place-items: center;
+    background: #475569;
+    aspect-ratio: 1;
+}

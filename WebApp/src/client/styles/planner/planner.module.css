@@ -1,0 +1,293 @@
+.page {
+    --planner-panel: #262a2e;
+    --planner-line: #535b63;
+    --planner-muted: #bbc3ca;
+    color-scheme: dark;
+}
+
+.page h2,
+.page h4,
+.dialog h2 {
+    margin: 0;
+}
+
+.tabs,
+.toolbar,
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.tabs {
+    margin-bottom: 1.25rem;
+    padding-bottom: 0.8rem;
+    border-bottom: 1px solid var(--planner-line);
+}
+
+.tabs button[aria-current] {
+    background: #264365;
+    outline: 1px solid #91c7ff;
+}
+
+.toolbar {
+    margin: 0.75rem 0;
+}
+
+.page button,
+.dialog button {
+    margin-right: 0;
+}
+
+.page select,
+.page input:not([type="checkbox"]),
+.dialog select,
+.dialog input:not([type="checkbox"], [type="radio"]),
+.dialog textarea {
+    border: 1px solid #616b75;
+    border-radius: 0.25rem;
+    padding: 0.35rem 0.45rem;
+    color: #f0f0f0;
+    background: #202428;
+    font: inherit;
+    max-width: 100%;
+}
+
+.tableScroll {
+    overflow: auto;
+}
+
+.page .dangerButton:enabled {
+    background: #ad3038;
+}
+
+.page .dangerButton:enabled:hover {
+    background: #cc3943;
+    box-shadow: 0 0 0.3em #ff8585;
+}
+
+.table {
+    border-collapse: separate;
+    border-spacing: 0;
+    background: var(--planner-panel);
+}
+
+.table th,
+.table td {
+    border-right: 1px solid var(--planner-line);
+    border-bottom: 1px solid var(--planner-line);
+    padding: 0.5rem 0.7rem;
+    text-align: left;
+}
+
+.table th {
+    background: #303942;
+}
+
+.contextMenu {
+    position: fixed;
+    z-index: 10;
+    display: grid;
+    gap: 0.4rem;
+    width: min(11rem, calc(100vw - 1rem));
+    max-height: calc(100dvh - 1rem);
+    box-sizing: border-box;
+    overflow: auto;
+    padding: 0.55rem;
+    background: var(--planner-panel);
+    border: 1px solid #66717e;
+    border-radius: 0.4rem;
+    box-shadow: 0 0.35rem 1rem #0008;
+    outline: none;
+    overflow-wrap: anywhere;
+}
+
+.contextMenu button,
+.contextMenu textarea {
+    background: #303942;
+    border: 1px solid #ffffff30;
+    border-radius: 0.25rem;
+    padding: 0.4rem;
+    color: inherit;
+    font: inherit;
+    min-width: 0;
+}
+
+.contextMenu button:enabled {
+    cursor: pointer;
+}
+
+.contextMenu button:enabled:hover {
+    border-color: #fff;
+}
+
+.contextMenu button:disabled {
+    opacity: 0.5;
+}
+
+.entryButton {
+    color: inherit;
+    background: transparent;
+    border: 1px solid transparent;
+    font: inherit;
+    text-align: left;
+}
+
+.characterName {
+    min-width: 0;
+}
+
+.character,
+.roleIcons {
+    display: inline-flex;
+    gap: 0.35rem;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.character .roleIcons,
+.character img,
+.character .classFallback {
+    flex: none;
+    flex-wrap: nowrap;
+}
+
+.altBadge {
+    position: relative;
+    flex: none;
+    padding: 0.1rem 0.35rem;
+    border-radius: 0.25rem;
+    background: #475569;
+    color: #f1f5f9;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+    pointer-events: auto;
+}
+
+.altBadge:hover::after,
+button:focus-visible .altBadge::after {
+    content: attr(data-main);
+    position: absolute;
+    bottom: calc(100% + 0.3rem);
+    right: 0;
+    z-index: 2;
+    width: max-content;
+    padding: 0.35rem 0.55rem;
+    border: 1px solid var(--planner-line);
+    border-radius: 0.25rem;
+    background: #202428;
+    color: #fff;
+    font-size: 0.875rem;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.character img,
+.classFallback {
+    width: 1.2rem;
+    height: 1.2rem;
+    border-radius: 0.2rem;
+}
+
+.classFallback {
+    font-size: 0.7rem;
+    background: #475059;
+    display: inline-grid;
+    place-items: center;
+}
+
+.tank {
+    color: #93caff;
+}
+.dps {
+    color: #ffa684;
+}
+.heal {
+    color: #99e2a8;
+}
+
+.warning {
+    background: #602831;
+}
+
+.error,
+.warning {
+    padding: 0.55rem 0.7rem;
+    border-left: 0.25rem solid #f78383;
+    overflow-wrap: anywhere;
+}
+
+.plainFieldset,
+.formFields {
+    border: 0;
+    margin: 0;
+    min-width: 0;
+    padding: 0;
+}
+
+.dialog {
+    color-scheme: dark;
+    color: #f0f0f0;
+    background: #262a2e;
+    border: 1px solid #66717e;
+    border-radius: 0.45rem;
+    width: min(36rem, calc(100vw - 3.5rem));
+}
+
+.dialog::backdrop {
+    background: #000a;
+}
+
+.formFields,
+.fieldGrid {
+    display: grid;
+    gap: 0.65rem;
+    border-color: #66717e;
+}
+
+.fieldGrid {
+    position: relative;
+    grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: 0.5rem;
+}
+
+.removeButton {
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 0;
+    color: #ff5252;
+    font-weight: bold;
+    cursor: pointer;
+}
+.removeButton:hover {
+    color: #ff9c9c;
+    background: none;
+}
+.fieldGrid > label,
+.fieldGrid > .actions {
+    grid-column: 1 / -1;
+}
+
+.fieldGrid > label {
+    display: grid;
+    grid-template-columns: subgrid;
+    align-items: center;
+    justify-items: start;
+}
+
+.formFields textarea {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+}
+
+.srOnly {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}

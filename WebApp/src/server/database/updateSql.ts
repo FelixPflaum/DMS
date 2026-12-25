@@ -1,9 +1,10 @@
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import type { SettingsRow } from "./types";
+import { plannerTables } from "./plannerSchema";
 
 export const updateDatabase = async (
     conn: PoolConnection
-): Promise<{ wasUpdated: boolean; oldVersion: number; newVersion: number }> => {
+): Promise<{ wasUpdated: boolean; oldVersion: number; newVersion: number; refreshProfessionData: boolean }> => {
     const [res] = await conn.query<RowDataPacket[]>("SELECT * FROM settings WHERE skey='database_version'");
 
     if (res.length == 0) {
@@ -82,9 +83,21 @@ export const updateDatabase = async (
         newDbVersion = 6;
     }
 
+    // The planner migration only creates planner-owned tables.
+    const refreshProfessionData = dbVersion !== newDbVersion;
+    if (dbVersion < 7) {
+        for (const statement of plannerTables) await conn.query(statement);
+        newDbVersion = 7;
+    }
+
     if (dbVersion !== newDbVersion) {
         await conn.query("UPDATE settings SET svalue=? WHERE skey='database_version'", [newDbVersion]);
     }
 
-    return { wasUpdated: dbVersion !== newDbVersion, oldVersion: dbVersion, newVersion: newDbVersion };
+    return {
+        wasUpdated: dbVersion !== newDbVersion,
+        oldVersion: dbVersion,
+        newVersion: newDbVersion,
+        refreshProfessionData,
+    };
 };

@@ -2,12 +2,21 @@ import type { Guild, RESTPostAPIChatInputApplicationCommandsJSONBody } from "dis
 import { Client, GatewayIntentBits, REST, Routes } from "discord.js";
 import { Logger } from "../Logger";
 import type { BotCommandBase } from "./BotCommandBase";
+import { postableChannels } from "./channels";
+import { allowedMembers, serverRoles } from "./members";
+import type { PlannerDiscordRole, PlannerMember } from "@/shared/planner";
+import type { DiscordPostAction, PlannerChannel, RaidSetup } from "@/shared/planner";
+import { manageSetupPost, SetupPostError, type SetupPostResult } from "./setupPosts";
+import { channelKey } from "@/shared/planner";
+import { syncSetupEmojis } from "./setupEmojis";
+import type { SetupEmojis } from "./setupEmojis";
 
 export class Discordbot {
     private readonly token: string;
     private readonly client: Client;
     private readonly logger: Logger;
     private readonly commands: Map<string, BotCommandBase>;
+    private setupEmojis?: Promise<SetupEmojis | undefined>;
     //readonly voiceManager: VoiceManager;
 
     constructor(token: string) {
@@ -21,6 +30,7 @@ export class Discordbot {
 
         this.client.on("ready", () => {
             this.logger.log("Logged in and ready.");
+            this.loadSetupEmojis();
             for (const guild of this.client.guilds.cache.values()) {
                 this.refreshCommandsForGuild(guild);
             }
@@ -52,6 +62,54 @@ export class Discordbot {
                 }
             }
         });
+    }
+
+    getPostableChannels(): PlannerChannel[] | null {
+        return postableChannels(this.client);
+    }
+
+    getServerRoles(): PlannerDiscordRole[] | null {
+        return serverRoles(this.client);
+    }
+
+    private memberCache?: { allowed: string; expires: number; members: Promise<PlannerMember[]> };
+
+    getAllowedMembers(allowed: string): Promise<PlannerMember[]> {
+        const cached = this.memberCache;
+        if (cached?.allowed === allowed && cached.expires > Date.now()) return cached.members;
+        const members = allowedMembers(this.client, allowed);
+        this.memberCache = { allowed, expires: Date.now() + 30000, members };
+        members.catch(() => {
+            if (this.memberCache?.members === members) this.memberCache = undefined;
+        });
+        return members;
+    }
+
+    private loadSetupEmojis(): Promise<SetupEmojis | undefined> {
+        if (!this.client.isReady()) return Promise.resolve(undefined);
+        this.setupEmojis ??= syncSetupEmojis(this.client.application.emojis).catch((error) => {
+            this.logger.logError("Could not sync raid setup emojis.", error);
+            this.setupEmojis = undefined;
+            return undefined;
+        });
+        return this.setupEmojis;
+    }
+
+    manageSetupPost(
+        setup: RaidSetup,
+        action: DiscordPostAction,
+        allowed: boolean,
+        mentionDiscordIds: string[]
+    ): Promise<SetupPostResult> {
+        const preparePost = async () => {
+            if (!allowed) throw new SetupPostError("This Discord channel is not allowed.");
+            if (!this.getPostableChannels()?.some((channel) => channelKey(channel) === setup.discordChannel))
+                throw new SetupPostError("The Discord bot cannot post in this channel.");
+            const icons = await this.loadSetupEmojis();
+            if (!icons) throw new SetupPostError("Could not load Discord setup icons. Try again or check the bot logs.");
+            return icons;
+        };
+        return manageSetupPost(this.client, setup, action, preparePost, mentionDiscordIds);
     }
 
     /**

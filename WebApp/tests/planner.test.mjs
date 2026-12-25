@@ -1,0 +1,875 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import ts from "typescript";
+
+async function moduleUrl(path) {
+    const source = await readFile(new URL(path, import.meta.url), "utf8");
+    const { outputText } = ts.transpileModule(source, {
+        compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+    });
+    let code = outputText;
+    if (code.includes("@/shared/planner")) code = code.replace("@/shared/planner", sharedUrl);
+    if (code.includes("@/shared/wow")) code = code.replace("@/shared/wow", wowUrl);
+    return `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
+}
+const sharedUrl = await moduleUrl("../src/shared/planner.ts");
+const wowUrl = await moduleUrl("../src/shared/wow.ts");
+const { benchPositions, benchStart } = await import(sharedUrl);
+async function loadModule(path) {
+    return import(await moduleUrl(path));
+}
+const {
+    addAttendanceDays,
+    deleteSetup,
+    editSetupGroups,
+    editSetupSlots,
+    getDefaultSetupTime,
+    recordSetupAttendance,
+    saveAttendance,
+    saveDiscordPost,
+    saveRaidPlayer,
+    saveSetup,
+    unlockSetup,
+} = await loadModule("../src/server/database/tableFunctions/planner.ts");
+const { indexPlanner, applyPlannerUpdate, setupSheetText, resolveMember, memberLabel } =
+    await loadModule("../src/client/data/planner.ts");
+const { serverRoles, allowedMembers } = await loadModule("../src/server/discordBot/members.ts");
+const { postableChannels } = await loadModule("../src/server/discordBot/channels.ts");
+const { manageSetupPost, setupEmbed, SetupPostError } = await loadModule("../src/server/discordBot/setupPosts.ts");
+const { discordWarning } = await loadModule("../src/client/components/planner/setups/setupWarnings.ts");
+const { syncSetupEmojis } = await loadModule("../src/server/discordBot/setupEmojis.ts");
+const { clearSlot, assignCharacter, moveCharacter, changeRole } =
+    await loadModule("../src/client/components/planner/setups/setupEdits.ts");
+
+test("Discord role filters respect server pairs, page once per server and deduplicate accounts", async () => {
+    const calls = [];
+    function member(id, role) {
+        return {
+            id,
+            displayName: "Member " + id,
+            user: { username: "user" + id },
+            roles: { cache: [{ id: role }] },
+            displayAvatarURL: () => "avatar" + id,
+        };
+    }
+    function guild(id, role, pages) {
+        return {
+            id,
+            name: "Guild " + id,
+            available: true,
+            iconURL: () => "icon",
+            roles: { cache: [{ id: role, name: "Raider" }] },
+            members: {
+                list: async ({ after }) => {
+                    calls.push([id, after]);
+                    const page = pages.shift();
+                    return { size: page.length, values: () => page.values(), lastKey: () => page.at(-1).id };
+                },
+            },
+        };
+    }
+    const first = Array.from({ length: 1000 }, (_, i) => member(String(i + 1), "22"));
+    first[0] = member("1", "11");
+    const client = {
+        isReady: () => true,
+        guilds: {
+            cache: new Map([
+                ["1", guild("1", "11", [first, [member("1001", "12")]])],
+                ["2", guild("2", "22", [[member("1", "22"), member("1002", "22")]])],
+                ["3", guild("3", "33", [])],
+            ]),
+        },
+    };
+    assert.deepEqual(serverRoles(client)[0], {
+        serverId: "1",
+        serverName: "Guild 1",
+        serverIcon: "icon",
+        roleId: "11",
+        roleName: "Raider",
+    });
+    assert.deepEqual(await allowedMembers(client, ""), []);
+    const result = await allowedMembers(client, "1:11,1:12,2:22");
+    assert.deepEqual(
+        result.map((m) => m.id),
+        ["1", "1001", "1002"]
+    );
+    assert.equal(result[0].avatar, "avatar1");
+    assert.deepEqual(calls, [
+        ["1", undefined],
+        ["1", "1000"],
+        ["2", undefined],
+    ]);
+});
+
+test("Discord input rejects unknown and ambiguous names and resolves autocomplete selections", () => {
+    const members = [
+        { name: "Rook", username: "one" },
+        { name: "Rook", username: "two" },
+        { name: "Crow", username: "three" },
+    ];
+    assert.equal(resolveMember(members, "unknown"), undefined);
+    assert.equal(resolveMember(members, "rook"), undefined);
+    assert.equal(resolveMember(members, memberLabel(members[1])), members[1]);
+    assert.equal(resolveMember(members, " crow "), members[2]);
+});
+
+test("Discord destinations require visibility and permission to send in that channel", () => {
+    const channel = {
+        id: "123456789012345678",
+        name: "raids",
+        viewable: true,
+        isSendable: () => true,
+        isVoiceBased: () => false,
+        isThread: () => false,
+        permissionsFor: () => ({ has: (permission) => ["SendMessages", "EmbedLinks"].includes(permission) }),
+    };
+    const guild = {
+        id: "987654321098765432",
+        name: "Guild",
+        available: true,
+        members: { me: { isCommunicationDisabled: () => false } },
+        iconURL: () => "guild-icon",
+        channels: {
+            cache: [
+                channel,
+                { ...channel, viewable: false },
+                { ...channel, isSendable: () => false },
+                { ...channel, isVoiceBased: () => true },
+                { ...channel, permissionsFor: () => ({ has: () => false }) },
+                { ...channel, permissionsFor: () => ({ has: (permission) => permission === "SendMessages" }) },
+                { ...channel, isThread: () => true, sendable: false },
+            ],
+        },
+    };
+    const client = { isReady: () => true, guilds: { cache: [guild, { ...guild, available: false }] } };
+    assert.deepEqual(postableChannels(client), [
+        { serverId: guild.id, serverName: "Guild", serverIcon: "guild-icon", channelId: channel.id, channelName: "raids" },
+    ]);
+    assert.equal(postableChannels({ isReady: () => false }), null);
+});
+
+test("channel settings refresh only on changes or planner resync", () => {
+    const data = indexPlanner({ revision: 1, attendance: [] });
+    const unchanged = applyPlannerUpdate(data, { revision: 2, changes: {} });
+    assert.equal(unchanged.channelsRevision, 1);
+    const changed = applyPlannerUpdate(unchanged, { revision: 3, changes: { channelsChanged: true } });
+    assert.equal(changed.channelsRevision, 3);
+});
+
+test("sheet export keeps groups side by side, preserves empty cells and excludes the bench", () => {
+    const text = setupSheetText({
+        groupCount: 3,
+        slots: [
+            { position: benchStart, name: "Bench player" },
+            { position: 14, name: "Last" },
+            { position: 0, name: "First" },
+            { position: 6, name: "Second" },
+        ],
+    });
+    assert.equal(text, "First\t\t\n\tSecond\t\n\t\t\n\t\t\n\t\tLast");
+});
+
+test("sheet export treats character names as single text cells", () => {
+    const text = setupSheetText({ groupCount: 1, slots: [{ position: 0, name: "=1+2\tA\nB" }] });
+    assert.equal(text, "'=1+2 A B\n\n\n\n");
+});
+
+const setup = {
+    id: 1,
+    revision: 1,
+    title: "Guild raid",
+    day: "2026-12-24",
+    time: "19:45",
+    groupCount: 4,
+    locked: 0,
+    discordChannel: null,
+    discordPostId: null,
+    discordPostRevision: null,
+};
+const slot = {
+    setupId: 1,
+    position: 0,
+    playerId: 2,
+    characterId: "character-id",
+    name: "Rook",
+    classId: 1,
+    roles: "tank,dps",
+    mainName: null,
+    role: "tank",
+};
+
+function fixture(options = {}) {
+    const calls = [];
+    return {
+        calls,
+        conn: {
+            async query(sql, params) {
+                calls.push({ sql, params });
+                if (sql.includes("FROM planner_days")) return [options.days ?? []];
+                return [{ affectedRows: 1 }];
+            },
+            async execute(sql, params) {
+                calls.push({ sql, params });
+                if (!sql.startsWith("SELECT")) return [{ affectedRows: 1 }];
+                if (sql.includes("FROM planner_slots")) return [options.slots ?? [slot]];
+                if (sql.includes("FROM planner_setups WHERE day")) return [options.otherSetup ? [{ id: 3 }] : []];
+                if (sql.includes("FROM planner_setups"))
+                    return [[{ ...setup, ...options.setup, locked: options.locked ?? 0 }]];
+                if (sql.includes("FROM planner_players"))
+                    return [options.players ?? (options.rosterDeleted ? [] : [{ id: 2, revision: 1 }])];
+                if (sql.includes("FROM planner_characters WHERE id = ? AND player_id = ?"))
+                    return [options.characters.filter((row) => row.id === params[0] && row.playerId === params[1])];
+                if (sql.includes("FROM planner_characters"))
+                    return [
+                        options.characters ?? [
+                            { playerId: 2, name: "Rook", isMain: 1, roles: "tank", id: slot.characterId },
+                        ],
+                    ];
+                if (sql.includes("FROM planner_days")) return [[{ day: setup.day }]];
+                if (sql.includes("FROM planner_attendance")) return [options.attendance ?? []];
+                throw new Error(`Unexpected SQL: ${sql}`);
+            },
+        },
+    };
+}
+
+test("startup sync uses real class and transparent role files and reuses matching application emojis", async () => {
+    const existing = new Map([["0", { id: "0", name: "rp1_old" }]]);
+    let nextId = 1;
+    const manager = {
+        fetch: async () => existing,
+        create: async ({ name, attachment }) => {
+            const id = String(nextId++);
+            existing.set(id, { id, name, attachment });
+            return { id, name };
+        },
+    };
+    const icons = await syncSetupEmojis(manager);
+    assert.equal(icons.size, 12);
+    assert.equal(existing.size, 13);
+    const warrior = await readFile("src/client/public/img/classicons/class_warrior.jpg", "base64");
+    assert.equal(existing.get("1").attachment, "data:image/jpeg;base64," + warrior);
+    for (const role of ["tank", "heal", "dps"]) {
+        const emoji = [...existing.values()].find((item) => item.name.startsWith("rp" + role + "_"));
+        const image = await readFile(`src/client/public/img/roleicons/role_${role}_transparent.png`, "base64");
+        assert.equal(emoji.attachment, "data:image/png;base64," + image);
+        assert.equal(icons.get(role), `<:${emoji.name}:${emoji.id}>`);
+    }
+    assert.deepEqual(await syncSetupEmojis(manager), icons);
+    assert.equal(existing.size, 13);
+    existing.delete("1");
+    await syncSetupEmojis(manager);
+    assert.ok(existing.get("0"));
+    assert.ok([...existing.values()].some((e) => e.name.startsWith("rp1_") && e.name !== "rp1_old"));
+});
+
+const icons = new Map([
+    [1, "<:warrior:123>"],
+    ["tank", "<:tank:456>"],
+    ["dps", "<:dps:789>"],
+]);
+
+test("the setup default starts at 20:00 and live changes leave saved times intact", async () => {
+    assert.equal(await getDefaultSetupTime({ execute: async () => [[]] }), "20:00");
+    assert.equal(await getDefaultSetupTime({ execute: async () => [[{ svalue: "18:30" }]] }), "18:30");
+    const data = indexPlanner({ revision: 1, defaultSetupTime: "20:00", attendance: [], setups: [setup] });
+    const updated = applyPlannerUpdate(data, { revision: 2, changes: { defaultSetupTime: "18:30" } });
+    assert.equal(updated.defaultSetupTime, "18:30");
+    assert.equal(updated.setups[0].time, "19:45");
+    const later = { ...setup, id: 2, time: "21:00", title: "Z" };
+    const next = applyPlannerUpdate(updated, { revision: 3, changes: { setup: later } });
+    assert.deepEqual(
+        next.setups.map((item) => item.id),
+        [2, 1]
+    );
+});
+
+test("Discord uses the host's local scheduled time in summer and winter", () => {
+    for (const month of [6, 12]) {
+        const day = `2026-${String(month).padStart(2, "0")}-24`;
+        const embed = setupEmbed({ ...setup, day, slots: [] }, icons);
+        assert.equal(embed.description, `<t:${new Date(2026, month - 1, 24, 19, 45).getTime() / 1000}:F>`);
+    }
+});
+
+test("embed keeps group pairs aligned without a full-width spacer row", () => {
+    const { fields } = setupEmbed({ ...setup, slots: [slot] }, icons);
+    assert.ok(fields.every((field) => field.inline));
+    assert.deepEqual(
+        fields.map((f) => f.name),
+        ["Group 1", "Group 2", "\u200b", "Group 3", "Group 4", "\u200b"]
+    );
+});
+
+test("embed preserves slot order and assigned role, breaks group pairs and splits long benches", () => {
+    const group = [{ ...slot, position: 3, name: "Finch", role: "dps" }, slot];
+    const bench = Array.from({ length: 35 }, (_, i) => ({ ...slot, position: benchStart + i }));
+    const { fields } = setupEmbed({ ...setup, groupCount: 3, slots: [...group, ...bench] }, icons);
+    assert.deepEqual(
+        fields.map((f) => f.name),
+        ["Group 1", "Group 2", "\u200b", "Group 3", "\u200b", "\u200b", "Bench:", "Bench:"]
+    );
+    assert.equal(fields[0].value, "<:warrior:123> <:tank:456> Rook\n-\n-\n<:warrior:123> <:dps:789> Finch\n-");
+    assert.ok(fields.every((f) => f.value.length <= 1024));
+    assert.equal(
+        fields
+            .slice(6)
+            .map((f) => f.value)
+            .join("\n")
+            .split("\n").length,
+        35
+    );
+    assert.throws(
+        () =>
+            setupEmbed(
+                { ...setup, slots: Array.from({ length: 200 }, (_, i) => ({ ...slot, position: benchStart + i })) },
+                icons
+            ),
+        /embed limits/
+    );
+});
+
+test("Discord posts mention only linked group and bench players on creation", async () => {
+    const calls = [];
+    const channel = {
+        isSendable: () => true,
+        send: async (message) => {
+            calls.push(message);
+            return { id: "998877665544332211" };
+        },
+        messages: {
+            edit: async (id, message) => calls.push({ id, message }),
+            delete: async (id) => calls.push(id),
+        },
+    };
+    const guild = { available: true, channels: { fetch: async (id) => (id === "222" ? channel : null) } };
+    const client = { isReady: () => true, guilds: { cache: new Map([["111", guild]]) } };
+    const raid = { ...setup, discordChannel: "111:222", slots: [slot, { ...slot, position: benchStart, name: "Finch" }] };
+    const users = ["123456789012345678", "234567890123456789"];
+    const { discordPostId: id } = await manageSetupPost(client, raid, "create", async () => icons, users);
+    assert.equal(id, "998877665544332211");
+    const [embed] = calls[0].embeds;
+    assert.equal(embed.title, "Guild raid");
+    assert.equal(embed.description, `<t:${new Date(2026, 11, 24, 19, 45).getTime() / 1000}:F>`);
+    assert.deepEqual(embed.fields[0], {
+        name: "Group 1",
+        value: "<:warrior:123> <:tank:456> Rook\n-\n-\n-\n-",
+        inline: true,
+    });
+    assert.deepEqual(embed.fields.at(-1), { name: "Bench:", value: "<:warrior:123> <:tank:456> Finch" });
+    assert.equal(calls[0].content, "<@123456789012345678> <@234567890123456789>");
+    assert.deepEqual(calls[0].allowedMentions, { parse: [], users });
+    const posted = { ...raid, discordPostId: id, title: "@everyone" };
+    await assert.rejects(manageSetupPost(client, posted, "create", async () => icons), /already/);
+    await assert.rejects(manageSetupPost(client, raid, "update", async () => icons), /no Discord post/);
+
+    assert.equal((await manageSetupPost(client, posted, "update", async () => icons)).discordPostId, id);
+    assert.deepEqual(calls[1], {
+        id,
+        message: { content: null, embeds: [{ ...embed, title: "@everyone" }], allowedMentions: { parse: [] } },
+    });
+    assert.equal((await manageSetupPost(client, posted, "delete")).discordPostId, null);
+    assert.equal(calls[2], id);
+    channel.messages.delete = async () => {
+        throw Object.assign(new Error(), { code: 10008 });
+    };
+    assert.equal((await manageSetupPost(client, posted, "delete")).discordPostId, null);
+    channel.messages.delete = async () => {
+        throw new Error();
+    };
+    await assert.rejects(manageSetupPost(client, posted, "delete"), /Discord could not/);
+});
+
+test("missing Discord destinations and messages clear the correct saved fields", async () => {
+    const fail = (code) => async () => {
+        throw Object.assign(new Error(), { code });
+    };
+    const channel = {
+        isSendable: () => true,
+        send: fail(10003),
+        messages: { edit: fail(10008), delete: fail(50001) },
+    };
+    const guild = { available: true, channels: { fetch: async () => channel } };
+    const guilds = new Map([["111", guild]]);
+    const client = { isReady: () => true, guilds: { cache: guilds } };
+    const raid = { ...setup, discordChannel: "111:222", slots: [] };
+    const posted = { ...raid, discordPostId: "333", discordPostRevision: 1 };
+    async function run(current, action, expectedChannel) {
+        const result = await manageSetupPost(client, current, action, async () => icons);
+        const { conn, calls } = fixture();
+        const saved = await saveDiscordPost(conn, current, result);
+        assert.deepEqual(calls[0].params, [expectedChannel, null, null, 2, setup.id, 1]);
+        assert.equal(saved.discordChannel, expectedChannel);
+        assert.equal(saved.discordPostId, null);
+        assert.equal(saved.discordPostRevision, null);
+    }
+    await run(raid, "create", null);
+    await run(posted, "update", raid.discordChannel);
+    await run(posted, "delete", raid.discordChannel);
+    guild.channels.fetch = fail(10003);
+    await run(posted, "delete", raid.discordChannel);
+    await run(posted, "update", null);
+    guilds.clear();
+    await run(raid, "create", null);
+    await run(posted, "delete", raid.discordChannel);
+});
+
+test("temporary Discord failures and rejected posting permissions leave links intact", async () => {
+    const guild = { available: false, channels: { fetch: async () => ({ isSendable: () => true }) } };
+    const client = { isReady: () => true, guilds: { cache: new Map([["111", guild]]) } };
+    const posted = { ...setup, discordChannel: "111:222", discordPostId: "333", slots: [] };
+    await assert.rejects(manageSetupPost(client, posted, "delete"), /temporarily/);
+    guild.available = true;
+    const denied = async () => {
+        throw new SetupPostError("This Discord channel is not allowed.");
+    };
+    await assert.rejects(manageSetupPost(client, posted, "update", denied), /not allowed/);
+    await assert.rejects(manageSetupPost(client, { ...posted, discordPostId: null }, "create", denied), /not allowed/);
+    client.isReady = () => false;
+    await assert.rejects(manageSetupPost(client, posted, "delete"), /offline/);
+});
+
+test("Discord posts track the committed setup revision until edited, refreshed or removed", async () => {
+    const { conn, calls } = fixture({ slots: [] });
+    const link = { discordChannel: "111:222", discordPostId: "333" };
+    const posted = await saveDiscordPost(conn, { ...setup, slots: [] }, link);
+    assert.deepEqual(calls[0].params, ["111:222", "333", 2, 2, setup.id, 1]);
+    assert.equal(posted.discordPostRevision, posted.revision);
+    const edited = await editSetupGroups(fixture({ setup: posted, slots: [] }).conn, setup.id, 4, 5, []);
+    assert.equal(edited.discordPostRevision, 2);
+    assert.equal(edited.revision, 3);
+    const updated = await saveDiscordPost(conn, edited, link);
+    assert.equal(updated.discordPostRevision, 4);
+    const deleted = await saveDiscordPost(conn, updated, { ...link, discordPostId: null });
+    assert.equal(deleted.discordPostRevision, null);
+    assert.equal(deleted.discordPostId, null);
+    assert.deepEqual(calls.at(-1).params, ["111:222", null, null, 5, setup.id, 4]);
+});
+
+test("setup saves persist channels and cannot orphan an existing Discord post", async () => {
+    const raid = { ...setup, discordChannel: "111:222", slots: [], createAttendanceDay: false };
+    const { conn, calls } = fixture({ setup: { ...raid, discordPostId: "333" }, slots: [] });
+    await assert.rejects(deleteSetup(conn, 1, 1), /Delete the Discord post/);
+    await assert.rejects(saveSetup(conn, 1, 1, { ...raid, discordChannel: null }), /Delete the Discord post/);
+    await saveSetup(conn, 1, 1, { ...raid, time: "00:00" });
+    const update = calls.find(({ sql }) => sql.startsWith("UPDATE planner_setups"));
+    assert.equal(update.params[2], "00:00");
+    assert.ok(update.params.includes("111:222"));
+    assert.doesNotMatch(update.sql, /discord_post_id/);
+    await saveSetup(conn, null, 0, raid);
+    assert.equal(calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_setups")).params[2], "19:45");
+    assert.ok(calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_setups")).params.includes("111:222"));
+});
+
+test("roster names are unique across mains and alts on create and edit, ignoring case", async () => {
+    const { conn, calls } = fixture({
+        players: [
+            { id: 2, revision: 1 },
+            { id: 3, revision: 1 },
+        ],
+        characters: [
+            { id: "main", playerId: 2, name: "Rook", classId: 1, roles: "tank", isMain: 1 },
+            { id: "alt", playerId: 2, name: "Finch", classId: 3, roles: "dps", isMain: 0 },
+            { id: "other", playerId: 3, name: "Crow", classId: 1, roles: "tank", isMain: 1 },
+        ],
+    });
+    const main = { id: "", name: "FINCH", classId: 1, roles: ["tank"], main: true };
+    const other = { ...main, id: "other", name: "Crow" };
+    await assert.rejects(saveRaidPlayer(conn, null, 0, [main]), /already in the roster/);
+    await assert.rejects(saveRaidPlayer(conn, 3, 1, [{ ...other, name: "rook" }]), /already in the roster/);
+    await assert.rejects(
+        saveRaidPlayer(conn, 3, 1, [other, { ...main, name: "crow", main: false }]),
+        /already in the roster/
+    );
+    assert.ok(calls.every(({ sql }) => sql.startsWith("SELECT")));
+    assert.equal(await saveRaidPlayer(conn, 3, 1, [other]), 3);
+});
+
+test("roster edits store Discord IDs as strings and support unlinking", async () => {
+    for (const discordId of ["1234567890123456789", null]) {
+        const { conn, calls } = fixture();
+        await saveRaidPlayer(
+            conn,
+            2,
+            1,
+            [{ id: slot.characterId, name: "Rook", classId: 1, roles: ["tank"], main: true }],
+            discordId
+        );
+        const update = calls.find(({ sql }) => sql.startsWith("UPDATE planner_players"));
+        assert.match(update.sql, /discord_id = \?/);
+        assert.deepEqual(update.params, [discordId, 2]);
+    }
+});
+
+test("editing attendance notes preserves the recorded name after a character rename or removal", async () => {
+    const entry = { day: setup.day, playerId: 2, status: "attended", characterId: "old", revision: 5 };
+    const main = { id: "main", playerId: 2, name: "Rook", isMain: 1 };
+    const renamed = { id: "old", playerId: 2, name: "Newname", isMain: 0 };
+    for (const characters of [[main, renamed], [main]]) {
+        const { conn, calls } = fixture({ characters, attendance: [{ ...entry, characterName: "Oldname" }] });
+        await saveAttendance(conn, { ...entry, note: "Updated" }, 6);
+        const write = calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_attendance"));
+        assert.deepEqual(write.params.slice(7), ["attended", "old", "Oldname", "Updated", 6]);
+    }
+});
+
+test("switching attendance characters validates ownership and records the new name", async () => {
+    const entry = { day: setup.day, playerId: 2, status: "attended", characterId: "old", revision: 5 };
+    const { conn, calls } = fixture({
+        characters: [{ id: "main", playerId: 2, name: "Rook", isMain: 1 }],
+        attendance: [{ ...entry, characterName: "Oldname" }],
+    });
+    await assert.rejects(saveAttendance(conn, { ...entry, characterId: "unknown", note: "" }, 6), /belonging/);
+    await saveAttendance(conn, { ...entry, characterId: "main", note: "" }, 6);
+    const write = calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_attendance"));
+    assert.deepEqual(write.params.slice(7), ["attended", "main", "Rook", "", 6]);
+});
+
+test("stale attendance edits cannot overwrite or clear a newer cell", async () => {
+    const { conn, calls } = fixture();
+    for (const status of ["absent", "none"]) {
+        await assert.rejects(
+            saveAttendance(conn, { day: setup.day, playerId: 2, status, note: "", revision: 5 }, 7),
+            /entry changed/
+        );
+    }
+    assert.ok(calls.every(({ sql }) => sql.startsWith("SELECT")));
+});
+
+test("only newly inserted attendance dates are returned for auditing", async () => {
+    const { conn, calls } = fixture({ days: [{ day: setup.day }] });
+    const added = await addAttendanceDays(conn, [setup.day, "2026-12-25", "2026-12-25"]);
+    assert.deepEqual(added, ["2026-12-25"]);
+    assert.deepEqual(await addAttendanceDays(conn, [setup.day]), []);
+    assert.equal(calls.filter(({ sql }) => sql.startsWith("INSERT")).length, 1);
+});
+
+test("adding several attendance days keeps existing entries and sorts unique dates newest first", () => {
+    const entry = { day: setup.day, playerId: 2, status: "absent", revision: 1 };
+    const data = indexPlanner({ revision: 1, players: [], days: [setup.day], attendance: [entry], setups: [] });
+    const next = applyPlannerUpdate(data, {
+        revision: 2,
+        changes: { addedDays: ["2026-12-20", setup.day, "2026-12-28", "2026-12-20"] },
+    });
+    assert.deepEqual(next.days, ["2026-12-28", setup.day, "2026-12-20"]);
+    assert.equal(next.attendance.get(setup.day).get(2), entry);
+});
+
+test("live attendance edits replace only affected rows and keep both indexes consistent", () => {
+    const days = ["2027-01-02", "2027-01-01"];
+    const first = { day: days[0], playerId: 1, status: "attended" };
+    const second = { day: days[0], playerId: 2, status: "benched" };
+    const older = { ...first, day: days[1] };
+    const data = indexPlanner({ revision: 1, days, attendance: [first, second, older] });
+    const unrelated = applyPlannerUpdate(data, { revision: 2, changes: { channelsChanged: true } });
+    assert.equal(unrelated.attendanceByPlayer, data.attendanceByPlayer);
+    const changed = { ...first, note: "Late" };
+    const next = applyPlannerUpdate(unrelated, {
+        revision: 3,
+        changes: { day: days[0], attendance: [changed] },
+    });
+    assert.equal(next.days, days);
+    assert.equal(next.attendanceByPlayer.get(2), data.attendanceByPlayer.get(2));
+    assert.equal(next.attendance.get(days[1]), data.attendance.get(days[1]));
+    assert.equal(data.attendanceByPlayer.get(1).get(days[0]), first);
+    assert.equal(next.attendanceByPlayer.get(1).get(days[0]), changed);
+    assert.equal(next.attendance.get(days[0]).get(1), changed);
+    const cleared = applyPlannerUpdate(next, {
+        revision: 4,
+        changes: { clearedCell: { day: days[0], playerId: 1 } },
+    });
+    assert.equal(cleared.attendanceByPlayer.get(1).has(days[0]), false);
+    assert.equal(cleared.attendance.get(days[0]).has(1), false);
+    assert.equal(cleared.attendanceByPlayer.get(1).get(days[1]), older);
+    assert.equal(cleared.attendanceByPlayer.get(2), data.attendanceByPlayer.get(2));
+    assert.equal(next.attendanceByPlayer.get(1).get(days[0]), changed);
+});
+
+test("live batches apply once, detect gaps and preserve setup history across cascades", () => {
+    const data = indexPlanner({ revision: 1, players: [{ id: 2 }], days: [], attendance: [], setups: [setup] });
+    const entry = { day: setup.day, playerId: 2, status: "attended", revision: 2 };
+    const update = { revision: 2, changes: { day: setup.day, attendance: [entry], setup: { ...setup, locked: true } } };
+    const next = applyPlannerUpdate(data, update);
+    assert.equal(next.attendance.get(setup.day).get(2), entry);
+    assert.equal(next.setups[0].locked, true);
+    assert.equal(data.attendance.size, 0);
+    assert.equal(applyPlannerUpdate(next, update), next);
+    assert.equal(applyPlannerUpdate(next, { ...update, revision: 4 }), undefined);
+    const removed = applyPlannerUpdate(next, { revision: 3, changes: { deletedPlayer: 2 } });
+    assert.equal(removed.attendance.get(setup.day).size, 0);
+    assert.equal(removed.attendanceByPlayer.has(2), false);
+    assert.equal(removed.players.length, 0);
+    assert.equal(next.attendance.get(setup.day).size, 1);
+    const noDay = applyPlannerUpdate(next, { revision: 3, changes: { deletedDay: setup.day } });
+    assert.equal(noDay.days.length, 0);
+    assert.equal(noDay.attendance.size, 0);
+    assert.equal(noDay.attendanceByPlayer.get(2).has(setup.day), false);
+    assert.equal(next.attendanceByPlayer.get(2).get(setup.day), entry);
+    assert.equal(noDay.setups[0].locked, true);
+});
+
+test("live group changes retain concurrent assignments and remove only confirmed slots", async () => {
+    const last = { ...slot, position: 19, characterId: "last", playerId: 3 };
+    const { conn, calls } = fixture({ slots: [slot, last] });
+    const viewer = indexPlanner({
+        revision: 10,
+        players: [],
+        days: [],
+        attendance: [],
+        setups: [{ ...setup, slots: [last] }],
+    });
+    const updated = await editSetupGroups(conn, setup.id, 4, 3, [last]);
+    const next = applyPlannerUpdate(viewer, { revision: 11, changes: { setup: updated } });
+    assert.equal(next.setups[0].groupCount, 3);
+    assert.equal(next.setups[0].revision, 2);
+    assert.deepEqual(
+        next.setups[0].slots.map((item) => item.characterId),
+        [slot.characterId]
+    );
+    assert.deepEqual(calls.find(({ sql }) => sql.startsWith("DELETE")).params, [setup.id, 15, benchStart]);
+    const expanded = await editSetupGroups(fixture().conn, setup.id, 4, 8, []);
+    assert.equal(applyPlannerUpdate(viewer, { revision: 11, changes: { setup: expanded } }).setups[0].groupCount, 8);
+});
+
+test("group changes reject conflicting counts, new assignments in removed groups and locked setups", async () => {
+    const { conn, calls } = fixture({ slots: [{ ...slot, position: 19 }] });
+    await assert.rejects(editSetupGroups(conn, setup.id, 5, 6, []), /groups changed/);
+    await assert.rejects(editSetupGroups(conn, setup.id, 4, 3, []), /groups changed/);
+    await assert.rejects(editSetupGroups(fixture({ locked: 1 }).conn, setup.id, 4, 5, []), /locked/);
+    assert.ok(calls.every(({ sql }) => sql.startsWith("SELECT")));
+});
+
+test("assigning a character leaves another editor's slot untouched", async () => {
+    const { conn, calls } = fixture({
+        players: [{ id: 3 }],
+        characters: [{ id: "new", name: "Oak", playerId: 3, isMain: 1, roles: "heal", classId: 5 }],
+    });
+    await editSetupSlots(conn, setup.id, [{ position: 1, before: null, after: { characterId: "new", role: "heal" } }]);
+    assert.ok(!calls.some(({ sql }) => sql.startsWith("DELETE")));
+    const inserts = calls.filter(({ sql }) => sql.startsWith("INSERT INTO planner_slots"));
+    assert.deepEqual(
+        inserts.map(({ params }) => params.slice(0, 4)),
+        [[1, 1, 3, "new"]]
+    );
+});
+
+test("replacing a main with an alt on the bench clears the old slot in the same edit", async () => {
+    const { conn, calls } = fixture({
+        characters: [
+            { id: slot.characterId, playerId: 2, name: "Rook", classId: 1, roles: "tank", isMain: 1 },
+            { id: "alt", playerId: 2, name: "Finch", classId: 3, roles: "dps", isMain: 0 },
+        ],
+    });
+    await editSetupSlots(conn, setup.id, [
+        { position: benchStart, before: null, after: { characterId: "alt", role: "dps" } },
+        { position: 0, before: slot, after: null },
+    ]);
+    assert.deepEqual(calls.find(({ sql }) => sql.startsWith("DELETE FROM planner_slots")).params, [1, [0]]);
+    const inserts = calls.filter(({ sql }) => sql.startsWith("INSERT INTO planner_slots"));
+    assert.deepEqual(
+        inserts.map(({ params }) => params.slice(1, 5)),
+        [[benchStart, 2, "alt", "Finch"]]
+    );
+});
+
+test("pool assignments use the main role and replace a player's previous slot atomically", () => {
+    const previous = { ...slot, position: 2 };
+    const slots = new Map([[2, previous]]);
+    const choice = { character: { id: "alt", roles: ["heal", "dps"] }, previous };
+    const after = { characterId: "alt", role: "heal" };
+    const before = { characterId: previous.characterId, role: previous.role };
+    assert.deepEqual(assignCharacter(slots, choice, 2), [{ position: 2, before, after }]);
+    assert.deepEqual(assignCharacter(slots, choice, benchStart), [
+        { position: benchStart, before: null, after },
+        { position: 2, before, after: null },
+    ]);
+    assert.deepEqual(changeRole(previous, "dps"), {
+        position: 2, before, after: { ...before, role: "dps" },
+    });
+});
+
+test("dragging keeps the original source for conflict detection and ignores bench-to-bench moves", () => {
+    const source = clearSlot(0, slot);
+    const slots = new Map([[0, { ...slot, role: "dps" }]]);
+    assert.deepEqual(moveCharacter(slots, source, 0), []);
+    assert.deepEqual(moveCharacter(slots, clearSlot(benchStart, slot), benchStart + 1), []);
+    assert.deepEqual(moveCharacter(slots, source, 1), [
+        source,
+        { position: 1, before: null, after: { characterId: slot.characterId, role: slot.role } },
+    ]);
+});
+
+test("swapping slots writes both positions and preserves historical characters", async () => {
+    const other = { ...slot, position: 1, playerId: 3, characterId: "other", name: "Other" };
+    const { conn, calls } = fixture({ slots: [slot, other], rosterDeleted: true });
+    const slots = new Map([[0, slot], [1, other]]);
+    await editSetupSlots(conn, setup.id, moveCharacter(slots, clearSlot(0, slot), 1));
+    assert.deepEqual(calls.find(({ sql }) => sql.startsWith("DELETE FROM planner_slots")).params, [1, [0, 1]]);
+    const inserts = calls.filter(({ sql }) => sql.startsWith("INSERT INTO planner_slots"));
+    assert.deepEqual(
+        inserts.map(({ params }) => params.slice(1, 3)),
+        [
+            [0, 3],
+            [1, 2],
+        ]
+    );
+});
+
+test("a conflicting move, removed group or locked setup rejects the entire edit", async () => {
+    const { conn, calls } = fixture();
+    const move = [
+        { position: 0, before: slot, after: null },
+        { position: 1, before: slot, after: slot },
+    ];
+    await assert.rejects(editSetupSlots(conn, setup.id, move), /slot changed/);
+    await assert.rejects(editSetupSlots(conn, setup.id, [{ position: 20, before: null, after: slot }]), /slot changed/);
+    await assert.rejects(editSetupSlots(fixture({ locked: 1 }).conn, setup.id, move), /locked/);
+    assert.ok(calls.every(({ sql }) => sql.startsWith("SELECT")));
+});
+
+test("editing a date or title keeps the slot snapshot after roster deletion", async () => {
+    const { conn, calls } = fixture({ rosterDeleted: true });
+    await saveSetup(conn, setup.id, setup.revision, {
+        ...setup,
+        title: "Updated title",
+        createAttendanceDay: false,
+        slots: [{ position: 7, characterId: slot.characterId, role: slot.role }],
+    });
+    const savedSlot = calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_slots"));
+    assert.deepEqual(savedSlot.params, [1, 7, 2, slot.characterId, "Rook", 1, "tank,dps", null, "tank"]);
+    assert.ok(!calls.some(({ sql }) => sql.startsWith("INSERT INTO planner_days")));
+});
+
+test("the bench exposes exactly one empty position after additions and removals", () => {
+    const first = { ...slot, position: benchStart };
+    const second = { ...slot, position: benchStart + 1 };
+    assert.deepEqual(benchPositions([slot]), [40]);
+    assert.deepEqual(benchPositions([first]), [40, 41]);
+    assert.deepEqual(benchPositions([first, second]), [40, 41, 42]);
+    assert.deepEqual(benchPositions([second]), [41, 42]);
+    assert.deepEqual(benchPositions([]), [40]);
+});
+
+test("players can move to the bench and remain there when groups shrink", async () => {
+    const { conn, calls } = fixture();
+    await editSetupSlots(conn, setup.id, [
+        { position: 0, before: slot, after: null },
+        { position: benchStart, before: null, after: slot },
+    ]);
+    assert.equal(calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_slots")).params[1], benchStart);
+    const bench = { ...slot, position: benchStart };
+    const resized = await editSetupGroups(fixture({ slots: [bench] }).conn, setup.id, 4, 1, []);
+    assert.equal(resized.slots[0].position, benchStart);
+    await assert.rejects(
+        editSetupSlots(conn, setup.id, [{ position: benchStart, before: null, after: slot }]),
+        /only one slot/i
+    );
+});
+
+test("setup bench attendance records Bench and clears any prior character", async () => {
+    const { conn, calls } = fixture({ slots: [{ ...slot, position: benchStart }] });
+    await recordSetupAttendance(conn, setup.id, setup.revision, 7);
+    const write = calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_attendance"));
+    assert.deepEqual(write.params, [setup.day, slot.playerId, "benched", null, null, 7, "benched", null, null, 7]);
+});
+
+test("recording a setup creates its attendance day, preserves notes, and locks it", async () => {
+    const { conn, calls } = fixture();
+    await recordSetupAttendance(conn, setup.id, setup.revision, 7);
+    const writes = calls.filter(({ sql }) => !sql.startsWith("SELECT"));
+    assert.match(writes[0].sql, /^INSERT INTO planner_days/);
+    assert.deepEqual(writes[0].params, [[[setup.day]]]);
+    assert.match(
+        writes[1].sql,
+        /ON DUPLICATE KEY UPDATE status = \?, character_id = \?, character_name = \?, revision = \?$/
+    );
+    assert.deepEqual(writes[1].params, [
+        setup.day,
+        slot.playerId,
+        "attended",
+        slot.characterId,
+        slot.name,
+        7,
+        "attended",
+        slot.characterId,
+        slot.name,
+        7,
+    ]);
+    assert.deepEqual(writes[2].params, [1, 2, null, setup.id]);
+});
+
+test("locked setups block Discord actions and hide stale or unknown post warnings until unlocked", async () => {
+    const locked = { ...setup, locked: true, discordChannel: "111:222", discordPostId: "333", revision: 4 };
+    for (const action of ["create", "update", "delete"]) {
+        const raid = action === "create" ? { ...locked, discordPostId: null } : locked;
+        await assert.rejects(manageSetupPost({}, raid, action), /setup is locked/i);
+    }
+    for (const discordPostRevision of [2, null]) {
+        const raid = { ...locked, discordPostRevision };
+        assert.equal(discordWarning(raid), "");
+        assert.match(discordWarning({ ...raid, locked: false }), /outdated/);
+    }
+});
+
+test("locking and unlocking keep current Discord posts current and preserve outdated or unknown revisions", async () => {
+    for (const [before, after] of [[4, 5], [2, 2], [null, null]]) {
+        for (const locked of [0, 1]) {
+            const { conn, calls } = fixture({
+                locked,
+                setup: { revision: 4, discordPostId: "333", discordPostRevision: before },
+            });
+            if (locked) await unlockSetup(conn, setup.id, 4);
+            else await recordSetupAttendance(conn, setup.id, 4, 7);
+            const write = calls.find(({ sql }) => sql.startsWith("UPDATE planner_setups"));
+            assert.match(write.sql, /locked = \?, revision = \?, discord_post_revision = \?/);
+            assert.deepEqual(write.params, [1 - locked, 5, after, setup.id]);
+        }
+    }
+});
+
+test("two characters from the same player cannot occupy slots in one setup", async () => {
+    const characters = [
+        { id: slot.characterId, playerId: 2, name: "Rook", classId: 1, roles: "tank,dps", isMain: 1 },
+        { id: "alt-id", playerId: 2, name: "Finch", classId: 3, roles: "dps", isMain: 0 },
+    ];
+    const { conn, calls } = fixture({ characters });
+    await assert.rejects(
+        saveSetup(conn, setup.id, setup.revision, {
+            ...setup,
+            createAttendanceDay: true,
+            slots: [
+                { position: 0, characterId: slot.characterId, role: "tank" },
+                { position: 1, characterId: "alt-id", role: "dps" },
+            ],
+        }),
+        /only one slot/i
+    );
+    assert.ok(calls.every(({ sql }) => sql.startsWith("SELECT")));
+});
+
+test("a locked setup cannot be deleted or recorded again and unlocking does not write attendance", async () => {
+    const { conn, calls } = fixture({ locked: 1 });
+    await assert.rejects(deleteSetup(conn, setup.id, setup.revision), /setup is locked/i);
+    await assert.rejects(recordSetupAttendance(conn, setup.id, setup.revision), /setup is locked/i);
+    await unlockSetup(conn, setup.id, setup.revision);
+    const writes = calls.filter(({ sql }) => !sql.startsWith("SELECT"));
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0].params, [0, 2, null, setup.id]);
+});
+
+test("setup deletion keeps shared or populated attendance days and removes an unused day", async () => {
+    const examples = [
+        { options: { otherSetup: true }, notice: /another setup/, deletesDay: false },
+        { options: { attendance: [{ playerId: 2 }] }, notice: /recorded attendance/, deletesDay: false },
+        { options: {}, notice: /empty attendance day was also deleted/, deletesDay: true },
+    ];
+    for (const { options, notice, deletesDay } of examples) {
+        const { conn, calls } = fixture(options);
+        assert.match((await deleteSetup(conn, setup.id, setup.revision)).notice, notice);
+        assert.equal(
+            calls.some(({ sql }) => sql.startsWith("DELETE FROM planner_days")),
+            deletesDay
+        );
+    }
+});

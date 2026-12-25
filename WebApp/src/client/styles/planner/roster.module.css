@@ -1,0 +1,79 @@
+@value dialog, fieldGrid from "./planner.module.css";
+
+.rosterOverview {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.25rem;
+    margin-bottom: 0.75rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.sortHeader {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.sortHeader:hover,
+.sortHeader span {
+    color: #91c7ff;
+}
+
+.discordMember {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.discordMember img {
+    border-radius: 50%;
+}
+
+.playerForm [role="alert"] {
+    display: block;
+    color: #ffabab;
+    overflow-wrap: anywhere;
+}
+
+.playerForm p[role="alert"] {
+    padding: 0.55rem 0.7rem;
+    background: #48232b;
+    border-left: 0.25rem solid #f78383;
+}
+
+.dialog .playerForm input[aria-invalid="true"] {
+    border-color: #ff8585;
+    background: #3b2329;
+}
+
+.addAltButton {
+    border: none;
+    cursor: pointer;
+    color: #33af19;
+    font-size: 1em;
+}
+
+.addAltButton:hover {
+    background: none;
+    color: #40c625;
+}
+
+.removeCharacter {
+    position: absolute;
+    top: 0;
+    right: 0.4rem;
+    font-size: 1.25em;
+}
+
+.removeCharacter + label {
+    padding-right: 2rem;
+}
+
+.fieldGrid > label > [role="alert"] {
+    grid-column: 2;
+}

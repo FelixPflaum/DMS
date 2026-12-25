@@ -1,3 +1,4 @@
+import type { PoolConnection } from "mysql2/promise";
 import type { DbRowsResult } from "../database";
 import { queryInsert, querySelect } from "../database";
 import type { AuditRow } from "../types";
@@ -8,16 +9,27 @@ import type { AuditRow } from "../types";
  * @param userName
  * @param event
  * @param info
+ * @param conn Use the caller's transaction when supplied.
  */
-export const addAuditEntry = async (loginId: string, userName: string, event: string, info: string): Promise<boolean> => {
+export const addAuditEntry = async (
+    loginId: string,
+    userName: string,
+    event: string,
+    info: string,
+    conn?: PoolConnection
+): Promise<boolean> => {
     return (
-        (await queryInsert("audit", {
-            timestamp: Date.now(),
-            loginId: loginId,
-            userName: userName,
-            event: event,
-            info: info,
-        })) != 0
+        (await queryInsert(
+            "audit",
+            {
+                timestamp: Date.now(),
+                loginId: loginId,
+                userName: userName,
+                event: event,
+                info: info,
+            },
+            conn
+        )) != 0
     );
 };
 

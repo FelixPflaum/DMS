@@ -62,8 +62,7 @@ const AuthProvider = ({ children }: { children: JSX.Element[] | JSX.Element }): 
 
             // TODO: move this somewhere else
             if (!isItemDataLoaded(data.itemDbVer)) {
-                console.log("Loading new item data...");
-                loadItemData().then(() => console.log("Item data loaded!"));
+                loadItemData(data.itemDbVer);
             }
         }
         setAuthStatus("");

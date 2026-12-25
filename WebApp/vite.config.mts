@@ -17,6 +17,7 @@ export default defineConfig({
             extensions: ["tsx"],
             extendRoute(route: ReactRoute) {
                 if (route.path === "profession") return { ...route, path: "profession/:skillLineId" };
+                if (route.path === "raid-planner") return { ...route, path: "raid-planner/*" };
             },
         }),
         {
