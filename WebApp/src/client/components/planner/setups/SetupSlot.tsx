@@ -32,14 +32,10 @@ export default function SetupSlot({
     drag,
 }: Props): JSX.Element {
     const { hover, startDrag, dragOver, drop, saveSlots } = drag;
-    const canChangeSpec = canEditSlots && character && character.specs.length > 1;
+    const offspecs = character?.specs.filter((id) => id !== slot?.specId) ?? [];
+    const canChangeSpec = canEditSlots && offspecs.length > 0;
     const label = slot ? (
-        <CharacterLabel
-            name={slot.name}
-            specId={slot.specId}
-            offspecs={slot.specs.filter((id) => id !== slot.specId)}
-            owner={slot.mainName}
-        />
+        <CharacterLabel name={slot.name} specId={slot.specId} offspecs={offspecs} owner={slot.mainName} />
     ) : (
         <span className={styles.emptySlot}>-</span>
     );

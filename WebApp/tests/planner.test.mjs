@@ -198,7 +198,6 @@ const slot = {
     characterId: "character-id",
     name: "Rook",
     classId: 1,
-    specs: "163,161",
     mainName: null,
     specId: 163,
 };
@@ -758,7 +757,7 @@ test("slot migration picks the first saved spec matching each assigned role", as
 });
 
 test("slot changes persist a same-role offspec and reject stale or unlisted specs", async () => {
-    const current = { ...slot, specId: 161, specs: "161,164" };
+    const current = { ...slot, specId: 161 };
     const { conn, calls } = fixture({
         slots: [current],
         characters: [{ id: slot.characterId, playerId: 2, name: "Rook", classId: 1, specs: "161,164", isMain: 1 }],
@@ -839,7 +838,8 @@ test("editing a date or title keeps the slot snapshot after roster deletion", as
         slots: [{ position: 7, characterId: slot.characterId, specId: slot.specId }],
     });
     const savedSlot = calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_slots"));
-    assert.deepEqual(savedSlot.params, [1, 7, 2, slot.characterId, "Rook", 1, "163,161", null, 163]);
+    assert.doesNotMatch(savedSlot.sql, /\bspecs\b/);
+    assert.deepEqual(savedSlot.params, [1, 7, 2, slot.characterId, "Rook", 1, null, 163]);
     assert.ok(!calls.some(({ sql }) => sql.startsWith("INSERT INTO planner_days")));
 });
 

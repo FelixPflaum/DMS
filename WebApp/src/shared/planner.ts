@@ -101,7 +101,6 @@ export type RaidSlot = {
     characterId: string;
     name: string;
     classId: ClassId;
-    specs: CharacterSpecs;
     mainName: string | null;
     specId: number;
 };

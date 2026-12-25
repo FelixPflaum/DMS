@@ -108,7 +108,7 @@ export default function SetupGroups({
                 menuSlot?.characterId === specTarget.slot.characterId &&
                 menuSlot.specId === specTarget.slot.specId &&
                 menuCharacter &&
-                menuCharacter.specs.length > 1 && (
+                menuCharacter.specs.some((id) => id !== menuSlot.specId) && (
                     <SpecMenu
                         target={specTarget}
                         specs={menuCharacter.specs}

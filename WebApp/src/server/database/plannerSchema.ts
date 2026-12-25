@@ -58,7 +58,6 @@ export const plannerTables = [
         character_id CHAR(36) NOT NULL,
         name VARCHAR(25) NOT NULL,
         class_id TINYINT UNSIGNED NOT NULL,
-        specs VARCHAR(32) NOT NULL,
         main_name VARCHAR(25),
         spec_id SMALLINT UNSIGNED NOT NULL,
         PRIMARY KEY (setup_id, position),

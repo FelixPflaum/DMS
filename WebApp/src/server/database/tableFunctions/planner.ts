@@ -14,7 +14,7 @@ import type {
 } from "@/shared/planner";
 
 type CharacterRow = Omit<RaidCharacter, "main" | "specs"> & { playerId: number; isMain: number; specs: string };
-type SlotRow = Omit<RaidSlot, "specs"> & { setupId: number; specs: string };
+type SlotRow = RaidSlot & { setupId: number };
 type SetupRow = Omit<RaidSetup, "slots" | "locked"> & { locked: number };
 
 export class PlannerError extends Error {}
@@ -73,15 +73,15 @@ export async function getSetups(conn: PoolConnection, id?: number): Promise<Raid
     const slots = await rows<SlotRow>(
         conn,
         `SELECT setup_id AS setupId, position, player_id AS playerId,
-        character_id AS characterId, name, class_id AS classId, specs, main_name AS mainName, spec_id AS specId
+        character_id AS characterId, name, class_id AS classId, main_name AS mainName, spec_id AS specId
         FROM planner_slots ${slotFilter} ORDER BY position`,
         params
     );
     const result = new Map(
         setups.map((setup) => [setup.id, { ...setup, locked: Boolean(setup.locked), slots: [] as RaidSlot[] }])
     );
-    for (const { setupId, specs, ...slot } of slots) {
-        result.get(setupId)?.slots.push({ ...slot, specs: specsFromSql(specs) });
+    for (const { setupId, ...slot } of slots) {
+        result.get(setupId)?.slots.push(slot);
     }
     return [...result.values()];
 }
@@ -368,7 +368,6 @@ async function persistSetup(
                 playerId: player.id,
                 name: character.name,
                 classId: character.classId,
-                specs: character.specs,
                 mainName: character.main ? null : player.characters.find((item) => item.main)!.name,
             };
         }
@@ -405,19 +404,9 @@ async function persistSetup(
     for (const slot of slots) {
         if (unchanged.has(slot.position)) continue;
         await conn.execute(
-            `INSERT INTO planner_slots (setup_id, position, player_id, character_id, name, class_id, specs, main_name, spec_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-                setupId,
-                slot.position,
-                slot.playerId,
-                slot.characterId,
-                slot.name,
-                slot.classId,
-                slot.specs.join(","),
-                slot.mainName,
-                slot.specId,
-            ]
+            `INSERT INTO planner_slots (setup_id, position, player_id, character_id, name, class_id, main_name, spec_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [setupId, slot.position, slot.playerId, slot.characterId, slot.name, slot.classId, slot.mainName, slot.specId]
         );
     }
     return { setupId, addedDays };

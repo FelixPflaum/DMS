@@ -96,7 +96,12 @@ export const updateDatabase = async (
     }
     if (dbVersion < 10) {
         await migrateSlotSpecs(conn);
-        newDbVersion = 10;
+    }
+    if (dbVersion < 11) {
+        // Earlier upgrades need the snapshot to resolve the selected spec first.
+        const [columns] = await conn.query<RowDataPacket[]>("SHOW COLUMNS FROM planner_slots LIKE 'specs'");
+        if (columns.length) await conn.query("ALTER TABLE planner_slots DROP COLUMN specs");
+        newDbVersion = 11;
     }
 
     if (dbVersion !== newDbVersion) {
