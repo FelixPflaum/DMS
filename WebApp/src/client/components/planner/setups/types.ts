@@ -5,7 +5,7 @@ import type { LivePlanner } from "../../../data/planner";
 
 export type PoolChoice = { character: RaidCharacter; previous?: RaidSlot };
 
-export type RoleTarget = { slot: RaidSlot; x: number; y: number };
+export type SpecTarget = { slot: RaidSlot; x: number; y: number };
 
 export type DragSource = PoolChoice | { slot: SlotEdit };
 

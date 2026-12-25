@@ -1,11 +1,11 @@
 import { clearSlot } from "./setupEdits";
 import type { RaidCharacter, RaidSlot } from "@/shared/planner";
-import { characterRoles, benchStart, specRole } from "@/shared/planner";
+import { benchStart } from "@/shared/planner";
 import { CharacterLabel } from "../PlannerControls";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/setups.module.css";
 
-import type { RoleTarget } from "./types";
+import type { SpecTarget } from "./types";
 import type { SetupDrag } from "./useSetupDrag";
 
 type Props = {
@@ -16,7 +16,7 @@ type Props = {
     character?: RaidCharacter;
     editable: boolean;
     canEditSlots: boolean;
-    setRoleTarget: (target: RoleTarget) => void;
+    setSpecTarget: (target: SpecTarget) => void;
     drag: SetupDrag;
 };
 
@@ -28,16 +28,16 @@ export default function SetupSlot({
     character,
     editable,
     canEditSlots,
-    setRoleTarget,
+    setSpecTarget,
     drag,
 }: Props): JSX.Element {
     const { hover, startDrag, dragOver, drop, saveSlots } = drag;
-    const canChangeRole = canEditSlots && character && characterRoles(character).length > 1;
+    const canChangeSpec = canEditSlots && character && character.specs.length > 1;
     const label = slot ? (
         <CharacterLabel
             name={slot.name}
-            specId={slot.specs.find((id) => specRole(id) === slot.role) ?? slot.specs[0]}
-            offspecs={slot.specs.slice(1)}
+            specId={slot.specId}
+            offspecs={slot.specs.filter((id) => id !== slot.specId)}
             owner={slot.mainName}
         />
     ) : (
@@ -56,14 +56,14 @@ export default function SetupSlot({
                     className={`${common.entryButton} ${styles.slotButton}`}
                     draggable={canEditSlots}
                     title={
-                        canChangeRole
-                            ? "Right-click to change role, drag to move or double-click to remove"
+                        canChangeSpec
+                            ? "Right-click to change spec, drag to move or double-click to remove"
                             : "Drag to move or double-click to remove"
                     }
                     onContextMenu={(event) => {
-                        if (!canChangeRole) return;
+                        if (!canChangeSpec) return;
                         event.preventDefault();
-                        setRoleTarget({ slot, x: event.clientX, y: event.clientY });
+                        setSpecTarget({ slot, x: event.clientX, y: event.clientY });
                     }}
                     aria-label={slotName + ", " + slot.name}
                     onDragStart={(event) => startDrag(event, { slot: clearSlot(position, slot) })}

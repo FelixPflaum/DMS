@@ -1,4 +1,3 @@
-import type { CharacterRole } from "@/shared/wow";
 import {
     GROUP_SIZE,
     MAX_GROUPS,
@@ -7,7 +6,6 @@ import {
     isDiscordPair,
     benchStart,
     maxSlotPosition,
-    ROLE_ORDER,
     specsById,
 } from "@/shared/planner";
 import type { RaidCharacter, SetupInput } from "@/shared/planner";
@@ -27,8 +25,8 @@ export function isDay(value: unknown): value is string {
     return Number.isFinite(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === value;
 }
 
-export function isRole(value: unknown): value is CharacterRole {
-    return ROLE_ORDER.some((role) => role === value);
+export function isSpecId(value: unknown): value is number {
+    return typeof value === "number" && specsById.has(value);
 }
 
 export function isCharacterId(value: unknown): value is string {
@@ -82,7 +80,7 @@ export function parseSetup(body: Partial<SetupInput>): SetupInput {
             !isInteger(slot.position, 0, maxSlotPosition) ||
             (slot.position >= groupCount * GROUP_SIZE && slot.position < benchStart) ||
             !isCharacterId(slot.characterId) ||
-            !isRole(slot.role) ||
+            !isSpecId(slot.specId) ||
             positions.has(slot.position)
         )
             throw new PlannerError("Invalid raid slots.");

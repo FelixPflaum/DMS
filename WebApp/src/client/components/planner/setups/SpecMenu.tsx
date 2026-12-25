@@ -1,20 +1,20 @@
-import type { CharacterRole } from "@/shared/wow";
+import { getSpec } from "@/shared/planner";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { RoleIcon, roleLabels } from "../PlannerControls";
+import { SpecIcon } from "../PlannerControls";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/setups.module.css";
 
-import type { RoleTarget } from "./types";
+import type { SpecTarget } from "./types";
 
-export default function RoleMenu({
+export default function SpecMenu({
     target,
-    roles,
+    specs,
     choose,
     close,
 }: {
-    target: RoleTarget;
-    roles: CharacterRole[];
-    choose: (role: CharacterRole) => void;
+    target: SpecTarget;
+    specs: number[];
+    choose: (specId: number) => void;
     close: () => void;
 }): JSX.Element {
     const panel = useRef<HTMLDivElement>(null);
@@ -23,7 +23,7 @@ export default function RoleMenu({
         menu.style.left = Math.max(8, Math.min(target.x, window.innerWidth - menu.offsetWidth - 8)) + "px";
         menu.style.top = Math.max(8, Math.min(target.y, window.innerHeight - menu.offsetHeight - 8)) + "px";
         menu.querySelector<HTMLButtonElement>("button:enabled")?.focus({ preventScroll: true });
-    }, [target, roles]);
+    }, [target, specs]);
     useEffect(() => {
         function outside(event: PointerEvent) {
             if (!panel.current?.contains(event.target as Node)) close();
@@ -40,9 +40,9 @@ export default function RoleMenu({
     return (
         <div
             ref={panel}
-            className={`${common.contextMenu} ${styles.roleMenu}`}
+            className={`${common.contextMenu} ${styles.specMenu}`}
             role="dialog"
-            aria-label={`Role for ${target.slot.name}`}
+            aria-label={`Spec for ${target.slot.name}`}
             onKeyDown={(event) => {
                 if (event.key === "Escape") close();
             }}
@@ -50,10 +50,15 @@ export default function RoleMenu({
                 if (!event.currentTarget.contains(event.relatedTarget)) close();
             }}
         >
-            {roles.map((role) => (
-                <button type="button" key={role} disabled={role === target.slot.role} onClick={() => choose(role)}>
-                    <RoleIcon role={role} />
-                    {roleLabels[role]}
+            {specs.map(getSpec).map((spec) => (
+                <button
+                    type="button"
+                    key={spec.specId}
+                    disabled={spec.specId === target.slot.specId}
+                    onClick={() => choose(spec.specId)}
+                >
+                    <SpecIcon spec={spec} />
+                    {spec.name}
                 </button>
             ))}
         </div>

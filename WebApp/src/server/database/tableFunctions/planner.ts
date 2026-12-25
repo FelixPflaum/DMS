@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import { characterRoles, benchStart, DEFAULT_SETUP_TIME, GROUP_SIZE, normalizeCharacterName } from "@/shared/planner";
+import { benchStart, DEFAULT_SETUP_TIME, GROUP_SIZE, normalizeCharacterName } from "@/shared/planner";
 import type { PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import type {
     AttendanceEntry,
@@ -73,7 +73,7 @@ export async function getSetups(conn: PoolConnection, id?: number): Promise<Raid
     const slots = await rows<SlotRow>(
         conn,
         `SELECT setup_id AS setupId, position, player_id AS playerId,
-        character_id AS characterId, name, class_id AS classId, specs, main_name AS mainName, role
+        character_id AS characterId, name, class_id AS classId, specs, main_name AS mainName, spec_id AS specId
         FROM planner_slots ${slotFilter} ORDER BY position`,
         params
     );
@@ -285,7 +285,9 @@ export async function editSetupGroups(
             (slot) =>
                 !removed.some(
                     (item) =>
-                        item.position === slot.position && item.characterId === slot.characterId && item.role === slot.role
+                        item.position === slot.position &&
+                        item.characterId === slot.characterId &&
+                        item.specId === slot.specId
                 )
         )
     )
@@ -315,10 +317,10 @@ export async function editSetupSlots(conn: PoolConnection, id: number, edits: Sl
         if (
             (position >= setup.groupCount * GROUP_SIZE && position < benchStart) ||
             current?.characterId !== before?.characterId ||
-            current?.role !== before?.role
+            current?.specId !== before?.specId
         )
             throw new PlannerError("A selected slot changed. Check the latest setup and try again.");
-        if (after) slots.push({ position, characterId: after.characterId, role: after.role });
+        if (after) slots.push({ position, characterId: after.characterId, specId: after.specId });
     }
     await persistSetup(conn, setup, { ...setup, slots, createAttendanceDay: false });
 }
@@ -341,26 +343,28 @@ async function persistSetup(
     input: SetupInput
 ): Promise<{ setupId: number; addedDays: string[] }> {
     const previousByCharacter = new Map(old?.slots.map((slot) => [slot.characterId, slot]));
-    const needsRoster = input.slots.some(({ characterId, role }) => previousByCharacter.get(characterId)?.role !== role);
+    const needsRoster = input.slots.some(
+        ({ characterId, specId }) => previousByCharacter.get(characterId)?.specId !== specId
+    );
     const players = needsRoster ? await getPlayers(conn) : [];
     const roster = new Map(
         players.flatMap((player) => player.characters.map((character) => [character.id, { player, character }] as const))
     );
     const seenPlayers = new Set<number>();
-    const slots = input.slots.map(({ position, characterId, role }): RaidSlot => {
+    const slots = input.slots.map(({ position, characterId, specId }): RaidSlot => {
         const previous = previousByCharacter.get(characterId);
         let slot: RaidSlot;
-        if (previous?.role === role) {
+        if (previous?.specId === specId) {
             slot = { ...previous, position };
         } else {
             const entry = roster.get(characterId);
-            if (!entry || !characterRoles(entry.character).includes(role))
-                throw new PlannerError("A slotted character or role is no longer available.");
+            if (!entry || !entry.character.specs.includes(specId))
+                throw new PlannerError("A slotted character or spec is no longer available.");
             const { player, character } = entry;
             slot = {
                 position,
                 characterId,
-                role,
+                specId,
                 playerId: player.id,
                 name: character.name,
                 classId: character.classId,
@@ -374,11 +378,11 @@ async function persistSetup(
     });
 
     const { title, day, time, groupCount, discordChannel } = input;
-    // A move or role change replaces the stored slot. Delete all displaced slots before inserting swaps.
+    // A move or spec change replaces the stored slot. Delete all displaced slots before inserting swaps.
     const unchanged = new Set<number>();
     for (const slot of slots) {
         const previous = previousByCharacter.get(slot.characterId);
-        if (previous?.position === slot.position && previous.role === slot.role) unchanged.add(slot.position);
+        if (previous?.position === slot.position && previous.specId === slot.specId) unchanged.add(slot.position);
     }
     let setupId: number;
     if (!old) {
@@ -401,7 +405,7 @@ async function persistSetup(
     for (const slot of slots) {
         if (unchanged.has(slot.position)) continue;
         await conn.execute(
-            `INSERT INTO planner_slots (setup_id, position, player_id, character_id, name, class_id, specs, main_name, role)
+            `INSERT INTO planner_slots (setup_id, position, player_id, character_id, name, class_id, specs, main_name, spec_id)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 setupId,
@@ -412,7 +416,7 @@ async function persistSetup(
                 slot.classId,
                 slot.specs.join(","),
                 slot.mainName,
-                slot.role,
+                slot.specId,
             ]
         );
     }

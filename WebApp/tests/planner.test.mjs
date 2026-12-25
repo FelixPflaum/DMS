@@ -43,7 +43,7 @@ const { postableChannels } = await loadModule("../src/server/discordBot/channels
 const { manageSetupPost, setupEmbed, SetupPostError } = await loadModule("../src/server/discordBot/setupPosts.ts");
 const { discordWarning } = await loadModule("../src/client/components/planner/setups/setupWarnings.ts");
 const { syncSetupEmojis } = await loadModule("../src/server/discordBot/setupEmojis.ts");
-const { clearSlot, assignCharacter, moveCharacter, changeRole } =
+const { clearSlot, assignCharacter, moveCharacter, changeSpec } =
     await loadModule("../src/client/components/planner/setups/setupEdits.ts");
 
 test("Discord role filters respect server pairs, page once per server and deduplicate accounts", async () => {
@@ -200,7 +200,7 @@ const slot = {
     classId: 1,
     specs: "163,161",
     mainName: null,
-    role: CharacterRole.Tank,
+    specId: 163,
 };
 
 function fixture(options = {}) {
@@ -313,8 +313,8 @@ test("embed keeps group pairs aligned without a full-width spacer row", () => {
 
 test("embed preserves slot order and assigned role, breaks group pairs and splits long benches", () => {
     const group = [
-        { ...slot, position: 3, name: "Finch", role: CharacterRole.Melee },
-        { ...slot, position: 1, classId: 3, name: "Hawk", role: CharacterRole.Range },
+        { ...slot, position: 3, name: "Finch", specId: 161 },
+        { ...slot, position: 1, classId: 3, name: "Hawk", specId: 361 },
         slot,
     ];
     const bench = Array.from({ length: 35 }, (_, i) => ({ ...slot, position: benchStart + i }));
@@ -658,7 +658,7 @@ test("assigning a character leaves another editor's slot untouched", async () =>
         players: [{ id: 3 }],
         characters: [{ id: "new", name: "Oak", playerId: 3, isMain: 1, specs: "201", classId: 5 }],
     });
-    await editSetupSlots(conn, setup.id, [{ position: 1, before: null, after: { characterId: "new", role: CharacterRole.Heal } }]);
+    await editSetupSlots(conn, setup.id, [{ position: 1, before: null, after: { characterId: "new", specId: 201 } }]);
     assert.ok(!calls.some(({ sql }) => sql.startsWith("DELETE")));
     const inserts = calls.filter(({ sql }) => sql.startsWith("INSERT INTO planner_slots"));
     assert.deepEqual(
@@ -675,7 +675,7 @@ test("replacing a main with an alt on the bench clears the old slot in the same 
         ],
     });
     await editSetupSlots(conn, setup.id, [
-        { position: benchStart, before: null, after: { characterId: "alt", role: CharacterRole.Range } },
+        { position: benchStart, before: null, after: { characterId: "alt", specId: 361 } },
         { position: 0, before: slot, after: null },
     ]);
     assert.deepEqual(calls.find(({ sql }) => sql.startsWith("DELETE FROM planner_slots")).params, [1, [0]]);
@@ -739,36 +739,66 @@ test("legacy DPS assignments use the first matching spec in each slot snapshot",
     assert.deepEqual(updates, [CharacterRole.Melee, CharacterRole.Range, CharacterRole.Tank]);
 });
 
+test("slot migration picks the first saved spec matching each assigned role", async () => {
+    const { migrateSlotSpecs } = await loadModule("../src/server/database/plannerSchema.ts");
+    const writes = [];
+    await migrateSlotSpecs({
+        async query(sql, values) {
+            if (sql.startsWith("SHOW")) return [[{ Field: "role" }, { Field: "spec_id" }]];
+            if (sql.startsWith("SELECT")) return [[
+                { specs: "164,161,163", role: CharacterRole.Melee },
+                { specs: "164,161,163", role: CharacterRole.Tank },
+                { specs: "281,283", role: CharacterRole.Range },
+            ]];
+            assert.ok(!sql.includes("ADD COLUMN"));
+            if (sql.startsWith("UPDATE")) writes.push(values[0]);
+        },
+    });
+    assert.deepEqual(writes, [164, 163, 283]);
+});
+
+test("slot changes persist a same-role offspec and reject stale or unlisted specs", async () => {
+    const current = { ...slot, specId: 161, specs: "161,164" };
+    const { conn, calls } = fixture({
+        slots: [current],
+        characters: [{ id: slot.characterId, playerId: 2, name: "Rook", classId: 1, specs: "161,164", isMain: 1 }],
+    });
+    await editSetupSlots(conn, setup.id, [changeSpec(current, 164)]);
+    assert.equal(calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_slots")).params.at(-1), 164);
+    await assert.rejects(editSetupSlots(conn, setup.id, [changeSpec({ ...current, specId: 164 }, 161)]), /slot changed/);
+    await assert.rejects(editSetupSlots(conn, setup.id, [changeSpec(current, 163)]), /spec is no longer available/);
+});
+
 test("specs yield distinct raid roles in main-first order", () => {
     assert.deepEqual(characterRoles({ specs: [164, 163, 161] }), [CharacterRole.Melee, CharacterRole.Tank]);
     assert.deepEqual(characterRoles({ specs: [201, 202, 203] }), [CharacterRole.Heal, CharacterRole.Range]);
     assert.deepEqual(characterRoles({ specs: [284, 282, 283, 281] }), [CharacterRole.Tank, CharacterRole.Heal, CharacterRole.Range, CharacterRole.Melee]);
 });
 
-test("pool assignments use the main role and replace a player's previous slot atomically", () => {
+test("pool assignments use the main spec and replace a player's previous slot atomically", () => {
     const previous = { ...slot, position: 2 };
     const slots = new Map([[2, previous]]);
     const choice = { character: { id: "alt", specs: [201, 203] }, previous };
-    const after = { characterId: "alt", role: CharacterRole.Heal };
-    const before = { characterId: previous.characterId, role: previous.role };
+    const after = { characterId: "alt", specId: 201 };
+    const before = { characterId: previous.characterId, specId: previous.specId };
     assert.deepEqual(assignCharacter(slots, choice, 2), [{ position: 2, before, after }]);
     assert.deepEqual(assignCharacter(slots, choice, benchStart), [
         { position: benchStart, before: null, after },
         { position: 2, before, after: null },
     ]);
-    assert.deepEqual(changeRole(previous, CharacterRole.Melee), {
-        position: 2, before, after: { ...before, role: CharacterRole.Melee },
+    assert.deepEqual(changeSpec(previous, 161), {
+        position: 2, before, after: { ...before, specId: 161 },
     });
 });
 
 test("dragging keeps the original source for conflict detection and ignores bench-to-bench moves", () => {
     const source = clearSlot(0, slot);
-    const slots = new Map([[0, { ...slot, role: CharacterRole.Melee }]]);
+    const slots = new Map([[0, { ...slot, specId: 161 }]]);
     assert.deepEqual(moveCharacter(slots, source, 0), []);
     assert.deepEqual(moveCharacter(slots, clearSlot(benchStart, slot), benchStart + 1), []);
     assert.deepEqual(moveCharacter(slots, source, 1), [
         source,
-        { position: 1, before: null, after: { characterId: slot.characterId, role: slot.role } },
+        { position: 1, before: null, after: { characterId: slot.characterId, specId: slot.specId } },
     ]);
 });
 
@@ -806,10 +836,10 @@ test("editing a date or title keeps the slot snapshot after roster deletion", as
         ...setup,
         title: "Updated title",
         createAttendanceDay: false,
-        slots: [{ position: 7, characterId: slot.characterId, role: slot.role }],
+        slots: [{ position: 7, characterId: slot.characterId, specId: slot.specId }],
     });
     const savedSlot = calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_slots"));
-    assert.deepEqual(savedSlot.params, [1, 7, 2, slot.characterId, "Rook", 1, "163,161", null, CharacterRole.Tank]);
+    assert.deepEqual(savedSlot.params, [1, 7, 2, slot.characterId, "Rook", 1, "163,161", null, 163]);
     assert.ok(!calls.some(({ sql }) => sql.startsWith("INSERT INTO planner_days")));
 });
 
@@ -911,8 +941,8 @@ test("two characters from the same player cannot occupy slots in one setup", asy
             ...setup,
             createAttendanceDay: true,
             slots: [
-                { position: 0, characterId: slot.characterId, role: CharacterRole.Tank },
-                { position: 1, characterId: "alt-id", role: CharacterRole.Range },
+                { position: 0, characterId: slot.characterId, specId: 163 },
+                { position: 1, characterId: "alt-id", specId: 361 },
             ],
         }),
         /only one slot/i

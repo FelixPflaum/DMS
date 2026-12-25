@@ -20,7 +20,7 @@ import {
 } from "@/server/database/tableFunctions/planner";
 import { getAuthFromRequest } from "../../auth";
 import { checkAuth, send400, send500Db } from "../../util";
-import { type Body, saveVersion, existingVersion, isInteger, isCharacterId, isRole, parseSetup } from "./validation";
+import { type Body, saveVersion, existingVersion, isInteger, isCharacterId, isSpecId, parseSetup } from "./validation";
 import { auditPlanner, auditAttendanceChange } from "./audit";
 import { manage, writePlannerTransaction, serializeSetupWrite, writeSetup } from "./transaction";
 import { isChannelAllowed, checkPostChannel } from "./discord";
@@ -40,7 +40,7 @@ export function registerSetups(plannerRouter: express.Router): void {
                 (slot) =>
                     !isInteger(slot?.position, groupCount * GROUP_SIZE, previousGroupCount * GROUP_SIZE - 1) ||
                     !isCharacterId(slot.characterId) ||
-                    !isRole(slot.role)
+                    !isSpecId(slot.specId)
             )
         )
             throw new PlannerError("Invalid raid group change.");
@@ -51,7 +51,7 @@ export function registerSetups(plannerRouter: express.Router): void {
     writeSetup(plannerRouter, "/setup/slots", async ({ conn, body }) => {
         const { id, edits } = body;
         const validSlot = (slot: SlotEdit["before"]) =>
-            slot === null || (isCharacterId(slot?.characterId) && isRole(slot?.role));
+            slot === null || (isCharacterId(slot?.characterId) && isSpecId(slot?.specId));
         if (
             !isInteger(id, 1) ||
             !Array.isArray(edits) ||

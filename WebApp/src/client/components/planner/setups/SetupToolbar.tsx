@@ -32,10 +32,10 @@ export default function SetupToolbar({
             id: selected.id,
             previousGroupCount: selected.groupCount,
             groupCount,
-            removed: removed.map(({ position, characterId, role }) => ({
+            removed: removed.map(({ position, characterId, specId }) => ({
                 position,
                 characterId,
-                role,
+                specId,
             })),
         });
     }

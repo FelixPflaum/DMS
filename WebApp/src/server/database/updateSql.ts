@@ -1,6 +1,6 @@
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import type { SettingsRow } from "./types";
-import { migratePlannerSpecs, migrateSlotRoles, plannerTables } from "./plannerSchema";
+import { migratePlannerSpecs, migrateSlotRoles, migrateSlotSpecs, plannerTables } from "./plannerSchema";
 
 export const updateDatabase = async (
     conn: PoolConnection
@@ -93,7 +93,10 @@ export const updateDatabase = async (
     }
     if (dbVersion < 9) {
         await migrateSlotRoles(conn);
-        newDbVersion = 9;
+    }
+    if (dbVersion < 10) {
+        await migrateSlotSpecs(conn);
+        newDbVersion = 10;
     }
 
     if (dbVersion !== newDbVersion) {

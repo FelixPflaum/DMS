@@ -45,7 +45,7 @@ export default function SetupHeader({
             discordChannel,
             groupCount,
             createAttendanceDay: false,
-            slots: slots.map(({ position, characterId, role }) => ({ position, characterId, role })),
+            slots: slots.map(({ position, characterId, specId }) => ({ position, characterId, specId })),
         });
     }
 

@@ -60,7 +60,7 @@ export const plannerTables = [
         class_id TINYINT UNSIGNED NOT NULL,
         specs VARCHAR(32) NOT NULL,
         main_name VARCHAR(25),
-        role TINYINT UNSIGNED NOT NULL,
+        spec_id SMALLINT UNSIGNED NOT NULL,
         PRIMARY KEY (setup_id, position),
         UNIQUE KEY (setup_id, player_id),
         FOREIGN KEY (setup_id) REFERENCES planner_setups(id) ON DELETE CASCADE
@@ -131,4 +131,29 @@ export async function migrateSlotRoles(conn: PoolConnection): Promise<void> {
     await conn.query(
         "ALTER TABLE planner_slots DROP COLUMN role, CHANGE COLUMN assigned_role role TINYINT UNSIGNED NOT NULL"
     );
+}
+
+export async function migrateSlotSpecs(conn: PoolConnection): Promise<void> {
+    const [columns] = await conn.query<RowDataPacket[]>("SHOW COLUMNS FROM planner_slots");
+    if (!columns.some((column) => column.Field === "role")) return;
+
+    // Match the old display, using the snapshot even if the player has since left the roster.
+    const [rows] = await conn.query<(RowDataPacket & { specs: string; role: CharacterRole })[]>(
+        "SELECT DISTINCT specs, role FROM planner_slots"
+    );
+    const assignments = rows.map(({ specs, role }) => {
+        const specId = specs
+            .split(",")
+            .map(Number)
+            .find((id) => specRole(id) === role);
+        if (specId === undefined) throw new Error(`Cannot migrate planner_slots: specs=${specs}, role=${role}.`);
+        return [specId, specs, role];
+    });
+
+    if (!columns.some((column) => column.Field === "spec_id"))
+        await conn.query("ALTER TABLE planner_slots ADD COLUMN spec_id SMALLINT UNSIGNED NULL");
+    for (const values of assignments) {
+        await conn.query("UPDATE planner_slots SET spec_id = ? WHERE specs = ? AND role = ?", values);
+    }
+    await conn.query("ALTER TABLE planner_slots MODIFY COLUMN spec_id SMALLINT UNSIGNED NOT NULL, DROP COLUMN role");
 }

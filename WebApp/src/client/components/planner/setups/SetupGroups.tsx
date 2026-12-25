@@ -1,15 +1,15 @@
 import { useState } from "react";
-import { characterRoles, GROUP_SIZE, benchPositions, benchStart } from "@/shared/planner";
+import { GROUP_SIZE, benchPositions, benchStart } from "@/shared/planner";
 import type { PlannerActions } from "../PlannerControls";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/setups.module.css";
 
-import type { EditorProps, RoleTarget } from "./types";
+import type { EditorProps, SpecTarget } from "./types";
 import { absenceWarning } from "./setupWarnings";
-import { changeRole } from "./setupEdits";
+import { changeSpec } from "./setupEdits";
 import { useSetupDrag } from "./useSetupDrag";
 import SetupSlot from "./SetupSlot";
-import RoleMenu from "./RoleMenu";
+import SpecMenu from "./SpecMenu";
 import CharacterPool from "./CharacterPool";
 
 type Props = PlannerActions & Pick<EditorProps, "selected" | "players" | "attendance"> & { editingHeader: boolean };
@@ -23,7 +23,7 @@ export default function SetupGroups({
     canManage,
     mutate,
 }: Props): JSX.Element {
-    const [roleTarget, setRoleTarget] = useState<RoleTarget>();
+    const [specTarget, setSpecTarget] = useState<SpecTarget>();
     const editable = canManage && !selected.locked;
     const slots = selected.slots;
     const canEditSlots = editable && !busy && !editingHeader;
@@ -38,9 +38,8 @@ export default function SetupGroups({
     const charactersById = new Map(
         players.flatMap((player) => player.characters.map((character) => [character.id, character] as const))
     );
-    const menuSlot = roleTarget && slotByPosition.get(roleTarget.slot.position);
+    const menuSlot = specTarget && slotByPosition.get(specTarget.slot.position);
     const menuCharacter = menuSlot && charactersById.get(menuSlot.characterId);
-    const menuRoles = menuCharacter && characterRoles(menuCharacter);
     const emptyBench = bench.find((position) => !slotByPosition.has(position));
     const visibleBench = bench.length === 1 ? bench : bench.filter((position) => position !== emptyBench);
     const firstEmpty = groupPositions.find((position) => !slotByPosition.has(position)) ?? emptyBench;
@@ -65,7 +64,7 @@ export default function SetupGroups({
                 character={slot && charactersById.get(slot.characterId)}
                 editable={editable}
                 canEditSlots={canEditSlots}
-                setRoleTarget={setRoleTarget}
+                setSpecTarget={setSpecTarget}
                 drag={drag}
             />
         );
@@ -104,19 +103,19 @@ export default function SetupGroups({
                         : undefined
                 }
             />
-            {roleTarget &&
+            {specTarget &&
                 canEditSlots &&
-                menuSlot?.characterId === roleTarget.slot.characterId &&
-                menuSlot.role === roleTarget.slot.role &&
-                menuRoles &&
-                menuRoles.length > 1 && (
-                    <RoleMenu
-                        target={roleTarget}
-                        roles={menuRoles}
-                        close={() => setRoleTarget(undefined)}
-                        choose={(role) => {
-                            setRoleTarget(undefined);
-                            saveSlots([changeRole(menuSlot, role)]);
+                menuSlot?.characterId === specTarget.slot.characterId &&
+                menuSlot.specId === specTarget.slot.specId &&
+                menuCharacter &&
+                menuCharacter.specs.length > 1 && (
+                    <SpecMenu
+                        target={specTarget}
+                        specs={menuCharacter.specs}
+                        close={() => setSpecTarget(undefined)}
+                        choose={(specId) => {
+                            setSpecTarget(undefined);
+                            saveSlots([changeSpec(menuSlot, specId)]);
                         }}
                     />
                 )}

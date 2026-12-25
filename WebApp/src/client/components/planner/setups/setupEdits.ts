@@ -1,20 +1,19 @@
-import type { CharacterRole } from "@/shared/wow";
 import type { RaidSlot, SlotEdit } from "@/shared/planner";
-import { specRole, benchStart } from "@/shared/planner";
+import { benchStart } from "@/shared/planner";
 
 import type { PoolChoice } from "./types";
 
 type Slots = ReadonlyMap<number, RaidSlot>;
 
 export function clearSlot(position: number, slot?: RaidSlot): SlotEdit {
-    return { position, before: slot ? { characterId: slot.characterId, role: slot.role } : null, after: null };
+    return { position, before: slot ? { characterId: slot.characterId, specId: slot.specId } : null, after: null };
 }
 
 export function assignCharacter(slots: Slots, { character, previous }: PoolChoice, position: number): SlotEdit[] {
     const destination = clearSlot(position, slots.get(position));
-    const edits: SlotEdit[] = [{ ...destination, after: { characterId: character.id, role: specRole(character.specs[0]) } }];
+    const edits: SlotEdit[] = [{ ...destination, after: { characterId: character.id, specId: character.specs[0] } }];
     if (previous) {
-        const before = { characterId: previous.characterId, role: previous.role };
+        const before = { characterId: previous.characterId, specId: previous.specId };
         if (previous.position === destination.position) edits[0].before = before;
         else edits.push({ position: previous.position, before, after: null });
     }
@@ -32,7 +31,7 @@ export function moveCharacter(slots: Slots, source: SlotEdit, position: number):
     ];
 }
 
-export function changeRole(slot: RaidSlot, role: CharacterRole): SlotEdit {
+export function changeSpec(slot: RaidSlot, specId: number): SlotEdit {
     const { position, characterId } = slot;
-    return { position, before: { characterId, role: slot.role }, after: { characterId, role } };
+    return { position, before: { characterId, specId: slot.specId }, after: { characterId, specId } };
 }

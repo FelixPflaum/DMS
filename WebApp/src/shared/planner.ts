@@ -103,7 +103,7 @@ export type RaidSlot = {
     classId: ClassId;
     specs: CharacterSpecs;
     mainName: string | null;
-    role: CharacterRole;
+    specId: number;
 };
 
 // Reserve all eight groups even when fewer are visible. Slot positions are unsigned TINYINTs.
@@ -127,8 +127,8 @@ export function benchPositions(slots: RaidSlot[]): number[] {
 
 export type SlotEdit = {
     position: number;
-    before: Pick<RaidSlot, "characterId" | "role"> | null;
-    after: Pick<RaidSlot, "characterId" | "role"> | null;
+    before: Pick<RaidSlot, "characterId" | "specId"> | null;
+    after: Pick<RaidSlot, "characterId" | "specId"> | null;
 };
 export type RaidSetup = {
     id: number;
@@ -174,7 +174,7 @@ type SavedRecord = ExistingRecord | { id: null; revision: 0 };
 type DiscordSelection = { allowed: string[]; previous: string };
 export type SetupInput = Pick<RaidSetup, "title" | "day" | "time" | "groupCount" | "discordChannel"> & {
     createAttendanceDay: boolean;
-    slots: Pick<RaidSlot, "position" | "characterId" | "role">[];
+    slots: Pick<RaidSlot, "position" | "characterId" | "specId">[];
 };
 
 export type PlannerRequests = {
