@@ -10,6 +10,7 @@ import {
     editSetupGroups,
     editSetupSlots,
     getSetups,
+    getSetupDiscordIds,
     getAttendance,
     PlannerError,
     recordSetupAttendance,
@@ -82,17 +83,19 @@ export function registerSetups(plannerRouter: express.Router): void {
                 const conn = await getConnection();
                 let setup;
                 let allowed = false;
+                let mentionDiscordIds: string[] = [];
                 try {
                     [setup] = await getSetups(conn, id);
                     if (!setup || setup.revision !== revision)
                         throw new PlannerError("The setup changed. Check the latest version and try again.");
                     if (!setup.discordChannel) throw new PlannerError("Select a Discord channel first.");
                     if (action !== "delete") allowed = await isChannelAllowed(setup.discordChannel, conn);
+                    if (allowed) mentionDiscordIds = await getSetupDiscordIds(conn, id);
                 } finally {
                     conn.release();
                 }
                 const bot: Discordbot = req.app.locals.discordBot;
-                const result = await bot.manageSetupPost(setup, action, allowed);
+                const result = await bot.manageSetupPost(setup, action, allowed, mentionDiscordIds);
                 await writePlannerTransaction(res, async ({ conn: connection }) => ({
                     changes: { setup: await saveDiscordPost(connection, setup, result) },
                     notice: result.notice,

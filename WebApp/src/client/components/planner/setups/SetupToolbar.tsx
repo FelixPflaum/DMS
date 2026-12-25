@@ -23,7 +23,7 @@ export default function SetupToolbar({
     const navigate = useNavigate();
     const editable = canManage && !selected.locked;
     const slots = selected.slots;
-    const postWarning = discordWarning(selected);
+    const postWarning = discordWarning(selected, true);
 
     async function changeGroupCount(groupCount: number): Promise<void> {
         const removed = slots.filter((slot) => slot.position >= groupCount * GROUP_SIZE && slot.position < benchStart);

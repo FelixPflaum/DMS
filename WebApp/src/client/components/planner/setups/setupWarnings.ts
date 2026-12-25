@@ -2,9 +2,11 @@ import type { RaidSetup } from "@/shared/planner";
 
 import type { LivePlanner } from "../../../data/planner";
 
-export function discordWarning(setup: RaidSetup): string {
+export function discordWarning(setup: RaidSetup, detailed = false): string {
     if (setup.locked || !setup.discordPostId || setup.discordPostRevision === setup.revision) return "";
-    return setup.discordPostRevision == null ? "The Discord post may be outdated." : "The Discord post is outdated.";
+    let warning = setup.discordPostRevision == null ? "The Discord post may be outdated." : "The Discord post is outdated.";
+    if (detailed) warning += " New players in setup won't see a ping on update!";
+    return warning;
 }
 
 export function absenceWarning(setup: RaidSetup, attendance: LivePlanner["attendance"]): string {

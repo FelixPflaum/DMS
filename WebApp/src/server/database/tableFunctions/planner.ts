@@ -48,6 +48,17 @@ export async function getPlayers(conn: PoolConnection, id?: number): Promise<Rai
     return [...roster.values()];
 }
 
+export async function getSetupDiscordIds(conn: PoolConnection, setupId: number): Promise<string[]> {
+    const players = await rows<{ discordId: string }>(
+        conn,
+        `SELECT DISTINCT p.discord_id AS discordId FROM planner_slots s
+        JOIN planner_players p ON p.id = s.player_id
+        WHERE s.setup_id = ? AND p.discord_id IS NOT NULL`,
+        [setupId]
+    );
+    return players.map(({ discordId }) => discordId);
+}
+
 export async function getSetups(conn: PoolConnection, id?: number): Promise<RaidSetup[]> {
     const filter = id === undefined ? "" : "WHERE id = ?";
     const slotFilter = id === undefined ? "" : "WHERE setup_id = ?";

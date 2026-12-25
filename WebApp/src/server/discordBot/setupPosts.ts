@@ -59,7 +59,8 @@ export async function manageSetupPost(
     client: Client,
     setup: RaidSetup,
     action: DiscordPostAction,
-    preparePost: () => Promise<SetupEmojis>
+    preparePost: () => Promise<SetupEmojis>,
+    mentionDiscordIds: string[] = []
 ): Promise<SetupPostResult> {
     if (setup.locked) throw new SetupPostError("The setup is locked.");
     if (!client.isReady()) throw new SetupPostError("The Discord bot is offline.");
@@ -91,15 +92,27 @@ export async function manageSetupPost(
         }
         const icons = await preparePost();
         const message = { embeds: [setupEmbed(setup, icons)], allowedMentions: { parse: [] } };
+
+        // Add mentions for players in the setup
+        const content = mentionDiscordIds.map((id) => `<@${id}>`).join(" ");
+        if (content.length > 2000 || mentionDiscordIds.length > 100)
+            throw new SetupPostError("Too many players to mention in one Discord post. Reduce the bench.");
+
         if (action === "create") {
             const sent = await channel.send({
                 ...message,
+                content: content || undefined,
+                allowedMentions: { parse: [], users: mentionDiscordIds },
                 nonce: `rs:${setup.id}:${setup.revision}`,
                 enforceNonce: true,
             });
             return { discordChannel, discordPostId: sent.id, notice: "Setup posted to Discord." };
         }
-        await channel.messages.edit(postId!, { ...message, content: null });
+        await channel.messages.edit(postId!, {
+            ...message,
+            content: content || undefined,
+            allowedMentions: { parse: [], users: mentionDiscordIds },
+        });
         return { discordChannel, discordPostId: postId, notice: "Discord post updated." };
     } catch (error) {
         if (error instanceof SetupPostError) throw error;

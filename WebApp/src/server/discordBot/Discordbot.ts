@@ -95,15 +95,21 @@ export class Discordbot {
         return this.setupEmojis;
     }
 
-    manageSetupPost(setup: RaidSetup, action: DiscordPostAction, allowed: boolean): Promise<SetupPostResult> {
-        return manageSetupPost(this.client, setup, action, async () => {
+    manageSetupPost(
+        setup: RaidSetup,
+        action: DiscordPostAction,
+        allowed: boolean,
+        mentionDiscordIds: string[]
+    ): Promise<SetupPostResult> {
+        const preparePost = async () => {
             if (!allowed) throw new SetupPostError("This Discord channel is not allowed.");
             if (!this.getPostableChannels()?.some((channel) => channelKey(channel) === setup.discordChannel))
                 throw new SetupPostError("The Discord bot cannot post in this channel.");
             const icons = await this.loadSetupEmojis();
             if (!icons) throw new SetupPostError("Could not load Discord setup icons. Try again or check the bot logs.");
             return icons;
-        });
+        };
+        return manageSetupPost(this.client, setup, action, preparePost, mentionDiscordIds);
     }
 
     /**

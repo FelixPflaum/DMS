@@ -330,7 +330,7 @@ test("embed preserves slot order and assigned role, breaks group pairs and split
     );
 });
 
-test("Discord posts use the saved destination, main group and bench, and suppress mentions", async () => {
+test("Discord posts mention only linked group and bench players on creation", async () => {
     const calls = [];
     const channel = {
         isSendable: () => true,
@@ -346,7 +346,8 @@ test("Discord posts use the saved destination, main group and bench, and suppres
     const guild = { available: true, channels: { fetch: async (id) => (id === "222" ? channel : null) } };
     const client = { isReady: () => true, guilds: { cache: new Map([["111", guild]]) } };
     const raid = { ...setup, discordChannel: "111:222", slots: [slot, { ...slot, position: benchStart, name: "Finch" }] };
-    const { discordPostId: id } = await manageSetupPost(client, raid, "create", async () => icons);
+    const users = ["123456789012345678", "234567890123456789"];
+    const { discordPostId: id } = await manageSetupPost(client, raid, "create", async () => icons, users);
     assert.equal(id, "998877665544332211");
     const [embed] = calls[0].embeds;
     assert.equal(embed.title, "Guild raid");
@@ -357,7 +358,8 @@ test("Discord posts use the saved destination, main group and bench, and suppres
         inline: true,
     });
     assert.deepEqual(embed.fields.at(-1), { name: "Bench:", value: "<:warrior:123> <:tank:456> Finch" });
-    assert.deepEqual(calls[0].allowedMentions, { parse: [] });
+    assert.equal(calls[0].content, "<@123456789012345678> <@234567890123456789>");
+    assert.deepEqual(calls[0].allowedMentions, { parse: [], users });
     const posted = { ...raid, discordPostId: id, title: "@everyone" };
     await assert.rejects(manageSetupPost(client, posted, "create", async () => icons), /already/);
     await assert.rejects(manageSetupPost(client, raid, "update", async () => icons), /no Discord post/);
