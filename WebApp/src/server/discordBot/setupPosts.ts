@@ -61,6 +61,7 @@ export async function manageSetupPost(
     action: DiscordPostAction,
     preparePost: () => Promise<SetupEmojis>
 ): Promise<SetupPostResult> {
+    if (setup.locked) throw new SetupPostError("The setup is locked.");
     if (!client.isReady()) throw new SetupPostError("The Discord bot is offline.");
     const { discordChannel, discordPostId: postId } = setup;
     if (!discordChannel) throw new SetupPostError("Select a Discord channel first.");

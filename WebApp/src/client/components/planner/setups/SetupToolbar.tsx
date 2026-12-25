@@ -107,9 +107,9 @@ export default function SetupToolbar({
                     )
                 )}
             </div>
-            {((canManage && selected.discordChannel) || postWarning) && (
+            {((editable && selected.discordChannel) || postWarning) && (
                 <div className={common.toolbar}>
-                    {canManage &&
+                    {editable &&
                         selected.discordChannel &&
                         (selected.discordPostId ? (
                             <>
@@ -139,7 +139,7 @@ export default function SetupToolbar({
                                 Post setup
                             </button>
                         ))}
-                    {canManage && selected.discordChannel && !loading && !channels.has(selected.discordChannel) && (
+                    {editable && selected.discordChannel && !loading && !channels.has(selected.discordChannel) && (
                         <span>The selected channel is unavailable.</span>
                     )}
                     {postWarning && (

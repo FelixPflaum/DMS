@@ -94,6 +94,10 @@ div.contextMenu textarea {
     padding: 0.4rem;
     text-align: center;
     box-sizing: border-box;
+    text-overflow: ellipsis;
+    text-wrap: nowrap;
+    overflow: hidden;
+    max-width: 10em;
 }
 
 .noteTooltip {

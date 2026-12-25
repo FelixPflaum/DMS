@@ -37,6 +37,7 @@ const { indexPlanner, applyPlannerUpdate, setupSheetText, resolveMember, memberL
 const { serverRoles, allowedMembers } = await loadModule("../src/server/discordBot/members.ts");
 const { postableChannels } = await loadModule("../src/server/discordBot/channels.ts");
 const { manageSetupPost, setupEmbed, SetupPostError } = await loadModule("../src/server/discordBot/setupPosts.ts");
+const { discordWarning } = await loadModule("../src/client/components/planner/setups/setupWarnings.ts");
 const { syncSetupEmojis } = await loadModule("../src/server/discordBot/setupEmojis.ts");
 const { clearSlot, assignCharacter, moveCharacter, changeRole } =
     await loadModule("../src/client/components/planner/setups/setupEdits.ts");
@@ -794,6 +795,19 @@ test("recording a setup creates its attendance day, preserves notes, and locks i
         7,
     ]);
     assert.deepEqual(writes[2].params, [1, 2, null, setup.id]);
+});
+
+test("locked setups block Discord actions and hide stale or unknown post warnings until unlocked", async () => {
+    const locked = { ...setup, locked: true, discordChannel: "111:222", discordPostId: "333", revision: 4 };
+    for (const action of ["create", "update", "delete"]) {
+        const raid = action === "create" ? { ...locked, discordPostId: null } : locked;
+        await assert.rejects(manageSetupPost({}, raid, action), /setup is locked/i);
+    }
+    for (const discordPostRevision of [2, null]) {
+        const raid = { ...locked, discordPostRevision };
+        assert.equal(discordWarning(raid), "");
+        assert.match(discordWarning({ ...raid, locked: false }), /outdated/);
+    }
 });
 
 test("locking and unlocking keep current Discord posts current and preserve outdated or unknown revisions", async () => {

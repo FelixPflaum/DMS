@@ -3,7 +3,7 @@ import type { RaidSetup } from "@/shared/planner";
 import type { LivePlanner } from "../../../data/planner";
 
 export function discordWarning(setup: RaidSetup): string {
-    if (!setup.discordPostId || setup.discordPostRevision === setup.revision) return "";
+    if (setup.locked || !setup.discordPostId || setup.discordPostRevision === setup.revision) return "";
     return setup.discordPostRevision == null ? "The Discord post may be outdated." : "The Discord post is outdated.";
 }
 
