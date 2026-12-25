@@ -228,21 +228,15 @@ export async function saveAttendance(
     }
     let name: string | null = null;
     if (status === "attended") {
-        const [character] = await rows<{ name: string }>(
-            conn,
-            "SELECT name FROM planner_characters WHERE id = ? AND player_id = ?",
-            [characterId ?? "", playerId]
-        );
-        if (!character) {
-            const [previous] = await rows<{ characterName: string | null }>(
-                conn,
-                `SELECT character_name AS characterName
-                FROM planner_attendance WHERE day = ? AND player_id = ? AND character_id = ? AND status = 'attended'`,
-                [day, playerId, characterId ?? ""]
-            );
-            if (!previous?.characterName) throw new PlannerError("Select a character belonging to that player.");
-            name = previous.characterName;
+        if (current?.status === "attended" && current.characterId === characterId && current.characterName) {
+            name = current.characterName;
         } else {
+            const [character] = await rows<{ name: string }>(
+                conn,
+                "SELECT name FROM planner_characters WHERE id = ? AND player_id = ?",
+                [characterId ?? "", playerId]
+            );
+            if (!character) throw new PlannerError("Select a character belonging to that player.");
             name = character.name;
         }
     }

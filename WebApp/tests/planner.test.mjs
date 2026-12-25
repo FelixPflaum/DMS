@@ -215,6 +215,8 @@ function fixture(options = {}) {
                     return [[{ ...setup, ...options.setup, locked: options.locked ?? 0 }]];
                 if (sql.includes("FROM planner_players"))
                     return [options.players ?? (options.rosterDeleted ? [] : [{ id: 2, revision: 1 }])];
+                if (sql.includes("FROM planner_characters WHERE id = ? AND player_id = ?"))
+                    return [options.characters.filter((row) => row.id === params[0] && row.playerId === params[1])];
                 if (sql.includes("FROM planner_characters"))
                     return [
                         options.characters ?? [
@@ -222,7 +224,7 @@ function fixture(options = {}) {
                         ],
                     ];
                 if (sql.includes("FROM planner_days")) return [[{ day: setup.day }]];
-                if (sql.includes("FROM planner_attendance")) return [options.hasAttendance ? [{ playerId: 2 }] : []];
+                if (sql.includes("FROM planner_attendance")) return [options.attendance ?? []];
                 throw new Error(`Unexpected SQL: ${sql}`);
             },
         },
@@ -495,6 +497,30 @@ test("roster edits store Discord IDs as strings and support unlinking", async ()
     }
 });
 
+test("editing attendance notes preserves the recorded name after a character rename or removal", async () => {
+    const entry = { day: setup.day, playerId: 2, status: "attended", characterId: "old", revision: 5 };
+    const main = { id: "main", playerId: 2, name: "Rook", isMain: 1 };
+    const renamed = { id: "old", playerId: 2, name: "Newname", isMain: 0 };
+    for (const characters of [[main, renamed], [main]]) {
+        const { conn, calls } = fixture({ characters, attendance: [{ ...entry, characterName: "Oldname" }] });
+        await saveAttendance(conn, { ...entry, note: "Updated" }, 6);
+        const write = calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_attendance"));
+        assert.deepEqual(write.params.slice(7), ["attended", "old", "Oldname", "Updated", 6]);
+    }
+});
+
+test("switching attendance characters validates ownership and records the new name", async () => {
+    const entry = { day: setup.day, playerId: 2, status: "attended", characterId: "old", revision: 5 };
+    const { conn, calls } = fixture({
+        characters: [{ id: "main", playerId: 2, name: "Rook", isMain: 1 }],
+        attendance: [{ ...entry, characterName: "Oldname" }],
+    });
+    await assert.rejects(saveAttendance(conn, { ...entry, characterId: "unknown", note: "" }, 6), /belonging/);
+    await saveAttendance(conn, { ...entry, characterId: "main", note: "" }, 6);
+    const write = calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_attendance"));
+    assert.deepEqual(write.params.slice(7), ["attended", "main", "Rook", "", 6]);
+});
+
 test("stale attendance edits cannot overwrite or clear a newer cell", async () => {
     const { conn, calls } = fixture();
     for (const status of ["absent", "none"]) {
@@ -759,7 +785,7 @@ test("a locked setup cannot be deleted or recorded again and unlocking does not 
 test("setup deletion keeps shared or populated attendance days and removes an unused day", async () => {
     const examples = [
         { options: { otherSetup: true }, notice: /another setup/, deletesDay: false },
-        { options: { hasAttendance: true }, notice: /recorded attendance/, deletesDay: false },
+        { options: { attendance: [{ playerId: 2 }] }, notice: /recorded attendance/, deletesDay: false },
         { options: {}, notice: /empty attendance day was also deleted/, deletesDay: true },
     ];
     for (const { options, notice, deletesDay } of examples) {
