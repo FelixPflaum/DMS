@@ -1,3 +1,4 @@
+import { specsById } from "@/shared/planner";
 import type { PoolConnection } from "mysql2/promise";
 import type { AttendanceEntry, RaidPlayer, RaidCharacter } from "@/shared/planner";
 import { addAuditEntry } from "@/server/database/tableFunctions/audit";
@@ -6,8 +7,8 @@ import type { RequestAuth } from "../../auth";
 
 function describeCharacters(characters: RaidCharacter[]): string {
     return characters
-        .map(({ main, name, classId, roles }) => {
-            const [primary, ...offspecs] = roles;
+        .map(({ main, name, classId, specs }) => {
+            const [primary, ...offspecs] = specs.map((id) => specsById.get(id)!.name);
             const extra = offspecs.length ? `, offspecs: ${offspecs.join(", ")}` : "";
             return `${main ? "Main" : "Alt"}: ${name} (${classData[classId].name}, ${primary}${extra})`;
         })

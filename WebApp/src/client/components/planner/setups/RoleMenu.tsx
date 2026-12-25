@@ -1,6 +1,6 @@
+import type { CharacterRole } from "@/shared/wow";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import type { RaidRole } from "@/shared/planner";
-import { RoleIcons, roleLabels } from "../PlannerControls";
+import { RoleIcon, roleLabels } from "../PlannerControls";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/setups.module.css";
 
@@ -13,8 +13,8 @@ export default function RoleMenu({
     close,
 }: {
     target: RoleTarget;
-    roles: RaidRole[];
-    choose: (role: RaidRole) => void;
+    roles: CharacterRole[];
+    choose: (role: CharacterRole) => void;
     close: () => void;
 }): JSX.Element {
     const panel = useRef<HTMLDivElement>(null);
@@ -52,7 +52,7 @@ export default function RoleMenu({
         >
             {roles.map((role) => (
                 <button type="button" key={role} disabled={role === target.slot.role} onClick={() => choose(role)}>
-                    <RoleIcons roles={[role]} />
+                    <RoleIcon role={role} />
                     {roleLabels[role]}
                 </button>
             ))}

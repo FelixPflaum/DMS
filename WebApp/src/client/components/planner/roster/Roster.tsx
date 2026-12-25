@@ -1,6 +1,8 @@
+import type { CharacterRole } from "@/shared/wow";
+import { ROLE_ORDER, specRole } from "@/shared/planner";
 import { useState } from "react";
 import type { RaidPlayer } from "@/shared/planner";
-import { RoleIcons } from "../PlannerControls";
+import { RoleIcon, roleLabels } from "../PlannerControls";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/roster.module.css";
 import type { RosterProps } from "./types";
@@ -10,10 +12,11 @@ import PlayerDialog from "./PlayerDialog";
 export default function Roster(props: RosterProps): JSX.Element {
     const [editing, setEditing] = useState<RaidPlayer | null>();
     const { canManage, busy, directory, players } = props;
-    const counts = { tank: 0, heal: 0, dps: 0 };
+    const counts = new Map<CharacterRole, number>();
     for (const player of players) {
         const main = player.characters.find((character) => character.main)!;
-        counts[main.roles[0]]++;
+        const role = specRole(main.specs[0]);
+        counts.set(role, (counts.get(role) ?? 0) + 1);
     }
     return (
         <section>
@@ -27,15 +30,11 @@ export default function Roster(props: RosterProps): JSX.Element {
             </div>
             <div className={styles.rosterOverview}>
                 <strong>Players: {players.length}</strong>
-                <span>
-                    <RoleIcons roles={["tank"]} /> Tanks: {counts.tank}
-                </span>
-                <span>
-                    <RoleIcons roles={["heal"]} /> Healers: {counts.heal}
-                </span>
-                <span>
-                    <RoleIcons roles={["dps"]} /> DPS: {counts.dps}
-                </span>
+                {ROLE_ORDER.map((role) => (
+                    <span key={role}>
+                        <RoleIcon role={role} /> {roleLabels[role]}: {counts.get(role) ?? 0}
+                    </span>
+                ))}
             </div>
             {canManage && directory.error && (
                 <p role="alert" className={common.warning}>

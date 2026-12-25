@@ -19,8 +19,8 @@ export function setupEmbed(setup: RaidSetup, icons: SetupEmojis): APIEmbed {
     const groups = Array.from({ length: setup.groupCount }, (): string[] => Array.from({ length: GROUP_SIZE }, () => "-"));
     const bench: string[] = [];
     function entry(slot: RaidSlot): string {
-        const classIcon = icons.get(slot.classId) ?? `[${classData[slot.classId].name}]`;
-        return `${classIcon} ${icons.get(slot.role)} ${plainText(slot.name)}`;
+        const classIcon = icons.classes.get(slot.classId) ?? `[${classData[slot.classId].name}]`;
+        return `${classIcon} ${icons.roles.get(slot.role)} ${plainText(slot.name)}`;
     }
     for (const slot of [...setup.slots].sort((a, b) => a.position - b.position)) {
         if (slot.position >= benchStart) bench.push(entry(slot));

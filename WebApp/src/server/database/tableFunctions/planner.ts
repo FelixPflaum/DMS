@@ -1,20 +1,20 @@
 import { randomUUID } from "crypto";
-import { benchStart, DEFAULT_SETUP_TIME, GROUP_SIZE, normalizeCharacterName } from "@/shared/planner";
+import { characterRoles, benchStart, DEFAULT_SETUP_TIME, GROUP_SIZE, normalizeCharacterName } from "@/shared/planner";
 import type { PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import type {
     AttendanceEntry,
     PlannerData,
     RaidCharacter,
     RaidPlayer,
-    CharacterRoles,
+    CharacterSpecs,
     SetupInput,
     RaidSetup,
     RaidSlot,
     SlotEdit,
 } from "@/shared/planner";
 
-type CharacterRow = Omit<RaidCharacter, "main" | "roles"> & { playerId: number; isMain: number; roles: string };
-type SlotRow = Omit<RaidSlot, "roles"> & { setupId: number; roles: string };
+type CharacterRow = Omit<RaidCharacter, "main" | "specs"> & { playerId: number; isMain: number; specs: string };
+type SlotRow = Omit<RaidSlot, "specs"> & { setupId: number; specs: string };
 type SetupRow = Omit<RaidSetup, "slots" | "locked"> & { locked: number };
 
 export class PlannerError extends Error {}
@@ -24,8 +24,8 @@ async function rows<T>(conn: PoolConnection, sql: string, values: (string | numb
     return result;
 }
 
-function rolesFromSql(roles: string): CharacterRoles {
-    return roles.split(",") as CharacterRoles;
+function specsFromSql(specs: string): CharacterSpecs {
+    return specs.split(",").map(Number) as CharacterSpecs;
 }
 
 export async function getPlayers(conn: PoolConnection, id?: number): Promise<RaidPlayer[]> {
@@ -38,12 +38,12 @@ export async function getPlayers(conn: PoolConnection, id?: number): Promise<Rai
     const characters = await rows<CharacterRow>(
         conn,
         `SELECT id, player_id AS playerId, name, class_id AS classId,
-        roles, is_main AS isMain FROM planner_characters ${id === undefined ? "" : "WHERE player_id = ?"} ORDER BY is_main DESC, name`,
+        specs, is_main AS isMain FROM planner_characters ${id === undefined ? "" : "WHERE player_id = ?"} ORDER BY is_main DESC, name`,
         params
     );
     const roster = new Map(players.map((player) => [player.id, { ...player, characters: [] as RaidCharacter[] }]));
-    for (const { playerId, isMain, roles, ...character } of characters) {
-        roster.get(playerId)?.characters.push({ ...character, main: Boolean(isMain), roles: rolesFromSql(roles) });
+    for (const { playerId, isMain, specs, ...character } of characters) {
+        roster.get(playerId)?.characters.push({ ...character, main: Boolean(isMain), specs: specsFromSql(specs) });
     }
     return [...roster.values()];
 }
@@ -73,15 +73,15 @@ export async function getSetups(conn: PoolConnection, id?: number): Promise<Raid
     const slots = await rows<SlotRow>(
         conn,
         `SELECT setup_id AS setupId, position, player_id AS playerId,
-        character_id AS characterId, name, class_id AS classId, roles, main_name AS mainName, role
+        character_id AS characterId, name, class_id AS classId, specs, main_name AS mainName, role
         FROM planner_slots ${slotFilter} ORDER BY position`,
         params
     );
     const result = new Map(
         setups.map((setup) => [setup.id, { ...setup, locked: Boolean(setup.locked), slots: [] as RaidSlot[] }])
     );
-    for (const { setupId, roles, ...slot } of slots) {
-        result.get(setupId)?.slots.push({ ...slot, roles: rolesFromSql(roles) });
+    for (const { setupId, specs, ...slot } of slots) {
+        result.get(setupId)?.slots.push({ ...slot, specs: specsFromSql(specs) });
     }
     return [...result.values()];
 }
@@ -174,15 +174,15 @@ export async function saveRaidPlayer(
         }
     }
     for (const character of characters) {
-        const values = [character.name, character.classId, character.roles.join(","), Number(character.main)];
+        const values = [character.name, character.classId, character.specs.join(","), Number(character.main)];
         if (character.id) {
-            await conn.execute("UPDATE planner_characters SET name = ?, class_id = ?, roles = ?, is_main = ? WHERE id = ?", [
+            await conn.execute("UPDATE planner_characters SET name = ?, class_id = ?, specs = ?, is_main = ? WHERE id = ?", [
                 ...values,
                 character.id,
             ]);
         } else {
             await conn.execute(
-                "INSERT INTO planner_characters (name, class_id, roles, is_main, id, player_id) VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO planner_characters (name, class_id, specs, is_main, id, player_id) VALUES (?, ?, ?, ?, ?, ?)",
                 [...values, randomUUID(), playerId]
             );
         }
@@ -354,7 +354,7 @@ async function persistSetup(
             slot = { ...previous, position };
         } else {
             const entry = roster.get(characterId);
-            if (!entry || !entry.character.roles.includes(role))
+            if (!entry || !characterRoles(entry.character).includes(role))
                 throw new PlannerError("A slotted character or role is no longer available.");
             const { player, character } = entry;
             slot = {
@@ -364,7 +364,7 @@ async function persistSetup(
                 playerId: player.id,
                 name: character.name,
                 classId: character.classId,
-                roles: character.roles,
+                specs: character.specs,
                 mainName: character.main ? null : player.characters.find((item) => item.main)!.name,
             };
         }
@@ -401,7 +401,7 @@ async function persistSetup(
     for (const slot of slots) {
         if (unchanged.has(slot.position)) continue;
         await conn.execute(
-            `INSERT INTO planner_slots (setup_id, position, player_id, character_id, name, class_id, roles, main_name, role)
+            `INSERT INTO planner_slots (setup_id, position, player_id, character_id, name, class_id, specs, main_name, role)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 setupId,
@@ -410,7 +410,7 @@ async function persistSetup(
                 slot.characterId,
                 slot.name,
                 slot.classId,
-                slot.roles.join(","),
+                slot.specs.join(","),
                 slot.mainName,
                 slot.role,
             ]

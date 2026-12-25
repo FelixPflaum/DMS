@@ -1,10 +1,12 @@
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import AttendanceMenu from "./AttendanceMenu";
 import type { AttendanceCell } from "./AttendanceMenu";
 import type { AttendanceEntry, AttendanceStatus, RaidPlayer } from "@/shared/planner";
+import { getSpec } from "@/shared/planner";
+import { classData } from "@/shared/wow";
 import type { LivePlanner } from "../../data/planner";
 import type { PlannerActions } from "./PlannerControls";
-import { CharacterLabel, formatDayHeader, shortenName } from "./PlannerControls";
+import { ClassIcon, formatDayHeader, shortenName } from "./PlannerControls";
 import AddDayDialog from "./AddDayDialog";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/attendance.module.css";
@@ -23,13 +25,23 @@ function cellLabel(entry?: AttendanceEntry): string {
     return entry && entry.status !== "none" ? statusNames[entry.status] : "—";
 }
 
-type RowProps = Pick<Props, "days" | "canManage"> & {
-    player: RaidPlayer;
-    entries?: ReadonlyMap<string, AttendanceEntry>;
-    onClick: (cell: AttendanceCell) => void;
-};
+const sortableColumns = ["Class", "Player", "Attendance", "Bench"] as const;
+type Sort = { column: (typeof sortableColumns)[number]; descending: boolean };
 
-function getAttendanceCounts(entries: RowProps["entries"]) {
+function playerInfo(player: RaidPlayer) {
+    const main = player.characters.find((character) => character.main)!;
+    const classId = getSpec(main.specs[0]).class;
+    return { player, name: main.name, classId, className: classData[classId].name };
+}
+
+type RowProps = Pick<Props, "days" | "canManage"> &
+    ReturnType<typeof getAttendanceCounts> & {
+        info: ReturnType<typeof playerInfo>;
+        entries?: ReadonlyMap<string, AttendanceEntry>;
+        onClick: (cell: AttendanceCell) => void;
+    };
+
+function getAttendanceCounts(entries?: ReadonlyMap<string, AttendanceEntry>) {
     let total = 0;
     let benched = 0;
     let attended = 0;
@@ -39,18 +51,25 @@ function getAttendanceCounts(entries: RowProps["entries"]) {
         if (status === "attended") attended++;
         if (status === "benched") benched++;
     }
-    return { total, attended, benched };
+    const present = attended + benched;
+    const percent = total ? Math.round((present / total) * 1000) / 10 : 0;
+    return { total, present, benched, percent };
 }
 
-const AttendanceRow = memo(function AttendanceRow({ player, days, entries, canManage, onClick }: RowProps) {
-    const main = player.characters.find((character) => character.main)!;
-    const attendanceCounts = getAttendanceCounts(entries);
-    const percent = attendanceCounts.total
-        ? Math.round(((attendanceCounts.attended + attendanceCounts.benched) / attendanceCounts.total) * 1000) / 10
-        : 0;
-
+const AttendanceRow = memo(function AttendanceRow({
+    info,
+    days,
+    entries,
+    canManage,
+    onClick,
+    percent,
+    total,
+    present,
+    benched,
+}: RowProps) {
+    const { player, name, classId, className } = info;
     let bgColor = "";
-    if (attendanceCounts.total > 0) {
+    if (total > 0) {
         if (percent > 90) {
             bgColor = "#376b2f";
         } else if (percent > 75) {
@@ -65,16 +84,19 @@ const AttendanceRow = memo(function AttendanceRow({ player, days, entries, canMa
     return (
         <tr>
             <th scope="row">
-                <CharacterLabel name={shortenName(main.name)} classId={main.classId} />
+                <ClassIcon name={className} />
+            </th>
+            <th scope="row" className={`classId${classId}`}>
+                {shortenName(name)}
             </th>
             <th scope="row" style={{ backgroundColor: bgColor }}>
-                {percent}% ({attendanceCounts.attended + attendanceCounts.benched}/{attendanceCounts.total})
+                {percent}% ({present}/{total})
             </th>
-            <th scope="row">{attendanceCounts.benched}</th>
+            <th scope="row">{benched}</th>
             {days.map((date) => {
                 const entry = entries?.get(date);
                 const status = entry?.status ?? "none";
-                const label = `${main.name}, ${date}, ${statusNames[status]}${entry?.characterName ? `, ${entry.characterName}` : ""}${entry?.note ? `, note: ${entry.note}` : ""}`;
+                const label = `${name}, ${date}, ${statusNames[status]}${entry?.characterName ? `, ${entry.characterName}` : ""}${entry?.note ? `, note: ${entry.note}` : ""}`;
                 const note = entry?.note;
                 return (
                     <td
@@ -124,13 +146,33 @@ const AttendanceHeader = memo(function AttendanceHeader({
     days,
     canManage,
     mutate,
-}: Pick<Props, "days" | "canManage" | "mutate">) {
+    sort,
+    setSort,
+}: Pick<Props, "days" | "canManage" | "mutate"> & { sort: Sort; setSort: (sort: Sort) => void }) {
     return (
         <thead>
             <tr>
-                <th scope="col">Player</th>
-                <th scope="col">Attendance</th>
-                <th scope="col">Bench</th>
+                {sortableColumns.map((column) => {
+                    const active = sort.column === column;
+                    return (
+                        <th
+                            key={column}
+                            scope="col"
+                            aria-sort={active ? (sort.descending ? "descending" : "ascending") : undefined}
+                        >
+                            <button
+                                type="button"
+                                className={common.sortHeader}
+                                aria-label={column}
+                                title={`Sort by ${column.toLowerCase()}`}
+                                onClick={() => setSort({ column, descending: active && !sort.descending })}
+                            >
+                                {column === "Class" ? "📜" : column}{" "}
+                                <span aria-hidden="true">{active ? (sort.descending ? "↓" : "↑") : "↕"}</span>
+                            </button>
+                        </th>
+                    );
+                })}
                 {days.map((date) => (
                     <th key={date} scope="col" className={styles.dateHeader}>
                         <time dateTime={date}>{formatDayHeader(date)}</time>
@@ -158,20 +200,53 @@ const AttendanceHeader = memo(function AttendanceHeader({
 });
 
 function Attendance({ players, days, attendanceByPlayer, canManage, busy, mutate }: Props): JSX.Element {
+    const [sort, setSort] = useState<Sort>({ column: "Player", descending: false });
+    const identities = useMemo(() => players.map(playerInfo), [players]);
+    const records = useMemo(
+        () =>
+            identities.map((info) => {
+                const entries = attendanceByPlayer.get(info.player.id);
+                return { info, entries, ...getAttendanceCounts(entries) };
+            }),
+        [identities, attendanceByPlayer]
+    );
+    const rows = useMemo(() => {
+        return [...records].sort((a, b) => {
+            let order: number;
+            switch (sort.column) {
+                case "Class":
+                    order = a.info.className.localeCompare(b.info.className);
+                    break;
+                case "Player":
+                    order = a.info.name.localeCompare(b.info.name);
+                    break;
+                case "Attendance":
+                    order = a.percent - b.percent;
+                    break;
+                case "Bench":
+                    order = a.benched - b.benched;
+                    break;
+            }
+            return (sort.descending ? -order : order) || a.info.name.localeCompare(b.info.name);
+        });
+    }, [records, sort]);
     const tableRef = useRef<HTMLTableElement>(null);
     const hasDays = days.length > 0;
     useLayoutEffect(() => {
         const table = tableRef.current;
         if (!table) return;
-        const [player, attendance] = table.rows[0].cells;
+        const [classHeader, player, attendance] = table.rows[0].cells;
         const updateOffsets = () => {
+            const classWidth = classHeader.getBoundingClientRect().width;
             const playerWidth = player.getBoundingClientRect().width;
             const attendanceWidth = attendance.getBoundingClientRect().width;
-            table.style.setProperty("--attendance-left", `${playerWidth}px`);
-            table.style.setProperty("--bench-left", `${playerWidth + attendanceWidth}px`);
+            table.style.setProperty("--player-left", `${classWidth}px`);
+            table.style.setProperty("--attendance-left", `${classWidth + playerWidth}px`);
+            table.style.setProperty("--bench-left", `${classWidth + playerWidth + attendanceWidth}px`);
         };
         updateOffsets();
         const observer = new ResizeObserver(updateOffsets);
+        observer.observe(classHeader);
         observer.observe(player);
         observer.observe(attendance);
         return () => observer.disconnect();
@@ -201,14 +276,13 @@ function Attendance({ players, days, attendanceByPlayer, canManage, busy, mutate
             {hasDays ? (
                 <fieldset disabled={busy} className={styles.attendanceScroll} aria-label="Attendance records">
                     <table ref={tableRef} className={`${common.table} ${styles.attendanceTable}`}>
-                        <AttendanceHeader days={days} canManage={canManage} mutate={mutate} />
+                        <AttendanceHeader sort={sort} setSort={setSort} days={days} canManage={canManage} mutate={mutate} />
                         <tbody>
-                            {players.map((player) => (
+                            {rows.map((row) => (
                                 <AttendanceRow
-                                    key={player.id}
-                                    player={player}
+                                    key={row.info.player.id}
+                                    {...row}
                                     days={days}
-                                    entries={attendanceByPlayer.get(player.id)}
                                     canManage={canManage}
                                     onClick={setCell}
                                 />

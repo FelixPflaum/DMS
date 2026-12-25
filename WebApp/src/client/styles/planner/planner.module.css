@@ -85,6 +85,21 @@
     background: #303942;
 }
 
+.sortHeader {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.sortHeader:hover,
+.sortHeader span {
+    color: #91c7ff;
+}
+
 .contextMenu {
     position: fixed;
     z-index: 10;
@@ -147,8 +162,7 @@
 }
 
 .character .roleIcons,
-.character img,
-.character .classFallback {
+.character img {
     flex: none;
     flex-wrap: nowrap;
 }
@@ -184,28 +198,17 @@ button:focus-visible .altBadge::after {
     pointer-events: none;
 }
 
+.classIcon {
+    display: block;
+    margin: auto;
+}
+
+.classIcon,
 .character img,
-.classFallback {
+.roleIcons img {
     width: 1.2rem;
     height: 1.2rem;
     border-radius: 0.2rem;
-}
-
-.classFallback {
-    font-size: 0.7rem;
-    background: #475059;
-    display: inline-grid;
-    place-items: center;
-}
-
-.tank {
-    color: #93caff;
-}
-.dps {
-    color: #ffa684;
-}
-.heal {
-    color: #99e2a8;
 }
 
 .warning {

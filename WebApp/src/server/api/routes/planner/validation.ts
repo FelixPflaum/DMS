@@ -1,3 +1,4 @@
+import type { CharacterRole } from "@/shared/wow";
 import {
     GROUP_SIZE,
     MAX_GROUPS,
@@ -6,9 +7,10 @@ import {
     isDiscordPair,
     benchStart,
     maxSlotPosition,
-    raidRoles,
+    ROLE_ORDER,
+    specsById,
 } from "@/shared/planner";
-import type { RaidCharacter, RaidRole, SetupInput } from "@/shared/planner";
+import type { RaidCharacter, SetupInput } from "@/shared/planner";
 import { PlannerError } from "@/server/database/tableFunctions/planner";
 
 export function isInteger(value: unknown, min: number, max = 0xffffffff): value is number {
@@ -25,8 +27,8 @@ export function isDay(value: unknown): value is string {
     return Number.isFinite(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === value;
 }
 
-export function isRole(value: unknown): value is RaidRole {
-    return raidRoles.some((role) => role === value);
+export function isRole(value: unknown): value is CharacterRole {
+    return ROLE_ORDER.some((role) => role === value);
 }
 
 export function isCharacterId(value: unknown): value is string {
@@ -42,16 +44,16 @@ export function parseCharacter(value: unknown): RaidCharacter {
         !char.name.trim() ||
         !isInteger(char.classId, 1, 13) ||
         typeof char.main !== "boolean" ||
-        !Array.isArray(char.roles) ||
-        !char.roles.length ||
-        char.roles.some((role) => !isRole(role)) ||
-        new Set(char.roles).size !== char.roles.length
+        !Array.isArray(char.specs) ||
+        !char.specs.length ||
+        char.specs.some((id) => specsById.get(id)?.class !== char.classId) ||
+        new Set(char.specs).size !== char.specs.length
     ) {
         throw new PlannerError(
-            `Each character needs a name of up to ${MAX_CHARACTER_NAME_LENGTH} characters, a class, and at least one role.`
+            `Each character needs a name of up to ${MAX_CHARACTER_NAME_LENGTH} characters, a class, and a main spec. All specs must be distinct and belong to that class.`
         );
     }
-    return { id: char.id, name: char.name.trim(), classId: char.classId, main: char.main, roles: char.roles };
+    return { id: char.id, name: char.name.trim(), classId: char.classId, main: char.main, specs: char.specs };
 }
 
 export function isTime(value: unknown): value is string {

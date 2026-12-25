@@ -1,9 +1,8 @@
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
-import type { PlannerRequests, PlannerResult, RaidPlayer, RaidRole } from "@/shared/planner";
-import { classIcons } from "@/shared/planner";
-import type { ClassId } from "@/shared/wow";
-import { classData } from "@/shared/wow";
+import type { PlannerRequests, PlannerResult, RaidPlayer } from "@/shared/planner";
+import { getSpec } from "@/shared/planner";
+import { CharacterRole, type CharacterSpec } from "@/shared/wow";
 import common from "@/client/styles/planner/planner.module.css";
 
 export type PlannerResponse = PlannerResult;
@@ -17,8 +16,12 @@ export type PlannerActions = {
     ) => Promise<PlannerResponse | undefined>;
 };
 
-export const roleLabels: Record<RaidRole, string> = { tank: "Tank", dps: "DPS", heal: "Heal" };
-const roleIcons: Record<RaidRole, string> = { tank: "🛡", dps: "⚔", heal: "✚" };
+export const roleLabels: Record<CharacterRole, string> = {
+    [CharacterRole.Tank]: "Tank",
+    [CharacterRole.Heal]: "Heal",
+    [CharacterRole.Range]: "Ranged",
+    [CharacterRole.Melee]: "Melee",
+};
 
 export function shortenName(fullName: string): string {
     if (fullName.length < 6) return fullName;
@@ -42,59 +45,45 @@ export function localDay(): string {
     return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
 }
 
-export function RoleIcons({ roles }: { roles: RaidRole[] }): JSX.Element {
-    const [main, ...offspecs] = roles;
-    function icon(role: RaidRole): JSX.Element {
-        const label = role === main ? roleLabels[role] : `${roleLabels[role]} (offspec)`;
-        return (
-            <span key={role} role="img" className={common[role]} aria-label={label} title={label}>
-                {roleIcons[role]}
-            </span>
-        );
-    }
+export function ClassIcon({ name }: { name: string }): JSX.Element {
+    return (
+        <img className={common.classIcon} src={`/img/classicons/class_${name.toLowerCase()}.jpg`} alt={name} title={name} />
+    );
+}
+
+export function RoleIcon({ role }: { role: CharacterRole }): JSX.Element {
+    const label = roleLabels[role];
     return (
         <span className={common.roleIcons}>
-            {main && icon(main)}
-            {offspecs.length > 0 && (
-                <span className={common.roleIcons}>
-                    {"("}
-                    {offspecs.map(icon)}
-                    {")"}
-                </span>
-            )}
+            <img key={role} src={`/img/roleicons/role_${role}.png`} alt={label} title={label} />
         </span>
     );
 }
 
+export function SpecIcon({ spec: { specId, name } }: { spec: CharacterSpec }): JSX.Element {
+    return <img src={`/img/specicons/spec_${specId}.jpg`} alt={name} title={name} />;
+}
+
 export function CharacterLabel({
     name,
-    classId,
-    roles,
+    specId,
+    offspecs = [],
     owner,
-    multipleRoles,
+    multipleSpecs,
 }: {
     name: string;
-    classId: ClassId;
-    roles?: RaidRole[];
+    specId: number;
+    offspecs?: number[];
     owner?: string | null;
-    multipleRoles?: boolean;
+    multipleSpecs?: boolean;
 }): JSX.Element {
-    const className = classData[classId].name;
+    const spec = getSpec(specId);
     return (
         <span className={common.character}>
-            {classIcons.has(classId) ? (
-                <img src={`/img/classicons/class_${className.toLowerCase()}.jpg`} alt={className} title={className} />
-            ) : (
-                <span className={`${common.classFallback} classId${classId}`} title={className} aria-label={className}>
-                    {className
-                        .split(" ")
-                        .map((word) => word[0])
-                        .join("")}
-                </span>
-            )}
-            <span className={`${common.characterName} classId${classId}`}>{name}</span>
-            {roles && <RoleIcons roles={roles} />}
-            {multipleRoles && <strong aria-label="Multiple roles">*</strong>}
+            <SpecIcon spec={spec} />
+            <span className={`${common.characterName} classId${spec.class}`}>{name}</span>
+            {offspecs.length > 0 && <>({offspecs.map((id) => id !== specId && <SpecIcon key={id} spec={getSpec(id)} />)})</>}
+            {multipleSpecs && <strong aria-label="Multiple specs">*</strong>}
             {owner && (
                 <small className={common.altBadge} title="" data-main={owner} aria-label={`Alt of ${owner}`}>
                     Alt

@@ -20,7 +20,7 @@ type PlayerDraft = {
 };
 
 function blankCharacter(key: number, main: boolean): EditorCharacter {
-    return { key, id: "", name: "", classId: ClassId.WARRIOR, roles: [], main };
+    return { key, id: "", name: "", classId: ClassId.WARRIOR, specs: [], main };
 }
 
 function findDuplicateNames(players: RaidPlayer[], draft: PlayerDraft): Set<string> {
@@ -52,8 +52,8 @@ function initialDraft(player: RaidPlayer | null): PlayerDraft {
     };
 }
 
-function hasMainRole(character: EditorCharacter): character is EditorCharacter & RaidCharacter {
-    return character.roles.length > 0;
+function hasMainSpec(character: EditorCharacter): character is EditorCharacter & RaidCharacter {
+    return character.specs.length > 0;
 }
 
 export default function PlayerDialog({ players, player, directory, suggestions, busy, mutate, close }: Props): JSX.Element {
@@ -96,18 +96,18 @@ export default function PlayerDialog({ players, player, directory, suggestions, 
                         setError("Enter a name for each character.");
                         return;
                     }
-                    if (!draft.characters.every(hasMainRole)) {
-                        setError("Select a main role for each character.");
+                    if (!draft.characters.every(hasMainSpec)) {
+                        setError("Select a main spec for each character.");
                         return;
                     }
                     const { id, revision, memberText = initialMember } = draft;
                     const record = id === null ? { id, revision: 0 as const } : { id, revision };
-                    const characters = draft.characters.map(({ id, name, classId, main, roles }) => ({
+                    const characters = draft.characters.map(({ id, name, classId, main, specs }) => ({
                         id,
                         name,
                         classId,
                         main,
-                        roles,
+                        specs,
                     }));
                     const changed = memberText !== initialMember;
                     const member =

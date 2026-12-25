@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { GROUP_SIZE, benchPositions, benchStart } from "@/shared/planner";
+import { characterRoles, GROUP_SIZE, benchPositions, benchStart } from "@/shared/planner";
 import type { PlannerActions } from "../PlannerControls";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/setups.module.css";
@@ -35,11 +35,12 @@ export default function SetupGroups({
             : `Group ${Math.floor(position / GROUP_SIZE) + 1}, slot ${(position % GROUP_SIZE) + 1}`;
     }
     const slotByPosition = new Map(slots.map((slot) => [slot.position, slot]));
-    const rolesByCharacter = new Map(
-        players.flatMap((player) => player.characters.map((character) => [character.id, character.roles] as const))
+    const charactersById = new Map(
+        players.flatMap((player) => player.characters.map((character) => [character.id, character] as const))
     );
     const menuSlot = roleTarget && slotByPosition.get(roleTarget.slot.position);
-    const menuRoles = menuSlot && rolesByCharacter.get(menuSlot.characterId);
+    const menuCharacter = menuSlot && charactersById.get(menuSlot.characterId);
+    const menuRoles = menuCharacter && characterRoles(menuCharacter);
     const emptyBench = bench.find((position) => !slotByPosition.has(position));
     const visibleBench = bench.length === 1 ? bench : bench.filter((position) => position !== emptyBench);
     const firstEmpty = groupPositions.find((position) => !slotByPosition.has(position)) ?? emptyBench;
@@ -61,7 +62,7 @@ export default function SetupGroups({
                 slot={slot}
                 slotName={slotName(position)}
                 absent={!!slot && absent.has(slot.playerId)}
-                roles={slot && rolesByCharacter.get(slot.characterId)}
+                character={slot && charactersById.get(slot.characterId)}
                 editable={editable}
                 canEditSlots={canEditSlots}
                 setRoleTarget={setRoleTarget}

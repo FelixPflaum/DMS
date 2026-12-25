@@ -1,13 +1,23 @@
 import { useMemo, useState } from "react";
 import { memberLabel } from "../../../data/planner";
 import type { RaidPlayer } from "@/shared/planner";
-import { CharacterLabel, mainName, RoleIcons, shortenName } from "../PlannerControls";
+import type { CharacterSpec } from "@/shared/wow";
+import { ClassIcon, mainName, RoleIcon, shortenName, SpecIcon } from "../PlannerControls";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/roster.module.css";
 import type { RosterProps } from "./types";
 import { columns, rosterRows, type SortColumn } from "./rosterRows";
 
 type Props = Omit<RosterProps, "suggestions"> & { open: (player: RaidPlayer) => void };
+
+function RosterCharacter({ name, spec }: { name: string; spec: CharacterSpec }): JSX.Element {
+    return (
+        <span className={`${common.character} classId${spec.class}`}>
+            <SpecIcon spec={spec} />
+            {name}
+        </span>
+    );
+}
 
 export default function RosterTable({ players, directory, canManage, busy, mutate, open }: Props): JSX.Element {
     const [sort, setSort] = useState<{ column: SortColumn; descending: boolean }>({ column: "Player", descending: false });
@@ -30,7 +40,9 @@ export default function RosterTable({ players, directory, canManage, busy, mutat
                                 >
                                     <button
                                         type="button"
-                                        className={styles.sortHeader}
+                                        className={common.sortHeader}
+                                        aria-label={column}
+                                        title={`Sort by ${column.toLowerCase()}`}
                                         onClick={() =>
                                             setSort({
                                                 column,
@@ -38,7 +50,7 @@ export default function RosterTable({ players, directory, canManage, busy, mutat
                                             })
                                         }
                                     >
-                                        {column}{" "}
+                                        {column === "Class" ? "📜" : column}{" "}
                                         <span aria-hidden="true">
                                             {sort.column === column ? (sort.descending ? "↓" : "↑") : "↕"}
                                         </span>
@@ -49,9 +61,28 @@ export default function RosterTable({ players, directory, canManage, busy, mutat
                     </tr>
                 </thead>
                 <tbody>
-                    {rows.map(({ player, character, Player, Type, rowSpan, member }) => (
+                    {rows.map(({ player, character, mainSpec, offspecs, Player, Class, Type, rowSpan, member }) => (
                         <tr key={character.id}>
                             {rowSpan > 0 && <th rowSpan={rowSpan}>{shortenName(Player)}</th>}
+                            <td>
+                                <ClassIcon name={Class} />
+                            </td>
+                            <td>
+                                <RosterCharacter name={character.name} spec={mainSpec} />
+                            </td>
+                            <td>
+                                <RoleIcon role={mainSpec.role} />
+                            </td>
+                            <td>
+                                {offspecs.length > 0 && (
+                                    <span className={common.roleIcons}>
+                                        {offspecs.map((spec) => (
+                                            <SpecIcon key={spec.specId} spec={spec} />
+                                        ))}
+                                    </span>
+                                )}
+                            </td>
+                            <td>{Type}</td>
                             {canManage && rowSpan > 0 && (
                                 <td rowSpan={rowSpan}>
                                     {member ? (
@@ -70,13 +101,6 @@ export default function RosterTable({ players, directory, canManage, busy, mutat
                                     )}
                                 </td>
                             )}
-                            <td>
-                                <CharacterLabel name={character.name} classId={character.classId} />
-                            </td>
-                            <td>
-                                <RoleIcons roles={character.roles} />
-                            </td>
-                            <td>{Type}</td>
                             {canManage && rowSpan > 0 && (
                                 <td rowSpan={rowSpan}>
                                     <div className={common.actions}>

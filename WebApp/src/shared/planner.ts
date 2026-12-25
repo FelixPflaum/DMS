@@ -1,5 +1,6 @@
 import type { ApiResponse } from "./types";
-import type { ClassId } from "./wow";
+import type { CharacterSpec } from "@/shared/wow";
+import { CharacterRole, characterSpecs, type ClassId } from "@/shared/wow";
 
 export const GROUP_SIZE = 5;
 export const MAX_GROUPS = 8;
@@ -16,9 +17,7 @@ export function isDiscordPair(value: unknown): value is string {
     return typeof value === "string" && /^[1-9]\d{0,19}:[1-9]\d{0,19}$/.test(value);
 }
 
-export const raidRoles = ["tank", "dps", "heal"] as const;
 export const classIcons: ReadonlySet<ClassId> = new Set([1, 2, 3, 4, 5, 7, 8, 9, 11]);
-export type RaidRole = (typeof raidRoles)[number];
 type PlannerServer = {
     serverId: string;
     serverName: string;
@@ -52,15 +51,37 @@ export function channelKey(channel: PlannerChannel): string {
 export const attendanceStatuses = ["absent", "attended", "benched", "none"] as const;
 export type AttendanceStatus = (typeof attendanceStatuses)[number];
 
-export type CharacterRoles = [RaidRole, ...RaidRole[]];
-export const ROLE_ORDER: readonly RaidRole[] = ["tank", "heal", "dps"];
+/** Main spec ID first, followed by any offspec IDs. */
+export type CharacterSpecs = [number, ...number[]];
+
+export const specsById = new Map(characterSpecs.map((spec) => [spec.specId, spec]));
+
+export function getSpec(specId: number): CharacterSpec {
+    const spec = specsById.get(specId);
+    if (!spec) throw new Error(`Unknown spec ID ${specId}`);
+    return spec;
+}
+
+export function specRole(specId: number): CharacterRole {
+    return getSpec(specId).role;
+}
+
+export function characterRoles({ specs }: { specs: CharacterSpecs }): CharacterRole[] {
+    return [...new Set(specs.map(specRole))];
+}
+
+export const ROLE_ORDER: readonly CharacterRole[] = [
+    CharacterRole.Tank,
+    CharacterRole.Heal,
+    CharacterRole.Range,
+    CharacterRole.Melee,
+];
 
 export type RaidCharacter = {
     id: string;
     name: string;
     classId: ClassId;
-    /** The first role is required and is the main role. Remaining roles are optional offspecs. */
-    roles: CharacterRoles;
+    specs: CharacterSpecs;
     main: boolean;
 };
 
@@ -80,9 +101,9 @@ export type RaidSlot = {
     characterId: string;
     name: string;
     classId: ClassId;
-    roles: CharacterRoles;
+    specs: CharacterSpecs;
     mainName: string | null;
-    role: RaidRole;
+    role: CharacterRole;
 };
 
 // Reserve all eight groups even when fewer are visible. Slot positions are unsigned TINYINTs.

@@ -11,11 +11,15 @@ async function moduleUrl(path) {
     let code = outputText;
     if (code.includes("@/shared/planner")) code = code.replace("@/shared/planner", sharedUrl);
     if (code.includes("@/shared/wow")) code = code.replace("@/shared/wow", wowUrl);
+    if (code.includes("@/server/database/tableFunctions/planner")) {
+        code = code.replace("@/server/database/tableFunctions/planner", await moduleUrl("../src/server/database/tableFunctions/planner.ts"));
+    }
     return `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
 }
-const sharedUrl = await moduleUrl("../src/shared/planner.ts");
 const wowUrl = await moduleUrl("../src/shared/wow.ts");
-const { benchPositions, benchStart } = await import(sharedUrl);
+const sharedUrl = await moduleUrl("../src/shared/planner.ts");
+const { CharacterRole } = await import(wowUrl);
+const { benchPositions, benchStart, characterRoles } = await import(sharedUrl);
 async function loadModule(path) {
     return import(await moduleUrl(path));
 }
@@ -194,9 +198,9 @@ const slot = {
     characterId: "character-id",
     name: "Rook",
     classId: 1,
-    roles: "tank,dps",
+    specs: "163,161",
     mainName: null,
-    role: "tank",
+    role: CharacterRole.Tank,
 };
 
 function fixture(options = {}) {
@@ -223,7 +227,7 @@ function fixture(options = {}) {
                 if (sql.includes("FROM planner_characters"))
                     return [
                         options.characters ?? [
-                            { playerId: 2, name: "Rook", isMain: 1, roles: "tank", id: slot.characterId },
+                            { playerId: 2, name: "Rook", isMain: 1, specs: "163", id: slot.characterId },
                         ],
                     ];
                 if (sql.includes("FROM planner_days")) return [[{ day: setup.day }]];
@@ -246,29 +250,34 @@ test("startup sync uses real class and transparent role files and reuses matchin
         },
     };
     const icons = await syncSetupEmojis(manager);
-    assert.equal(icons.size, 12);
-    assert.equal(existing.size, 13);
+    assert.equal(icons.classes.size, 9);
+    assert.equal(icons.roles.size, 4);
+    assert.notEqual(icons.classes.get(1), icons.roles.get(CharacterRole.Tank));
+    assert.equal(existing.size, 14);
     const warrior = await readFile("src/client/public/img/classicons/class_warrior.jpg", "base64");
     assert.equal(existing.get("1").attachment, "data:image/jpeg;base64," + warrior);
-    for (const role of ["tank", "heal", "dps"]) {
-        const emoji = [...existing.values()].find((item) => item.name.startsWith("rp" + role + "_"));
-        const image = await readFile(`src/client/public/img/roleicons/role_${role}_transparent.png`, "base64");
+    for (const role of [CharacterRole.Tank, CharacterRole.Heal, CharacterRole.Range, CharacterRole.Melee]) {
+        const emoji = [...existing.values()].find((item) => item.name.startsWith("rprole" + role + "_"));
+        const image = await readFile(`src/client/public/img/roleicons/role_${role}.png`, "base64");
         assert.equal(emoji.attachment, "data:image/png;base64," + image);
-        assert.equal(icons.get(role), `<:${emoji.name}:${emoji.id}>`);
+        assert.equal(icons.roles.get(role), `<:${emoji.name}:${emoji.id}>`);
     }
     assert.deepEqual(await syncSetupEmojis(manager), icons);
-    assert.equal(existing.size, 13);
+    assert.equal(existing.size, 14);
     existing.delete("1");
     await syncSetupEmojis(manager);
     assert.ok(existing.get("0"));
     assert.ok([...existing.values()].some((e) => e.name.startsWith("rp1_") && e.name !== "rp1_old"));
 });
 
-const icons = new Map([
-    [1, "<:warrior:123>"],
-    ["tank", "<:tank:456>"],
-    ["dps", "<:dps:789>"],
-]);
+const icons = {
+    classes: new Map([[1, "<:warrior:123>"]]),
+    roles: new Map([
+        [CharacterRole.Tank, "<:tank:456>"],
+        [CharacterRole.Melee, "<:melee:789>"],
+        [CharacterRole.Range, "<:range:987>"],
+    ]),
+};
 
 test("the setup default starts at 20:00 and live changes leave saved times intact", async () => {
     assert.equal(await getDefaultSetupTime({ execute: async () => [[]] }), "20:00");
@@ -303,14 +312,18 @@ test("embed keeps group pairs aligned without a full-width spacer row", () => {
 });
 
 test("embed preserves slot order and assigned role, breaks group pairs and splits long benches", () => {
-    const group = [{ ...slot, position: 3, name: "Finch", role: "dps" }, slot];
+    const group = [
+        { ...slot, position: 3, name: "Finch", role: CharacterRole.Melee },
+        { ...slot, position: 1, classId: 3, name: "Hawk", role: CharacterRole.Range },
+        slot,
+    ];
     const bench = Array.from({ length: 35 }, (_, i) => ({ ...slot, position: benchStart + i }));
     const { fields } = setupEmbed({ ...setup, groupCount: 3, slots: [...group, ...bench] }, icons);
     assert.deepEqual(
         fields.map((f) => f.name),
         ["Group 1", "Group 2", "\u200b", "Group 3", "\u200b", "\u200b", "Bench:", "Bench:"]
     );
-    assert.equal(fields[0].value, "<:warrior:123> <:tank:456> Rook\n-\n-\n<:warrior:123> <:dps:789> Finch\n-");
+    assert.equal(fields[0].value, "<:warrior:123> <:tank:456> Rook\n[Hunter] <:range:987> Hawk\n-\n<:warrior:123> <:melee:789> Finch\n-");
     assert.ok(fields.every((f) => f.value.length <= 1024));
     assert.equal(
         fields
@@ -469,12 +482,12 @@ test("roster names are unique across mains and alts on create and edit, ignoring
             { id: 3, revision: 1 },
         ],
         characters: [
-            { id: "main", playerId: 2, name: "Rook", classId: 1, roles: "tank", isMain: 1 },
-            { id: "alt", playerId: 2, name: "Finch", classId: 3, roles: "dps", isMain: 0 },
-            { id: "other", playerId: 3, name: "Crow", classId: 1, roles: "tank", isMain: 1 },
+            { id: "main", playerId: 2, name: "Rook", classId: 1, specs: "163", isMain: 1 },
+            { id: "alt", playerId: 2, name: "Finch", classId: 3, specs: "361", isMain: 0 },
+            { id: "other", playerId: 3, name: "Crow", classId: 1, specs: "163", isMain: 1 },
         ],
     });
-    const main = { id: "", name: "FINCH", classId: 1, roles: ["tank"], main: true };
+    const main = { id: "", name: "FINCH", classId: 1, specs: [163], main: true };
     const other = { ...main, id: "other", name: "Crow" };
     await assert.rejects(saveRaidPlayer(conn, null, 0, [main]), /already in the roster/);
     await assert.rejects(saveRaidPlayer(conn, 3, 1, [{ ...other, name: "rook" }]), /already in the roster/);
@@ -493,7 +506,7 @@ test("roster edits store Discord IDs as strings and support unlinking", async ()
             conn,
             2,
             1,
-            [{ id: slot.characterId, name: "Rook", classId: 1, roles: ["tank"], main: true }],
+            [{ id: slot.characterId, name: "Rook", classId: 1, specs: [163], main: true }],
             discordId
         );
         const update = calls.find(({ sql }) => sql.startsWith("UPDATE planner_players"));
@@ -643,9 +656,9 @@ test("group changes reject conflicting counts, new assignments in removed groups
 test("assigning a character leaves another editor's slot untouched", async () => {
     const { conn, calls } = fixture({
         players: [{ id: 3 }],
-        characters: [{ id: "new", name: "Oak", playerId: 3, isMain: 1, roles: "heal", classId: 5 }],
+        characters: [{ id: "new", name: "Oak", playerId: 3, isMain: 1, specs: "201", classId: 5 }],
     });
-    await editSetupSlots(conn, setup.id, [{ position: 1, before: null, after: { characterId: "new", role: "heal" } }]);
+    await editSetupSlots(conn, setup.id, [{ position: 1, before: null, after: { characterId: "new", role: CharacterRole.Heal } }]);
     assert.ok(!calls.some(({ sql }) => sql.startsWith("DELETE")));
     const inserts = calls.filter(({ sql }) => sql.startsWith("INSERT INTO planner_slots"));
     assert.deepEqual(
@@ -657,12 +670,12 @@ test("assigning a character leaves another editor's slot untouched", async () =>
 test("replacing a main with an alt on the bench clears the old slot in the same edit", async () => {
     const { conn, calls } = fixture({
         characters: [
-            { id: slot.characterId, playerId: 2, name: "Rook", classId: 1, roles: "tank", isMain: 1 },
-            { id: "alt", playerId: 2, name: "Finch", classId: 3, roles: "dps", isMain: 0 },
+            { id: slot.characterId, playerId: 2, name: "Rook", classId: 1, specs: "163", isMain: 1 },
+            { id: "alt", playerId: 2, name: "Finch", classId: 3, specs: "361", isMain: 0 },
         ],
     });
     await editSetupSlots(conn, setup.id, [
-        { position: benchStart, before: null, after: { characterId: "alt", role: "dps" } },
+        { position: benchStart, before: null, after: { characterId: "alt", role: CharacterRole.Range } },
         { position: 0, before: slot, after: null },
     ]);
     assert.deepEqual(calls.find(({ sql }) => sql.startsWith("DELETE FROM planner_slots")).params, [1, [0]]);
@@ -673,25 +686,84 @@ test("replacing a main with an alt on the bench clears the old slot in the same 
     );
 });
 
+test("character input requires distinct spec IDs belonging to the selected class", async () => {
+    const { parseCharacter } = await loadModule("../src/server/api/routes/planner/validation.ts");
+    const character = { id: "", name: "Rook", classId: 1, main: true };
+    for (const specs of [undefined, [], [163, 163], [163, 201], [999], ["163"]]) {
+        assert.throws(() => parseCharacter({ ...character, specs }), /main spec/);
+    }
+    for (const specs of [[163], [164, 161, 163]]) {
+        assert.deepEqual(parseCharacter({ ...character, specs }), { ...character, specs });
+    }
+});
+
+test("migration checks both tables before writing and preserves main and offspec roles", async () => {
+    const { migratePlannerSpecs } = await loadModule("../src/server/database/plannerSchema.ts");
+    const writes = [];
+    let slotClass = 8;
+    const conn = {
+        async query(sql, values) {
+            if (sql.startsWith("SHOW")) return [[{ Field: "roles" }]];
+            if (sql.startsWith("SELECT")) {
+                return [[sql.includes("planner_slots")
+                    ? { class_id: slotClass, roles: "heal,dps" }
+                    : { class_id: 1, roles: "dps,tank" }]];
+            }
+            writes.push({ sql, values });
+        },
+    };
+    await assert.rejects(migratePlannerSpecs(conn), /planner_slots/);
+    assert.deepEqual(writes, []);
+    slotClass = 5;
+    await migratePlannerSpecs(conn);
+    assert.deepEqual(writes.filter(({ sql }) => sql.startsWith("UPDATE")).map(({ values }) => values), [
+        ["161,163", 1, "dps,tank"],
+        ["201,203", 5, "heal,dps"],
+    ]);
+});
+
+test("legacy DPS assignments use the first matching spec in each slot snapshot", async () => {
+    const { migrateSlotRoles } = await loadModule("../src/server/database/plannerSchema.ts");
+    const updates = [];
+    await migrateSlotRoles({
+        async query(sql, values) {
+            if (sql.startsWith("SHOW")) return [[{ Field: "role", Type: "enum('tank','dps','heal')" }]];
+            if (sql.startsWith("SELECT")) return [[
+                { specs: "284,281,283", role: "dps" },
+                { specs: "283,281", role: "dps" },
+                { specs: "283,284", role: "tank" },
+            ]];
+            if (sql.startsWith("UPDATE")) updates.push(values[0]);
+        },
+    });
+    assert.deepEqual(updates, [CharacterRole.Melee, CharacterRole.Range, CharacterRole.Tank]);
+});
+
+test("specs yield distinct raid roles in main-first order", () => {
+    assert.deepEqual(characterRoles({ specs: [164, 163, 161] }), [CharacterRole.Melee, CharacterRole.Tank]);
+    assert.deepEqual(characterRoles({ specs: [201, 202, 203] }), [CharacterRole.Heal, CharacterRole.Range]);
+    assert.deepEqual(characterRoles({ specs: [284, 282, 283, 281] }), [CharacterRole.Tank, CharacterRole.Heal, CharacterRole.Range, CharacterRole.Melee]);
+});
+
 test("pool assignments use the main role and replace a player's previous slot atomically", () => {
     const previous = { ...slot, position: 2 };
     const slots = new Map([[2, previous]]);
-    const choice = { character: { id: "alt", roles: ["heal", "dps"] }, previous };
-    const after = { characterId: "alt", role: "heal" };
+    const choice = { character: { id: "alt", specs: [201, 203] }, previous };
+    const after = { characterId: "alt", role: CharacterRole.Heal };
     const before = { characterId: previous.characterId, role: previous.role };
     assert.deepEqual(assignCharacter(slots, choice, 2), [{ position: 2, before, after }]);
     assert.deepEqual(assignCharacter(slots, choice, benchStart), [
         { position: benchStart, before: null, after },
         { position: 2, before, after: null },
     ]);
-    assert.deepEqual(changeRole(previous, "dps"), {
-        position: 2, before, after: { ...before, role: "dps" },
+    assert.deepEqual(changeRole(previous, CharacterRole.Melee), {
+        position: 2, before, after: { ...before, role: CharacterRole.Melee },
     });
 });
 
 test("dragging keeps the original source for conflict detection and ignores bench-to-bench moves", () => {
     const source = clearSlot(0, slot);
-    const slots = new Map([[0, { ...slot, role: "dps" }]]);
+    const slots = new Map([[0, { ...slot, role: CharacterRole.Melee }]]);
     assert.deepEqual(moveCharacter(slots, source, 0), []);
     assert.deepEqual(moveCharacter(slots, clearSlot(benchStart, slot), benchStart + 1), []);
     assert.deepEqual(moveCharacter(slots, source, 1), [
@@ -737,7 +809,7 @@ test("editing a date or title keeps the slot snapshot after roster deletion", as
         slots: [{ position: 7, characterId: slot.characterId, role: slot.role }],
     });
     const savedSlot = calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_slots"));
-    assert.deepEqual(savedSlot.params, [1, 7, 2, slot.characterId, "Rook", 1, "tank,dps", null, "tank"]);
+    assert.deepEqual(savedSlot.params, [1, 7, 2, slot.characterId, "Rook", 1, "163,161", null, CharacterRole.Tank]);
     assert.ok(!calls.some(({ sql }) => sql.startsWith("INSERT INTO planner_days")));
 });
 
@@ -830,8 +902,8 @@ test("locking and unlocking keep current Discord posts current and preserve outd
 
 test("two characters from the same player cannot occupy slots in one setup", async () => {
     const characters = [
-        { id: slot.characterId, playerId: 2, name: "Rook", classId: 1, roles: "tank,dps", isMain: 1 },
-        { id: "alt-id", playerId: 2, name: "Finch", classId: 3, roles: "dps", isMain: 0 },
+        { id: slot.characterId, playerId: 2, name: "Rook", classId: 1, specs: "163,161", isMain: 1 },
+        { id: "alt-id", playerId: 2, name: "Finch", classId: 3, specs: "361", isMain: 0 },
     ];
     const { conn, calls } = fixture({ characters });
     await assert.rejects(
@@ -839,8 +911,8 @@ test("two characters from the same player cannot occupy slots in one setup", asy
             ...setup,
             createAttendanceDay: true,
             slots: [
-                { position: 0, characterId: slot.characterId, role: "tank" },
-                { position: 1, characterId: "alt-id", role: "dps" },
+                { position: 0, characterId: slot.characterId, role: CharacterRole.Tank },
+                { position: 1, characterId: "alt-id", role: CharacterRole.Range },
             ],
         }),
         /only one slot/i

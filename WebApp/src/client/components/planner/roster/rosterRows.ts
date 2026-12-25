@@ -1,13 +1,17 @@
+import { getSpec } from "@/shared/planner";
+import { classData, type CharacterSpec } from "@/shared/wow";
 import type { PlannerMember, RaidPlayer, RaidCharacter } from "@/shared/planner";
 import { mainName, roleLabels } from "../PlannerControls";
 
-export const columns = ["Player", "Discord", "Character", "Roles", "Type"] as const;
+export const columns = ["Player", "Class", "Character", "Role", "Offspecs", "Type", "Discord"] as const;
 
 export type SortColumn = (typeof columns)[number];
 
 type RosterRow = Record<SortColumn, string> & {
     player: RaidPlayer;
     character: RaidCharacter;
+    mainSpec: CharacterSpec;
+    offspecs: CharacterSpec[];
     member?: PlannerMember;
     rowSpan: number;
 };
@@ -21,17 +25,24 @@ export function rosterRows(
     const rows = players.flatMap((player) => {
         const owner = mainName(player);
         const member = player.discordId ? members.get(player.discordId) : undefined;
-        return player.characters.map((character) => ({
-            player,
-            character,
-            rowSpan: 0,
-            Player: owner,
-            member,
-            Discord: member?.name ?? "",
-            Character: character.name,
-            Roles: roleLabels[character.roles[0]],
-            Type: character.main ? "Main" : "Alt",
-        }));
+        return player.characters.map((character) => {
+            const [mainSpec, ...offspecs] = character.specs.map(getSpec);
+            return {
+                mainSpec,
+                offspecs,
+                player,
+                character,
+                rowSpan: 0,
+                Player: owner,
+                member,
+                Discord: member?.name ?? "",
+                Class: classData[mainSpec.class].name,
+                Character: character.name,
+                Role: roleLabels[mainSpec.role],
+                Offspecs: offspecs.map((spec) => spec.name).join(", "),
+                Type: character.main ? "Main" : "Alt",
+            };
+        });
     });
     rows.sort((a, b) => {
         const order = a[column].localeCompare(b[column]);

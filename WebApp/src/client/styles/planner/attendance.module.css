@@ -1,4 +1,4 @@
-@value character, contextMenu, table as sharedTable from "./planner.module.css";
+@value contextMenu, table as sharedTable from "./planner.module.css";
 
 .attendanceScroll {
     overflow: auto;
@@ -8,23 +8,22 @@
     margin: 0;
 }
 
-.attendanceTable th:nth-child(-n + 3) {
+.attendanceTable th:nth-child(-n + 4) {
     position: sticky;
     left: 0;
     z-index: 1;
     white-space: nowrap;
 }
 
-.attendanceTable th .character {
-    flex-wrap: nowrap;
-    width: max-content;
-}
-
 .attendanceTable th:nth-child(2) {
-    left: var(--attendance-left);
+    left: var(--player-left);
 }
 
 .attendanceTable th:nth-child(3) {
+    left: var(--attendance-left);
+}
+
+.attendanceTable th:nth-child(4) {
     left: var(--bench-left);
 }
 

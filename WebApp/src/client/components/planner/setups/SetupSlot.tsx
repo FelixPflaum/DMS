@@ -1,6 +1,6 @@
 import { clearSlot } from "./setupEdits";
-import type { RaidRole, RaidSlot } from "@/shared/planner";
-import { benchStart } from "@/shared/planner";
+import type { RaidCharacter, RaidSlot } from "@/shared/planner";
+import { characterRoles, benchStart, specRole } from "@/shared/planner";
 import { CharacterLabel } from "../PlannerControls";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/setups.module.css";
@@ -13,7 +13,7 @@ type Props = {
     slot?: RaidSlot;
     slotName: string;
     absent: boolean;
-    roles?: RaidRole[];
+    character?: RaidCharacter;
     editable: boolean;
     canEditSlots: boolean;
     setRoleTarget: (target: RoleTarget) => void;
@@ -25,21 +25,20 @@ export default function SetupSlot({
     slot,
     slotName,
     absent,
-    roles,
+    character,
     editable,
     canEditSlots,
     setRoleTarget,
     drag,
 }: Props): JSX.Element {
     const { hover, startDrag, dragOver, drop, saveSlots } = drag;
-    const multipleRoles = (roles ?? slot?.roles ?? []).length > 1;
+    const canChangeRole = canEditSlots && character && characterRoles(character).length > 1;
     const label = slot ? (
         <CharacterLabel
             name={slot.name}
-            classId={slot.classId}
-            roles={[slot.role]}
+            specId={slot.specs.find((id) => specRole(id) === slot.role) ?? slot.specs[0]}
+            offspecs={slot.specs.slice(1)}
             owner={slot.mainName}
-            multipleRoles={multipleRoles}
         />
     ) : (
         <span className={styles.emptySlot}>-</span>
@@ -57,12 +56,12 @@ export default function SetupSlot({
                     className={`${common.entryButton} ${styles.slotButton}`}
                     draggable={canEditSlots}
                     title={
-                        multipleRoles
+                        canChangeRole
                             ? "Right-click to change role, drag to move or double-click to remove"
                             : "Drag to move or double-click to remove"
                     }
                     onContextMenu={(event) => {
-                        if (!canEditSlots || !multipleRoles || !roles) return;
+                        if (!canChangeRole) return;
                         event.preventDefault();
                         setRoleTarget({ slot, x: event.clientX, y: event.clientY });
                     }}

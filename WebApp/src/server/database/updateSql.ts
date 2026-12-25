@@ -1,6 +1,6 @@
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import type { SettingsRow } from "./types";
-import { plannerTables } from "./plannerSchema";
+import { migratePlannerSpecs, migrateSlotRoles, plannerTables } from "./plannerSchema";
 
 export const updateDatabase = async (
     conn: PoolConnection
@@ -83,11 +83,17 @@ export const updateDatabase = async (
         newDbVersion = 6;
     }
 
-    // The planner migration only creates planner-owned tables.
+    // Planner updates do not affect profession data.
     const refreshProfessionData = dbVersion !== newDbVersion;
     if (dbVersion < 7) {
         for (const statement of plannerTables) await conn.query(statement);
-        newDbVersion = 7;
+    }
+    if (dbVersion < 8) {
+        await migratePlannerSpecs(conn);
+    }
+    if (dbVersion < 9) {
+        await migrateSlotRoles(conn);
+        newDbVersion = 9;
     }
 
     if (dbVersion !== newDbVersion) {

@@ -54,6 +54,220 @@ export const classData: Record<ClassId, { name: string; rgbhex: string }> = {
     [ClassId.EVOKER]: { name: "Evoker", rgbhex: "#33937F" },
 };
 
+export const enum CharacterRole {
+    Tank = 1,
+    Heal = 2,
+    Range = 3,
+    Melee = 4,
+}
+
+export type CharacterSpec = {
+    specId: number;
+    name: string;
+    role: CharacterRole;
+    class: ClassId;
+    icon: number;
+};
+
+export const characterSpecs: CharacterSpec[] = [
+    {
+        specId: 41,
+        name: "Fire",
+        role: CharacterRole.Range,
+        class: ClassId.MAGE,
+        icon: 135810,
+    },
+    {
+        specId: 61,
+        name: "Frost",
+        role: CharacterRole.Range,
+        class: ClassId.MAGE,
+        icon: 135846,
+    },
+    {
+        specId: 81,
+        name: "Arcane",
+        role: CharacterRole.Range,
+        class: ClassId.MAGE,
+        icon: 135932,
+    },
+    {
+        specId: 161,
+        name: "Arms",
+        role: CharacterRole.Melee,
+        class: ClassId.WARRIOR,
+        icon: 132292,
+    },
+    {
+        specId: 163,
+        name: "Protection",
+        role: CharacterRole.Tank,
+        class: ClassId.WARRIOR,
+        icon: 134952,
+    },
+    {
+        specId: 164,
+        name: "Fury",
+        role: CharacterRole.Melee,
+        class: ClassId.WARRIOR,
+        icon: 132347,
+    },
+    {
+        specId: 181,
+        name: "Combat",
+        role: CharacterRole.Melee,
+        class: ClassId.ROGUE,
+        icon: 132090,
+    },
+    {
+        specId: 182,
+        name: "Assassination",
+        role: CharacterRole.Melee,
+        class: ClassId.ROGUE,
+        icon: 132292,
+    },
+    {
+        specId: 183,
+        name: "Subtlety",
+        role: CharacterRole.Melee,
+        class: ClassId.ROGUE,
+        icon: 132320,
+    },
+    {
+        specId: 201,
+        name: "Discipline",
+        role: CharacterRole.Heal,
+        class: ClassId.PRIEST,
+        icon: 135987,
+    },
+    {
+        specId: 202,
+        name: "Holy",
+        role: CharacterRole.Heal,
+        class: ClassId.PRIEST,
+        icon: 237542,
+    },
+    {
+        specId: 203,
+        name: "Shadow",
+        role: CharacterRole.Range,
+        class: ClassId.PRIEST,
+        icon: 136207,
+    },
+    {
+        specId: 261,
+        name: "Elemental",
+        role: CharacterRole.Range,
+        class: ClassId.SHAMAN,
+        icon: 136048,
+    },
+    {
+        specId: 262,
+        name: "Restoration",
+        role: CharacterRole.Heal,
+        class: ClassId.SHAMAN,
+        icon: 136052,
+    },
+    {
+        specId: 263,
+        name: "Enhancement",
+        role: CharacterRole.Melee,
+        class: ClassId.SHAMAN,
+        icon: 136051,
+    },
+    {
+        specId: 281, // The actual Feral Combat spec.
+        name: "Feral",
+        role: CharacterRole.Melee,
+        class: ClassId.DRUID,
+        icon: 132115,
+    },
+    {
+        specId: 284, // Custom for tank spec.
+        name: "Guardian",
+        role: CharacterRole.Tank,
+        class: ClassId.DRUID,
+        icon: 132276,
+    },
+    {
+        specId: 282,
+        name: "Restoration",
+        role: CharacterRole.Heal,
+        class: ClassId.DRUID,
+        icon: 136041,
+    },
+    {
+        specId: 283,
+        name: "Balance",
+        role: CharacterRole.Range,
+        class: ClassId.DRUID,
+        icon: 136096,
+    },
+    {
+        specId: 301,
+        name: "Destruction",
+        role: CharacterRole.Range,
+        class: ClassId.WARLOCK,
+        icon: 136186,
+    },
+    {
+        specId: 302,
+        name: "Affliction",
+        role: CharacterRole.Range,
+        class: ClassId.WARLOCK,
+        icon: 136145,
+    },
+    {
+        specId: 303,
+        name: "Demonology",
+        role: CharacterRole.Range,
+        class: ClassId.WARLOCK,
+        icon: 136172,
+    },
+    {
+        specId: 361,
+        name: "Beast Mastery",
+        role: CharacterRole.Range,
+        class: ClassId.HUNTER,
+        icon: 132164,
+    },
+    {
+        specId: 362,
+        name: "Survival",
+        role: CharacterRole.Range,
+        class: ClassId.HUNTER,
+        icon: 132215,
+    },
+    {
+        specId: 363,
+        name: "Marksmanship",
+        role: CharacterRole.Range,
+        class: ClassId.HUNTER,
+        icon: 132222,
+    },
+    {
+        specId: 381,
+        name: "Retribution",
+        role: CharacterRole.Melee,
+        class: ClassId.PALADIN,
+        icon: 135873,
+    },
+    {
+        specId: 382,
+        name: "Holy",
+        role: CharacterRole.Heal,
+        class: ClassId.PALADIN,
+        icon: 135920,
+    },
+    {
+        specId: 383,
+        name: "Protection",
+        role: CharacterRole.Tank,
+        class: ClassId.PALADIN,
+        icon: 135893,
+    },
+];
+
 export const enum InventoryType {
     NonEquip = 0,
     Head = 1,

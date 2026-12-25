@@ -1,6 +1,7 @@
+import type { CharacterRole } from "@/shared/wow";
 import { useState } from "react";
-import type { AttendanceEntry, RaidPlayer, RaidRole, RaidSlot } from "@/shared/planner";
-import { ROLE_ORDER } from "@/shared/planner";
+import type { AttendanceEntry, RaidPlayer, RaidSlot } from "@/shared/planner";
+import { characterRoles, specRole, ROLE_ORDER } from "@/shared/planner";
 import { classData } from "@/shared/wow";
 import { CharacterLabel, mainName, roleLabels } from "../PlannerControls";
 import common from "@/client/styles/planner/planner.module.css";
@@ -25,7 +26,7 @@ export default function CharacterPool({
     absent: Map<number, AttendanceEntry>;
     actions?: PoolActions;
 }): JSX.Element {
-    const [roles, setRoles] = useState<RaidRole[]>([]);
+    const [roles, setRoles] = useState<CharacterRole[]>([]);
     const [type, setType] = useState<(typeof poolTypes)[number]>("Mains");
     const assigned = new Map(slots.map((slot) => [slot.playerId, slot]));
     const characters = players
@@ -35,19 +36,19 @@ export default function CharacterPool({
                     (character) =>
                         character.id !== assigned.get(player.id)?.characterId &&
                         (type === "Both" || character.main === (type === "Mains")) &&
-                        (!roles.length || character.roles.some((role) => roles.includes(role)))
+                        (!roles.length || characterRoles(character).some((role) => roles.includes(role)))
                 )
                 .map((character) => ({ player, character, absence: absent.get(player.id) }))
         )
         .sort(
             (a, b) =>
                 Number(!!a.absence) - Number(!!b.absence) ||
-                ROLE_ORDER.indexOf(a.character.roles[0]) - ROLE_ORDER.indexOf(b.character.roles[0]) ||
+                ROLE_ORDER.indexOf(specRole(a.character.specs[0])) - ROLE_ORDER.indexOf(specRole(b.character.specs[0])) ||
                 classData[a.character.classId].name.localeCompare(classData[b.character.classId].name) ||
                 a.character.name.localeCompare(b.character.name)
         );
 
-    function toggleRole(role: RaidRole): void {
+    function toggleRole(role: CharacterRole): void {
         const next = roles.includes(role) ? roles.filter((item) => item !== role) : [...roles, role];
         setRoles(next.length === ROLE_ORDER.length ? [] : next);
     }
@@ -91,7 +92,14 @@ export default function CharacterPool({
                     {characters.map(({ player, character, absence }) => {
                         const previous = assigned.get(player.id);
                         const choice = { character, previous };
-                        const label = <CharacterLabel {...character} owner={character.main ? null : mainName(player)} />;
+                        const label = (
+                            <CharacterLabel
+                                name={character.name}
+                                specId={character.specs[0]}
+                                offspecs={character.specs.slice(1)}
+                                owner={character.main ? null : mainName(player)}
+                            />
+                        );
                         return (
                             <li
                                 key={character.id}

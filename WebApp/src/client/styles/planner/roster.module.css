@@ -9,21 +9,6 @@
     font-variant-numeric: tabular-nums;
 }
 
-.sortHeader {
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
-    white-space: nowrap;
-}
-
-.sortHeader:hover,
-.sortHeader span {
-    color: #91c7ff;
-}
-
 .discordMember {
     display: inline-flex;
     align-items: center;

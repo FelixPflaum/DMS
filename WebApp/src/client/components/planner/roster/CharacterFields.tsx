@@ -1,10 +1,10 @@
-import type { RaidRole } from "@/shared/planner";
-import { raidRoles, MAX_CHARACTER_NAME_LENGTH } from "@/shared/planner";
-import { classData } from "@/shared/wow";
-import { roleLabels } from "../PlannerControls";
+import { MAX_CHARACTER_NAME_LENGTH } from "@/shared/planner";
+import { characterSpecs, classData } from "@/shared/wow";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/roster.module.css";
 import type { RosterProps, EditorCharacter } from "./types";
+
+const supportedClasses = new Set(characterSpecs.map((spec) => spec.class));
 
 type Props = Pick<RosterProps, "suggestions"> & {
     character: EditorCharacter;
@@ -22,6 +22,10 @@ export default function CharacterFields({
     changeCharacter,
     suggestions,
 }: Props): JSX.Element {
+    const available = characterSpecs.filter((spec) => spec.class === character.classId);
+    function selectClass(classId: number): Partial<EditorCharacter> {
+        return classId === character.classId ? {} : { classId, specs: [] };
+    }
     return (
         <fieldset className={common.fieldGrid}>
             <legend>{character.main ? "Main" : "Alt"}</legend>
@@ -47,7 +51,10 @@ export default function CharacterFields({
                     onChange={(event) => {
                         const name = event.target.value;
                         const match = suggestions.find((entry) => entry.playerName === name);
-                        changeCharacter(character.key, match ? { name, classId: match.classId } : { name });
+                        changeCharacter(
+                            character.key,
+                            match && supportedClasses.has(match.classId) ? { name, ...selectClass(match.classId) } : { name }
+                        );
                     }}
                 />
                 {duplicate && <span role="alert"> This name is already in use.</span>}
@@ -56,54 +63,56 @@ export default function CharacterFields({
                 Class{" "}
                 <select
                     value={character.classId}
-                    onChange={(event) => changeCharacter(character.key, { classId: Number(event.target.value) })}
+                    onChange={(event) => changeCharacter(character.key, selectClass(Number(event.target.value)))}
                 >
-                    {Object.entries(classData).map(([id, entry]) => (
-                        <option key={id} value={id}>
-                            {entry.name}
-                        </option>
-                    ))}
+                    {Object.entries(classData)
+                        .filter(([id]) => supportedClasses.has(Number(id)))
+                        .map(([id, entry]) => (
+                            <option key={id} value={id}>
+                                {entry.name}
+                            </option>
+                        ))}
                 </select>
             </label>
             <label>
-                Main role
+                Main spec
                 <select
                     required
-                    value={character.roles[0] ?? ""}
+                    value={character.specs[0] ?? ""}
                     onChange={(event) => {
-                        const mainRole = event.target.value as RaidRole;
-                        const offspecs = character.roles.slice(1).filter((role) => role !== mainRole);
-                        changeCharacter(character.key, { roles: [mainRole, ...offspecs] });
+                        const mainSpec = Number(event.target.value);
+                        const offspecs = character.specs.slice(1).filter((id) => id !== mainSpec);
+                        changeCharacter(character.key, { specs: [mainSpec, ...offspecs] });
                     }}
                 >
                     <option value="" disabled>
-                        Select role
+                        Select spec
                     </option>
-                    {raidRoles.map((role) => (
-                        <option key={role} value={role}>
-                            {roleLabels[role]}
+                    {available.map(({ specId, name }) => (
+                        <option key={specId} value={specId}>
+                            {name}
                         </option>
                     ))}
                 </select>
             </label>
-            {character.roles.length > 0 && (
-                <div className={common.actions} role="group" aria-label="Offspec roles">
+            {character.specs.length > 0 && (
+                <div className={common.actions} role="group" aria-label="Offspecs">
                     Offspecs
-                    {raidRoles
-                        .filter((role) => role !== character.roles[0])
-                        .map((role) => (
-                            <label key={role}>
+                    {available
+                        .filter(({ specId }) => specId !== character.specs[0])
+                        .map(({ specId, name }) => (
+                            <label key={specId}>
                                 <input
                                     type="checkbox"
-                                    checked={character.roles.includes(role)}
+                                    checked={character.specs.includes(specId)}
                                     onChange={(event) => {
-                                        const roles = event.target.checked
-                                            ? [...character.roles, role]
-                                            : character.roles.filter((item) => item !== role);
-                                        changeCharacter(character.key, { roles });
+                                        const specs = event.target.checked
+                                            ? [...character.specs, specId]
+                                            : character.specs.filter((item) => item !== specId);
+                                        changeCharacter(character.key, { specs });
                                     }}
                                 />{" "}
-                                {roleLabels[role]}
+                                {name}
                             </label>
                         ))}
                 </div>

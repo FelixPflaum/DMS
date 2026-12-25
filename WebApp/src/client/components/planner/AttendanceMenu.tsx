@@ -116,7 +116,7 @@ export default function AttendanceMenu({ cell, stale, busy, mutate, close }: Pro
                             disabled={busy || stale}
                             onClick={() => save("attended", character.id)}
                         >
-                            <CharacterLabel name={character.name} classId={character.classId} />
+                            <CharacterLabel name={character.name} specId={character.specs[0]} />
                         </button>
                     ))}
                     <button type="button" disabled={busy} onClick={() => setChoosing(false)}>
