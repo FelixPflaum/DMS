@@ -18,7 +18,7 @@ async function moduleUrl(path) {
 }
 const wowUrl = await moduleUrl("../src/shared/wow.ts");
 const sharedUrl = await moduleUrl("../src/shared/planner.ts");
-const { CharacterRole } = await import(wowUrl);
+const { CharacterRole, characterSpecs } = await import(wowUrl);
 const { benchPositions, benchStart, characterRoles } = await import(sharedUrl);
 async function loadModule(path) {
     return import(await moduleUrl(path));
@@ -237,7 +237,7 @@ function fixture(options = {}) {
     };
 }
 
-test("startup sync uses real class and transparent role files and reuses matching application emojis", async () => {
+test("startup sync uses only named spec icons and reuses matching application emojis", async () => {
     const existing = new Map([["0", { id: "0", name: "rp1_old" }]]);
     let nextId = 1;
     const manager = {
@@ -249,32 +249,31 @@ test("startup sync uses real class and transparent role files and reuses matchin
         },
     };
     const icons = await syncSetupEmojis(manager);
-    assert.equal(icons.classes.size, 9);
-    assert.equal(icons.roles.size, 4);
-    assert.notEqual(icons.classes.get(1), icons.roles.get(CharacterRole.Tank));
-    assert.equal(existing.size, 14);
-    const warrior = await readFile("src/client/public/img/classicons/class_warrior.jpg", "base64");
-    assert.equal(existing.get("1").attachment, "data:image/jpeg;base64," + warrior);
-    for (const role of [CharacterRole.Tank, CharacterRole.Heal, CharacterRole.Range, CharacterRole.Melee]) {
-        const emoji = [...existing.values()].find((item) => item.name.startsWith("rprole" + role + "_"));
-        const image = await readFile(`src/client/public/img/roleicons/role_${role}.png`, "base64");
-        assert.equal(emoji.attachment, "data:image/png;base64," + image);
-        assert.equal(icons.roles.get(role), `<:${emoji.name}:${emoji.id}>`);
+    assert.equal(icons.specs.size, characterSpecs.length);
+    assert.equal(new Set([...existing.values()].map((item) => item.name)).size, characterSpecs.length + 1);
+    for (const { specId } of characterSpecs) {
+        const tag = icons.specs.get(specId);
+        const emoji = existing.get(tag.split(":")[2].slice(0, -1));
+        const image = await readFile(`src/client/public/img/specicons/spec_${specId}.jpg`, "base64");
+        assert.equal(emoji.attachment, "data:image/jpeg;base64," + image);
     }
+    assert.match(icons.specs.get(41), /^<:Fire:/);
+    assert.match(icons.specs.get(361), /^<:Beast_Mastery:/);
+    assert.match(icons.specs.get(202), /^<:Holy_Priest:/);
+    assert.match(icons.specs.get(382), /^<:Holy_Paladin:/);
     assert.deepEqual(await syncSetupEmojis(manager), icons);
-    assert.equal(existing.size, 14);
+    assert.equal(existing.size, characterSpecs.length + 1);
     existing.delete("1");
     await syncSetupEmojis(manager);
     assert.ok(existing.get("0"));
-    assert.ok([...existing.values()].some((e) => e.name.startsWith("rp1_") && e.name !== "rp1_old"));
+    assert.ok([...existing.values()].some((e) => e.name === "Fire"));
 });
 
 const icons = {
-    classes: new Map([[1, "<:warrior:123>"]]),
-    roles: new Map([
-        [CharacterRole.Tank, "<:tank:456>"],
-        [CharacterRole.Melee, "<:melee:789>"],
-        [CharacterRole.Range, "<:range:987>"],
+    specs: new Map([
+        [163, "<:Protection_Warrior:123>"],
+        [161, "<:Arms:124>"],
+        [361, "<:Beast_Mastery:125>"],
     ]),
 };
 
@@ -310,7 +309,7 @@ test("embed keeps group pairs aligned without a full-width spacer row", () => {
     );
 });
 
-test("embed preserves slot order and assigned role, breaks group pairs and splits long benches", () => {
+test("embed preserves slot order and selected spec, breaks group pairs and splits long benches", () => {
     const group = [
         { ...slot, position: 3, name: "Finch", specId: 161 },
         { ...slot, position: 1, classId: 3, name: "Hawk", specId: 361 },
@@ -322,7 +321,7 @@ test("embed preserves slot order and assigned role, breaks group pairs and split
         fields.map((f) => f.name),
         ["Group 1", "Group 2", "\u200b", "Group 3", "\u200b", "\u200b", "Bench:", "Bench:"]
     );
-    assert.equal(fields[0].value, "<:warrior:123> <:tank:456> Rook\n[Hunter] <:range:987> Hawk\n-\n<:warrior:123> <:melee:789> Finch\n-");
+    assert.equal(fields[0].value, "<:Protection_Warrior:123> Rook\n<:Beast_Mastery:125> Hawk\n-\n<:Arms:124> Finch\n-");
     assert.ok(fields.every((f) => f.value.length <= 1024));
     assert.equal(
         fields
@@ -366,10 +365,10 @@ test("Discord posts mention only linked group and bench players on creation", as
     assert.equal(embed.description, `<t:${new Date(2026, 11, 24, 19, 45).getTime() / 1000}:F>`);
     assert.deepEqual(embed.fields[0], {
         name: "Group 1",
-        value: "<:warrior:123> <:tank:456> Rook\n-\n-\n-\n-",
+        value: "<:Protection_Warrior:123> Rook\n-\n-\n-\n-",
         inline: true,
     });
-    assert.deepEqual(embed.fields.at(-1), { name: "Bench:", value: "<:warrior:123> <:tank:456> Finch" });
+    assert.deepEqual(embed.fields.at(-1), { name: "Bench:", value: "<:Protection_Warrior:123> Finch" });
     assert.equal(calls[0].content, "<@123456789012345678> <@234567890123456789>");
     assert.deepEqual(calls[0].allowedMentions, { parse: [], users });
     const posted = { ...raid, discordPostId: id, title: "@everyone" };

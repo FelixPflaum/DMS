@@ -17,7 +17,6 @@ export function isDiscordPair(value: unknown): value is string {
     return typeof value === "string" && /^[1-9]\d{0,19}:[1-9]\d{0,19}$/.test(value);
 }
 
-export const classIcons: ReadonlySet<ClassId> = new Set([1, 2, 3, 4, 5, 7, 8, 9, 11]);
 type PlannerServer = {
     serverId: string;
     serverName: string;

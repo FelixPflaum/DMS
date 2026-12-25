@@ -1,7 +1,6 @@
 import type { APIEmbed, APIEmbedField, Client } from "discord.js";
-import { benchStart, GROUP_SIZE, specRole } from "@/shared/planner";
+import { benchStart, GROUP_SIZE, getSpec } from "@/shared/planner";
 import type { DiscordPostAction, RaidSetup, RaidSlot } from "@/shared/planner";
-import { classData } from "@/shared/wow";
 import type { SetupEmojis } from "./setupEmojis";
 
 export class SetupPostError extends Error {}
@@ -19,8 +18,8 @@ export function setupEmbed(setup: RaidSetup, icons: SetupEmojis): APIEmbed {
     const groups = Array.from({ length: setup.groupCount }, (): string[] => Array.from({ length: GROUP_SIZE }, () => "-"));
     const bench: string[] = [];
     function entry(slot: RaidSlot): string {
-        const classIcon = icons.classes.get(slot.classId) ?? `[${classData[slot.classId].name}]`;
-        return `${classIcon} ${icons.roles.get(specRole(slot.specId))} ${plainText(slot.name)}`;
+        const specIcon = icons.specs.get(slot.specId) ?? `[${getSpec(slot.specId).name}]`;
+        return `${specIcon} ${plainText(slot.name)}`;
     }
     for (const slot of [...setup.slots].sort((a, b) => a.position - b.position)) {
         if (slot.position >= benchStart) bench.push(entry(slot));
