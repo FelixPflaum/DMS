@@ -2,33 +2,17 @@ import type { ApiItemEntry, ApiItemListRes } from "@/shared/types";
 import { apiGet } from "../serverApi";
 import { config } from "../config";
 
-// TODO: make this not suck this much
-
-type ItemStorage = {
-    version: number;
-    items: Record<number, ApiItemEntry>;
-};
-
-const itemStorage: ItemStorage = {
-    items: {},
-    version: 0,
-};
-
-let wasLoaded = false;
+const itemUrl = "/api/items/all";
+let items: Record<number, ApiItemEntry> = {};
+let loadedVersion: number | undefined;
+let requiredVersion = 0;
 let isLoadingPromise: Promise<boolean> | undefined;
 
-function loadFromLocalStorage(): boolean {
-    const data = window.localStorage.getItem("itemData");
-    if (data) {
-        const ld = JSON.parse(data) as ItemStorage;
-        itemStorage.items = ld.items;
-        itemStorage.version = ld.version;
-        wasLoaded = true;
-        return true;
-    }
-    return false;
+try {
+    window.localStorage.removeItem("itemData");
+} catch {
+    // The browser may block access to the legacy cache.
 }
-loadFromLocalStorage();
 
 /**
  * Check if item data is loaded.
@@ -36,14 +20,15 @@ loadFromLocalStorage();
  * @returns
  */
 export const isItemDataLoaded = (version?: number): boolean => {
-    return wasLoaded && (!version || version <= itemStorage.version);
+    return loadedVersion !== undefined && loadedVersion >= (version ?? requiredVersion);
 };
 
 /**
- * Load item data from API.
+ * Load the catalog from the browser cache or refresh it from the API.
  * @returns true if data was loaded successfully, false otherwise.
  */
-export const loadItemData = async (): Promise<boolean> => {
+export const loadItemData = async (version = 0): Promise<boolean> => {
+    requiredVersion = Math.max(requiredVersion, version);
     if (isLoadingPromise) return isLoadingPromise;
 
     isLoadingPromise = fetchItemData().finally(() => {
@@ -52,25 +37,45 @@ export const loadItemData = async (): Promise<boolean> => {
     return isLoadingPromise;
 };
 
-async function fetchItemData(): Promise<boolean> {
-    try {
-        const itemData = await apiGet<ApiItemListRes>("/api/items/all");
-        if (itemData.error) throw new Error(itemData.error);
+function setItemData(data: ApiItemListRes): void {
+    const catalog: Record<number, ApiItemEntry> = {};
+    for (const item of data.list) catalog[item.itemId] = item;
+    items = catalog;
+    loadedVersion = data.version;
+}
 
-        for (const item of itemData.list) {
-            itemStorage.items[item.itemId] = item;
+async function fetchItemData(): Promise<boolean> {
+    let cache: Cache | undefined;
+    try {
+        cache = await window.caches?.open("item-catalog");
+        const response = await cache?.match(itemUrl);
+        const cached: ApiItemListRes | undefined = await response?.json();
+        if (cached && Number.isFinite(cached.version) && cached.version >= requiredVersion) {
+            setItemData(cached);
+            return true;
         }
-        itemStorage.version = itemData.version;
-        wasLoaded = true;
+    } catch {
+        // A blocked or unreadable cache is a cache miss.
+    }
+
+    let itemData: ApiItemListRes;
+    try {
+        itemData = await apiGet<ApiItemListRes>(itemUrl);
+        if (itemData.error) throw new Error(itemData.error);
+        setItemData(itemData);
     } catch (error) {
         alert("Failed to load item data: " + (error instanceof Error ? error.message : String(error)));
         return false;
     }
 
     try {
-        window.localStorage.setItem("itemData", JSON.stringify(itemStorage));
+        const jsonResponse = Response.json(itemData);
+        const size = JSON.stringify(itemData).length;
+        await cache?.put(itemUrl, jsonResponse);
+        console.log(`Cached data for ${itemData.list.length} items (${Math.round((size / 1024) * 100) / 100} kB).`);
     } catch (error) {
-        console.warn("Could not cache item data in local storage.", error);
+        // Keep the in-memory catalog usable even when storage is full.
+        console.error(error);
     }
     return true;
 }
@@ -81,7 +86,7 @@ async function fetchItemData(): Promise<boolean> {
  * @returns
  */
 export const getItemData = (itemId: number): ApiItemEntry | undefined => {
-    return itemStorage.items[itemId];
+    return items[itemId];
 };
 
 /**
