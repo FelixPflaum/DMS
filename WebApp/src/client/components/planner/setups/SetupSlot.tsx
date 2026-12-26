@@ -13,6 +13,7 @@ type Props = {
     slot?: RaidSlot;
     slotName: string;
     absent: boolean;
+    missing: boolean;
     character?: RaidCharacter;
     editable: boolean;
     canEditSlots: boolean;
@@ -25,6 +26,7 @@ export default function SetupSlot({
     slot,
     slotName,
     absent,
+    missing,
     character,
     editable,
     canEditSlots,
@@ -35,13 +37,18 @@ export default function SetupSlot({
     const offspecs = character?.specs.filter((id) => id !== slot?.specId) ?? [];
     const canChangeSpec = canEditSlots && offspecs.length > 0;
     const label = slot ? (
-        <CharacterLabel name={slot.name} specId={slot.specId} offspecs={offspecs} owner={slot.mainName} />
+        <CharacterLabel
+            name={missing ? <s>{slot.name}</s> : slot.name}
+            specId={slot.specId}
+            offspecs={offspecs}
+            owner={slot.mainName}
+        />
     ) : (
         <span className={styles.emptySlot}>-</span>
     );
     return (
         <li
-            className={absent ? styles.absentSlot : undefined}
+            className={absent || missing ? styles.warningSlot : undefined}
             data-drop-target={hover === position ? true : undefined}
             onDragOver={position < BENCH_START ? (event) => dragOver(event, position) : undefined}
             onDrop={position < BENCH_START ? (event) => drop(event, position) : undefined}

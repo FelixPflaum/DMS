@@ -83,7 +83,7 @@
     font-weight: normal;
 }
 
-.setupAbsence {
+.rosterWarning {
     color: #ff8585;
 }
 
@@ -252,7 +252,7 @@
     white-space: pre-wrap;
 }
 
-.absentSlot {
+.warningSlot {
     background: #602831;
 }
 

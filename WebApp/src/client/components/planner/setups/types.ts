@@ -17,7 +17,11 @@ export type SpecTarget = { slot: RaidSlot; x: number; y: number };
 
 export type DragSource = PoolChoice | { slot: SlotEdit };
 
-type SetupView = PlannerActions & { channels: Map<string, string>; channelWarning: React.ReactNode };
+type SetupView = PlannerActions & {
+    channels: Map<string, string>;
+    channelWarning: React.ReactNode;
+    charactersById: ReadonlyMap<string, RaidCharacter>;
+};
 
 export type SetupListProps = SetupView & Pick<LivePlanner, "attendance" | "setups" | "defaultSetupTime">;
 

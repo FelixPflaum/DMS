@@ -5,13 +5,14 @@ import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/setups.module.css";
 
 import type { SetupListProps } from "./types";
-import { discordWarning, absenceWarning } from "./setupWarnings";
+import { discordWarning, rosterWarning } from "./setupWarnings";
 import NewSetupDialog from "./NewSetupDialog";
 
 export default function SetupList({
     channelWarning,
     setups,
     attendance,
+    charactersById,
     channels,
     defaultSetupTime,
     canManage,
@@ -36,7 +37,7 @@ export default function SetupList({
             {setups.length ? (
                 <ul className={styles.setupList}>
                     {setups.map((setup) => {
-                        const absence = absenceWarning(setup, attendance);
+                        const warning = rosterWarning(setup, attendance, charactersById);
                         const postWarning = discordWarning(setup);
                         return (
                             <li key={setup.id}>
@@ -46,9 +47,9 @@ export default function SetupList({
                                     </time>
                                     <strong>
                                         {setup.title}
-                                        {absence && (
-                                            <span className={styles.setupAbsence}>
-                                                <span aria-hidden="true">⚠︎</span> {absence}
+                                        {warning && (
+                                            <span className={styles.rosterWarning}>
+                                                <span aria-hidden="true">⚠︎</span> {warning}
                                             </span>
                                         )}
                                         {postWarning && (

@@ -49,7 +49,10 @@ export default function RaidSetups({
 
     if (selectedId && !selected) return <Navigate to="/raid-planner/setups" replace />;
 
-    const actions = { busy, mutate, canManage, channelWarning, channels, attendance };
+    const charactersById = new Map(
+        players.flatMap((player) => player.characters.map((character) => [character.id, character] as const))
+    );
+    const actions = { busy, mutate, canManage, channelWarning, channels, attendance, charactersById };
     if (!selected) return <SetupList {...actions} setups={setups} defaultSetupTime={defaultSetupTime} />;
     return (
         <SetupEditor

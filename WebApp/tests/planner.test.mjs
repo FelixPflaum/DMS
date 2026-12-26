@@ -43,7 +43,7 @@ const { resolveMember, memberLabel } = await loadModule("../src/client/component
 const { serverRoles, allowedMembers } = await loadModule("../src/server/discordBot/members.ts");
 const { postableChannels } = await loadModule("../src/server/discordBot/channels.ts");
 const { manageSetupPost, setupEmbed, SetupPostError } = await loadModule("../src/server/discordBot/setupPosts.ts");
-const { discordWarning } = await loadModule("../src/client/components/planner/setups/setupWarnings.ts");
+const { discordWarning, rosterWarning } = await loadModule("../src/client/components/planner/setups/setupWarnings.ts");
 const { syncSetupEmojis } = await loadModule("../src/server/discordBot/setupEmojis.ts");
 const { clearSlot, assignCharacter, moveCharacter, changeSpec } =
     await loadModule("../src/client/components/planner/setups/setupEdits.ts");
@@ -1086,6 +1086,23 @@ test("header edits leave historical slots and group counts untouched after roste
     assert.equal(calls.filter(({ sql }) => !sql.startsWith("SELECT")).length, 1);
     assert.ok(!calls.some(({ sql }) => /planner_days|planner_characters|planner_players/.test(sql)));
     assert.match(calls.at(-1).sql, /^UPDATE planner_setups SET title/);
+});
+
+test("missing characters warn only on unlocked setups, independently of attendance", () => {
+    const slot = { position: BENCH_START, playerId: 1, characterId: "old" };
+    const setup = { day: "2026-12-27", locked: false, slots: [slot] };
+    const locked = { ...setup, locked: true };
+    const characters = new Map();
+    const attendance = new Map();
+    assert.match(rosterWarning(setup, attendance, characters), /no longer on the roster/);
+    assert.equal(rosterWarning(locked, attendance, characters), "");
+
+    attendance.set(setup.day, new Map([[1, { status: "absent" }]]));
+    assert.match(rosterWarning(setup, attendance, characters), /absent players.*no longer on the roster/);
+    assert.equal(rosterWarning(locked, attendance, characters), "Setup has absent players.");
+
+    characters.set(slot.characterId, { name: "Renamed" });
+    assert.equal(rosterWarning(setup, new Map(), characters), "");
 });
 
 test("moving a deleted character preserves its snapshot and only increments the setup revision", async () => {

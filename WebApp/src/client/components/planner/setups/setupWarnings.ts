@@ -1,4 +1,4 @@
-import type { RaidSetup } from "@/shared/planner";
+import type { RaidCharacter, RaidSetup } from "@/shared/planner";
 
 import type { LivePlanner } from "../../../data/planner";
 
@@ -9,9 +9,18 @@ export function discordWarning(setup: RaidSetup, detailed = false): string {
     return warning;
 }
 
-export function absenceWarning(setup: RaidSetup, attendance: LivePlanner["attendance"]): string {
+export function rosterWarning(
+    setup: RaidSetup,
+    attendance: LivePlanner["attendance"],
+    charactersById: ReadonlyMap<string, RaidCharacter>
+): string {
+    const warnings = [];
     const day = attendance.get(setup.day);
-    if (!day) return "";
-    const absent = setup.slots.some(({ playerId }) => day.get(playerId)?.status === "absent");
-    return absent ? "Setup has absent players." : "";
+    if (day && setup.slots.some(({ playerId }) => day.get(playerId)?.status === "absent")) {
+        warnings.push("Setup has absent players.");
+    }
+    if (!setup.locked && setup.slots.some(({ characterId }) => !charactersById.has(characterId))) {
+        warnings.push("Setup contains characters no longer on the roster.");
+    }
+    return warnings.join(" ");
 }

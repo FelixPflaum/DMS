@@ -1,22 +1,22 @@
 import { useState } from "react";
 import { GROUP_SIZE, benchPositions, BENCH_START } from "@/shared/planner";
-import type { LivePlanner } from "../../../data/planner";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/setups.module.css";
 
-import type { SetupActions, SpecTarget } from "./types";
-import { absenceWarning } from "./setupWarnings";
+import type { EditorProps, SetupActions, SpecTarget } from "./types";
+import { rosterWarning } from "./setupWarnings";
 import { changeSpec } from "./setupEdits";
 import { useSetupDrag } from "./useSetupDrag";
 import SetupSlot from "./SetupSlot";
 import SpecMenu from "./SpecMenu";
 import CharacterPool from "./CharacterPool";
 
-type Props = SetupActions & Pick<LivePlanner, "players" | "attendance"> & { editingHeader: boolean };
+type Props = SetupActions & Pick<EditorProps, "players" | "attendance" | "charactersById"> & { editingHeader: boolean };
 
 export default function SetupGroups({
     setup,
     players,
+    charactersById,
     attendance,
     editingHeader,
     busy,
@@ -35,9 +35,6 @@ export default function SetupGroups({
             : `Group ${Math.floor(position / GROUP_SIZE) + 1}, slot ${(position % GROUP_SIZE) + 1}`;
     }
     const slotByPosition = new Map(slots.map((slot) => [slot.position, slot]));
-    const charactersById = new Map(
-        players.flatMap((player) => player.characters.map((character) => [character.id, character] as const))
-    );
     const menuSlot = specTarget && slotByPosition.get(specTarget.slot.position);
     const menuCharacter = menuSlot && charactersById.get(menuSlot.characterId);
     const emptyBench = bench.find((position) => !slotByPosition.has(position));
@@ -48,12 +45,14 @@ export default function SetupGroups({
             .filter((entry) => entry.status === "absent")
             .map((entry) => [entry.playerId, entry])
     );
-    const absence = absenceWarning(setup, attendance);
+    const warning = rosterWarning(setup, attendance, charactersById);
 
     const drag = useSetupDrag(setup.id, slotByPosition, canEditSlots, mutate);
     const { hover, dragOver, drop, pick, startDrag, saveSlots } = drag;
     function renderSlot(position: number): JSX.Element {
         const slot = slotByPosition.get(position);
+        const character = slot && charactersById.get(slot.characterId);
+        const missing = !!slot && !setup.locked && !character;
         return (
             <SetupSlot
                 key={position}
@@ -61,7 +60,8 @@ export default function SetupGroups({
                 slot={slot}
                 slotName={slotName(position)}
                 absent={!!slot && absent.has(slot.playerId)}
-                character={slot && charactersById.get(slot.characterId)}
+                missing={missing}
+                character={character}
                 editable={editable}
                 canEditSlots={canEditSlots}
                 setSpecTarget={setSpecTarget}
@@ -71,9 +71,9 @@ export default function SetupGroups({
     }
     return (
         <>
-            {absence && (
+            {warning && (
                 <p className={common.warning} role="status">
-                    {absence}
+                    {warning}
                 </p>
             )}
             <div className={styles.raidGroups}>

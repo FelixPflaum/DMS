@@ -18,6 +18,7 @@ export default function SetupEditor({
     channels,
     admin,
     players,
+    charactersById,
     attendance,
     canManage,
     busy,
@@ -60,7 +61,13 @@ export default function SetupEditor({
                 <div className={styles.setupOverview + " " + common.toolbar}>
                     <RoleCounts counts={counts} showTotal="In setup" />
                 </div>
-                <SetupGroups {...actions} players={players} attendance={attendance} editingHeader={!!header} />
+                <SetupGroups
+                    {...actions}
+                    players={players}
+                    charactersById={charactersById}
+                    attendance={attendance}
+                    editingHeader={!!header}
+                />
             </fieldset>
             {canManage && logOpen && <SetupLogDialog key={setup.id} setup={setup} close={() => setLogOpen(false)} />}
             {exporting && <ExportSetupDialog setup={setup} close={() => setExporting(false)} />}

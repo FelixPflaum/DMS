@@ -26,7 +26,7 @@ export function CharacterLabel({
     offspecs = [],
     owner,
 }: {
-    name: string;
+    name: ReactNode;
     specId: number;
     offspecs?: number[];
     owner?: string | null;
