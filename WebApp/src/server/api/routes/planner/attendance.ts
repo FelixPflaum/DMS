@@ -1,14 +1,7 @@
 import type express from "express";
-import { MAX_NOTE_LENGTH, attendanceStatuses } from "@/shared/planner";
-import type { AttendanceStatus } from "@/shared/planner";
-import {
-    addAttendanceDays,
-    deleteAttendanceDay,
-    getAttendance,
-    PlannerError,
-    saveAttendance,
-} from "@/server/database/tableFunctions/planner";
-import { isInteger, isDay, isText, isCharacterId } from "./validation";
+import { PlannerError } from "@/server/database/tableFunctions/planner/common";
+import { addAttendanceDays, deleteAttendanceDay, saveAttendance } from "@/server/database/tableFunctions/planner/attendance";
+import { isDay, parseAttendance } from "./validation";
 import { auditPlanner, auditAttendanceChange } from "./audit";
 import { write } from "./transaction";
 
@@ -27,35 +20,11 @@ export function registerAttendance(plannerRouter: express.Router): void {
         return { changes: { deletedDay: day } };
     });
 
-    write(
-        plannerRouter,
-        "/attendance/save",
-        async ({ conn, body: { day, playerId, status, characterId, note, revision }, nextRevision, user }) => {
-            if (
-                !isDay(day) ||
-                !isInteger(playerId, 1) ||
-                !isInteger(revision, 0, Number.MAX_SAFE_INTEGER) ||
-                !attendanceStatuses.some((value) => value === status) ||
-                !isText(note, MAX_NOTE_LENGTH) ||
-                (status === "attended" && !isCharacterId(characterId))
-            ) {
-                throw new PlannerError("Invalid attendance entry.");
-            }
-            const { previous, playerName } = await saveAttendance(
-                conn,
-                {
-                    day,
-                    playerId,
-                    status: status as AttendanceStatus,
-                    characterId: status === "attended" ? (characterId as string) : null,
-                    note: note.trim(),
-                    revision,
-                },
-                nextRevision
-            );
-            const attendance = await getAttendance(conn, day, playerId);
-            await auditAttendanceChange(conn, user, playerName, previous, attendance[0]);
-            return { changes: attendance.length ? { attendance } : { clearedCell: { day, playerId } } };
-        }
-    );
+    write(plannerRouter, "/attendance/save", async ({ conn, body, nextRevision, user }) => {
+        const entry = parseAttendance(body);
+        const { previous, saved, playerName } = await saveAttendance(conn, entry, nextRevision);
+        await auditAttendanceChange(conn, user, playerName, previous, saved);
+        const { day, playerId } = entry;
+        return { changes: saved ? { attendance: [saved] } : { clearedCell: { day, playerId } } };
+    });
 }

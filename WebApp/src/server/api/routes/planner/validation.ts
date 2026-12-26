@@ -1,21 +1,25 @@
 import {
-    GROUP_SIZE,
-    MAX_GROUPS,
-    MAX_CHARACTER_NAME_LENGTH,
-    MAX_SETUP_TITLE_LENGTH,
-    isDiscordPair,
     BENCH_START,
+    GROUP_SIZE,
+    MAX_CHARACTER_NAME_LENGTH,
+    MAX_GROUPS,
+    MAX_NOTE_LENGTH,
+    MAX_SETUP_TITLE_LENGTH,
     MAX_SLOT_POSITION,
+    attendanceStatuses,
+    isDiscordPair,
     specsById,
 } from "@/shared/planner";
-import type { RaidCharacter, SetupInput } from "@/shared/planner";
-import { PlannerError } from "@/server/database/tableFunctions/planner";
+import type { RaidCharacter, SetupInput, PlannerRequests, SlotEdit } from "@/shared/planner";
+import { PlannerError } from "@/server/database/tableFunctions/planner/common";
+
+export type Body = Record<string, unknown>;
 
 export function isInteger(value: unknown, min: number, max = 0xffffffff): value is number {
     return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 }
 
-export function isText(value: unknown, max: number): value is string {
+function isText(value: unknown, max: number): value is string {
     return typeof value === "string" && Array.from(value).length <= max;
 }
 
@@ -25,11 +29,11 @@ export function isDay(value: unknown): value is string {
     return Number.isFinite(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === value;
 }
 
-export function isSpecId(value: unknown): value is number {
-    return typeof value === "number" && specsById.has(value);
+function isAssignment(slot: SlotEdit["before"]): boolean {
+    return isCharacterId(slot?.characterId) && specsById.has(slot.specId);
 }
 
-export function isCharacterId(value: unknown): value is string {
+function isCharacterId(value: unknown): value is string {
     return typeof value === "string" && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(value);
 }
 
@@ -58,8 +62,8 @@ export function isTime(value: unknown): value is string {
     return typeof value === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
 }
 
-export function parseSetup(body: Partial<SetupInput>): SetupInput {
-    const { title, day, time, groupCount, slots, createAttendanceDay, discordChannel = null } = body;
+export function parseSetup(body: Body): SetupInput {
+    const { title, day, time, groupCount, slots, createAttendanceDay, discordChannel } = body;
     if (!isTime(time)) throw new PlannerError("Enter a valid setup time.");
     if (discordChannel !== null && !isDiscordPair(discordChannel)) throw new PlannerError("Invalid Discord channel.");
     if (
@@ -79,8 +83,7 @@ export function parseSetup(body: Partial<SetupInput>): SetupInput {
             !slot ||
             !isInteger(slot.position, 0, MAX_SLOT_POSITION) ||
             (slot.position >= groupCount * GROUP_SIZE && slot.position < BENCH_START) ||
-            !isCharacterId(slot.characterId) ||
-            !isSpecId(slot.specId) ||
+            !isAssignment(slot) ||
             positions.has(slot.position)
         )
             throw new PlannerError("Invalid raid slots.");
@@ -89,14 +92,92 @@ export function parseSetup(body: Partial<SetupInput>): SetupInput {
     return { title: title.trim(), day, time, groupCount, slots, createAttendanceDay, discordChannel };
 }
 
-export type Body = Record<string, unknown>;
-
-export function saveVersion(body: Body): { id: number | null; revision: number } {
-    if (body.id === null) return { id: null, revision: 0 };
+export function saveVersion(body: Body): { id: null; revision: 0 } | { id: number; revision: number } {
+    if (body.id === null && body.revision === 0) return { id: null, revision: 0 };
     return existingVersion(body);
 }
 
 export function existingVersion(body: Body): { id: number; revision: number } {
     if (!isInteger(body.id, 1) || !isInteger(body.revision, 1)) throw new PlannerError("Invalid record or revision.");
     return { id: body.id, revision: body.revision };
+}
+
+export function parseGroupChange(body: Body): PlannerRequests["/setup/groups"] {
+    const { id, previousGroupCount, groupCount, removed } = body;
+    if (
+        !isInteger(id, 1) ||
+        !isInteger(previousGroupCount, 1, MAX_GROUPS) ||
+        !isInteger(groupCount, 1, MAX_GROUPS) ||
+        !Array.isArray(removed) ||
+        removed.length > Math.max(0, previousGroupCount - groupCount) * GROUP_SIZE ||
+        removed.some(
+            (slot) =>
+                !isInteger(slot?.position, groupCount * GROUP_SIZE, previousGroupCount * GROUP_SIZE - 1) ||
+                !isAssignment(slot)
+        )
+    )
+        throw new PlannerError("Invalid raid group change.");
+    return { id, previousGroupCount, groupCount, removed };
+}
+
+export function parseSlotEdits(body: Body): PlannerRequests["/setup/slots"] {
+    const { id, edits } = body;
+    const validSlot = (slot: SlotEdit["before"]) => slot === null || isAssignment(slot);
+    if (
+        !isInteger(id, 1) ||
+        !Array.isArray(edits) ||
+        !isInteger(edits.length, 1, 2) ||
+        edits.some(
+            (edit) => !isInteger(edit?.position, 0, MAX_SLOT_POSITION) || !validSlot(edit.before) || !validSlot(edit.after)
+        ) ||
+        new Set(edits.map((edit) => edit.position)).size !== edits.length
+    )
+        throw new PlannerError("Invalid raid slot changes.");
+    return { id, edits };
+}
+
+export function parsePost(body: Body): PlannerRequests["/setup/post"] {
+    const { action } = body;
+    if (action !== "create" && action !== "update" && action !== "delete")
+        throw new PlannerError("Invalid Discord post request.");
+    return { ...existingVersion(body), action };
+}
+
+export function parseAttendance(body: Body): PlannerRequests["/attendance/save"] {
+    const { day, playerId, characterId, note, revision } = body;
+    const status = attendanceStatuses.find((value) => value === body.status);
+    if (
+        !isDay(day) ||
+        !isInteger(playerId, 1) ||
+        !isInteger(revision, 0, Number.MAX_SAFE_INTEGER) ||
+        !status ||
+        !isText(note, MAX_NOTE_LENGTH)
+    )
+        throw new PlannerError("Invalid attendance entry.");
+    const entry = { day, playerId, status, note: note.trim(), revision };
+    if (status !== "attended") return { ...entry, characterId: null };
+    if (!isCharacterId(characterId)) throw new PlannerError("Invalid attendance entry.");
+    return { ...entry, characterId };
+}
+
+export function parseRoster(body: Body): PlannerRequests["/roster/save"] {
+    const { discordId } = body;
+    if (
+        discordId !== undefined &&
+        discordId !== null &&
+        (typeof discordId !== "string" || !/^[1-9]\d{0,19}$/.test(discordId))
+    )
+        throw new PlannerError("Invalid Discord ID.");
+    if (!Array.isArray(body.characters) || !body.characters.length) throw new PlannerError("Add at least one character.");
+    const characters = body.characters.map(parseCharacter);
+    if (characters.filter((character) => character.main).length !== 1)
+        throw new PlannerError("Select exactly one main character.");
+    return { ...saveVersion(body), characters, discordId };
+}
+
+export function parseDiscordSelection(body: Body): PlannerRequests["/channels"] {
+    const { allowed, previous } = body;
+    if (typeof previous !== "string" || !Array.isArray(allowed) || !allowed.every(isDiscordPair))
+        throw new PlannerError("Invalid Discord selection.");
+    return { allowed: [...new Set(allowed)], previous };
 }

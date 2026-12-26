@@ -4,8 +4,11 @@ import { channelKey } from "@/shared/planner";
 import type { Discordbot } from "@/server/discordBot/Discordbot";
 import { getSetting } from "@/server/database/tableFunctions/settings";
 import { Logger } from "@/server/Logger";
-import { PlannerError } from "@/server/database/tableFunctions/planner";
-import type { PlannerMember } from "@/shared/planner";
+import { PlannerError } from "@/server/database/tableFunctions/planner/common";
+import { getConnection } from "@/server/database/database";
+import { getSetupDiscordIds, requireSetup } from "@/server/database/tableFunctions/planner/setups";
+import { SetupPostError, type SetupPostResult } from "@/server/discordBot/setupPosts";
+import type { PlannerMember, PlannerRequests, RaidSetup } from "@/shared/planner";
 import { send500, send500Db } from "../../util";
 
 const logger = new Logger("API Raid Planner");
@@ -33,7 +36,7 @@ export async function loadMembers(
     }
 }
 
-export async function isChannelAllowed(key: string, conn: PoolConnection): Promise<boolean> {
+async function isChannelAllowed(key: string, conn: PoolConnection): Promise<boolean> {
     const setting = await getSetting(channelSetting, conn);
     if (setting.isError) throw new Error("Could not read planner channels.");
     return setting.row?.svalue.split(",").includes(key) ?? false;
@@ -43,4 +46,39 @@ export async function checkPostChannel(req: Request, key: string, conn: PoolConn
     if (!(await isChannelAllowed(key, conn))) throw new PlannerError("This Discord channel is not allowed.");
     if (!availableChannels(req)?.some((channel) => channelKey(channel) === key))
         throw new PlannerError("The Discord bot cannot post in this channel.");
+}
+
+async function prepareSetupPost({ id, revision, action }: PlannerRequests["/setup/post"]): Promise<{
+    setup: RaidSetup;
+    allowed: boolean;
+    mentionDiscordIds: string[];
+}> {
+    const conn = await getConnection();
+    try {
+        const setup = await requireSetup(conn, id, revision);
+        if (!setup.discordChannel) throw new PlannerError("Select a Discord channel first.");
+        const allowed = action !== "delete" && (await isChannelAllowed(setup.discordChannel, conn));
+        const mentionDiscordIds = allowed ? await getSetupDiscordIds(conn, id) : [];
+        return { setup, allowed, mentionDiscordIds };
+    } finally {
+        conn.release();
+    }
+}
+
+export async function manageSetupPost(
+    req: Request,
+    input: PlannerRequests["/setup/post"]
+): Promise<{
+    setup: RaidSetup;
+    result: SetupPostResult;
+}> {
+    const { setup, allowed, mentionDiscordIds } = await prepareSetupPost(input);
+    const bot: Discordbot = req.app.locals.discordBot;
+    try {
+        const result = await bot.manageSetupPost(setup, input.action, allowed, mentionDiscordIds);
+        return { setup, result };
+    } catch (error) {
+        if (error instanceof SetupPostError) throw new PlannerError(error.message);
+        throw error;
+    }
 }

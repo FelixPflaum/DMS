@@ -3,39 +3,39 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import ts from "typescript";
 
+const modules = new Map();
 async function moduleUrl(path) {
-    const source = await readFile(new URL(path, import.meta.url), "utf8");
+    const url = new URL(path, import.meta.url);
+    if (modules.has(url.href)) return modules.get(url.href);
+    const source = await readFile(url, "utf8");
     const { outputText } = ts.transpileModule(source, {
         compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
     });
     let code = outputText;
-    if (code.includes("@/shared/planner")) code = code.replace("@/shared/planner", sharedUrl);
-    if (code.includes("@/shared/wow")) code = code.replace("@/shared/wow", wowUrl);
-    if (code.includes("@/server/database/tableFunctions/planner")) {
-        code = code.replace("@/server/database/tableFunctions/planner", await moduleUrl("../src/server/database/tableFunctions/planner.ts"));
+    for (const [, specifier] of outputText.matchAll(/from "((?:@\/|\.\/)[^"]+)"/g)) {
+        const dependency = specifier.startsWith("@/")
+            ? new URL("../src/" + specifier.slice(2) + ".ts", import.meta.url)
+            : new URL(specifier + ".ts", url);
+        code = code.replace(JSON.stringify(specifier), JSON.stringify(await moduleUrl(dependency)));
     }
-    return `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
+    const result = 'data:text/javascript;base64,' + Buffer.from(code).toString("base64");
+    modules.set(url.href, result);
+    return result;
 }
-const wowUrl = await moduleUrl("../src/shared/wow.ts");
-const sharedUrl = await moduleUrl("../src/shared/planner.ts");
-const { CharacterRole, characterSpecs } = await import(wowUrl);
-const { benchPositions, BENCH_START, characterRoles } = await import(sharedUrl);
+
 async function loadModule(path) {
     return import(await moduleUrl(path));
 }
+const { CharacterRole, characterSpecs } = await loadModule("../src/shared/wow.ts");
+const { benchPositions, BENCH_START, characterRoles } = await loadModule("../src/shared/planner.ts");
+const { parseCharacter, parseRoster, parseSetup, parseSlotEdits, parseGroupChange, parseAttendance, parsePost, parseDiscordSelection } =
+    await loadModule("../src/server/api/routes/planner/validation.ts");
+const { getDefaultSetupTime } = await loadModule("../src/server/database/tableFunctions/planner/index.ts");
+const { saveRaidPlayer } = await loadModule("../src/server/database/tableFunctions/planner/roster.ts");
+const { addAttendanceDays, saveAttendance } = await loadModule("../src/server/database/tableFunctions/planner/attendance.ts");
 const {
-    addAttendanceDays,
-    deleteSetup,
-    editSetupGroups,
-    editSetupSlots,
-    getDefaultSetupTime,
-    recordSetupAttendance,
-    saveAttendance,
-    saveDiscordPost,
-    saveRaidPlayer,
-    saveSetup,
-    unlockSetup,
-} = await loadModule("../src/server/database/tableFunctions/planner.ts");
+    deleteSetup, editSetupGroups, editSetupSlots, recordSetupAttendance, requireSetup, saveDiscordPost, saveSetup, unlockSetup,
+} = await loadModule("../src/server/database/tableFunctions/planner/setups.ts");
 const { indexPlanner, applyPlannerUpdate } = await loadModule("../src/client/data/planner.ts");
 const { attendanceRows, sortRows, cellLabel } = await loadModule("../src/client/components/planner/attendance/attendanceRows.ts");
 const { setupSheetText } = await loadModule("../src/client/components/planner/setups/setupExport.ts");
@@ -227,6 +227,7 @@ function fixture(options = {}) {
                     return [[{ ...setup, ...options.setup, locked: options.locked ?? 0 }]];
                 if (sql.includes("FROM planner_players"))
                     return [options.players ?? (options.rosterDeleted ? [] : [{ id: 2, revision: 1 }])];
+                if (sql.includes("JOIN planner_slots")) return [options.rosterDeleted ? [] : [{ playerId: 2, name: "Rook" }]];
                 if (sql.includes("FROM planner_characters WHERE id = ? AND player_id = ?"))
                     return [options.characters.filter((row) => row.id === params[0] && row.playerId === params[1])];
                 if (sql.includes("FROM planner_characters"))
@@ -242,6 +243,59 @@ function fixture(options = {}) {
         },
     };
 }
+
+test("setup requests validate slot edits, removed groups, channels and post actions", () => {
+    const assignment = { characterId: "12345678-1234-1234-1234-123456789abc", specId: 163 };
+    const edit = { position: 0, before: null, after: assignment };
+    const change = { id: 1, previousGroupCount: 2, groupCount: 1, removed: [{ position: 5, ...assignment }] };
+    assert.deepEqual(parseGroupChange(change), change);
+    assert.throws(() => parseGroupChange({ ...change, removed: [{ position: 4, ...assignment }] }), /group change/);
+    assert.deepEqual(parseSlotEdits({ id: 1, edits: [edit] }).edits, [edit]);
+    assert.throws(() => parseSlotEdits({ id: 1, edits: [edit, edit] }), /slot changes/);
+    assert.throws(() => parseSlotEdits({ id: 1, edits: [{ ...edit, after: undefined }] }), /slot changes/);
+    assert.throws(() => parsePost({ id: 1, revision: 1, action: "replace" }), /post request/);
+    assert.throws(() => parseSetup({ ...setup, discordChannel: undefined, slots: [], createAttendanceDay: false }), /channel/);
+    assert.throws(() => parseDiscordSelection({ allowed: [] }), /Discord selection/);
+});
+
+test("attendance and roster requests enforce revisions and normalize input", () => {
+    const entry = { day: setup.day, playerId: 2, status: "absent", revision: 0, note: "  away  " };
+    assert.deepEqual(parseAttendance(entry), { ...entry, note: "away", characterId: null });
+    assert.throws(() => parseAttendance({ ...entry, status: "attended" }), /attendance entry/);
+    assert.throws(() => parseAttendance({ ...entry, revision: -1 }), /attendance entry/);
+    const main = { name: "Rook", id: "", specs: [163], classId: 1, main: true };
+    const body = { id: null, revision: 0, characters: [main] };
+    assert.equal(parseRoster(body).discordId, undefined);
+    assert.throws(() => parseRoster({ ...body, revision: 1 }), /revision/);
+    assert.throws(() => parseRoster({ ...body, characters: [main, main] }), /one main/);
+    assert.throws(() => parseRoster({ ...body, discordId: 123 }), /Discord ID/);
+});
+
+test("omitting the Discord link preserves the previous ID and audit record", async () => {
+    const player = { id: 2, revision: 1, discordId: "1234567890123456789" };
+    const { conn, calls } = fixture({ players: [player] });
+    const main = { name: "Renamed", id: slot.characterId, specs: [163], classId: 1, main: true };
+    const { previous } = await saveRaidPlayer(conn, 2, 1, [main]);
+    assert.equal(previous.characters[0].name, "Rook");
+    assert.deepEqual(calls.find(({ sql }) => sql.startsWith("UPDATE planner_players")).params, [player.discordId, 2]);
+});
+
+test("recording a setup returns the locked setup and changed cells with their existing notes", async () => {
+    const before = { day: setup.day, playerId: 2, note: "Late", revision: 5, status: "absent" };
+    const { conn, calls } = fixture({ days: [{ day: setup.day }], attendance: [before, { ...before, playerId: 3 }] });
+    const result = await recordSetupAttendance(conn, setup.id, setup.revision, 7);
+    assert.equal(result.setup.locked, true);
+    assert.equal(result.setup.revision, 2);
+    assert.equal(result.previous.get(2), before);
+    assert.deepEqual(result.addedDays, []);
+    assert.deepEqual(result.attendance, [
+        { ...before, status: "attended", characterId: slot.characterId, characterName: slot.name, revision: 7 },
+    ]);
+    assert.equal(calls.filter(({ sql }) => sql.includes("FROM planner_attendance")).length, 1);
+    assert.ok(!calls.some(({ sql }) => sql.includes("FROM planner_players")));
+    await assert.rejects(requireSetup(conn, setup.id, 9), /setup changed/);
+    await assert.rejects(recordSetupAttendance(fixture({ rosterDeleted: true }).conn, 1, 1, 7), /deleted/);
+});
 
 test("startup sync uses only named spec icons and reuses matching application emojis", async () => {
     const existing = new Map([["0", { id: "0", name: "rp1_old" }]]);
@@ -475,13 +529,18 @@ test("setup saves persist channels and cannot orphan an existing Discord post", 
     const raid = { ...setup, discordChannel: "111:222", slots: [], createAttendanceDay: false };
     const { conn, calls } = fixture({ setup: { ...raid, discordPostId: "333" }, slots: [] });
     await assert.rejects(deleteSetup(conn, 1, 1), /Delete the Discord post/);
-    await assert.rejects(saveSetup(conn, 1, 1, { ...raid, discordChannel: null }), /Delete the Discord post/);
-    await saveSetup(conn, 1, 1, { ...raid, time: "00:00" });
+    await assert.rejects(saveSetup(conn, await requireSetup(conn, 1, 1), { ...raid, discordChannel: null }), /Delete the Discord post/);
+    const { setup: updated } = await saveSetup(conn, await requireSetup(conn, 1, 1), { ...raid, time: "00:00" });
+    assert.equal(updated.time, "00:00");
+    assert.equal(updated.discordPostId, "333");
+    assert.equal(updated.revision, 2);
+    assert.equal(updated.locked, false);
+    assert.ok(!("createAttendanceDay" in updated));
     const update = calls.find(({ sql }) => sql.startsWith("UPDATE planner_setups"));
     assert.equal(update.params[2], "00:00");
     assert.ok(update.params.includes("111:222"));
     assert.doesNotMatch(update.sql, /discord_post_id/);
-    await saveSetup(conn, null, 0, raid);
+    await saveSetup(conn, undefined, raid);
     assert.equal(calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_setups")).params[2], "19:45");
     assert.ok(calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_setups")).params.includes("111:222"));
 });
@@ -507,7 +566,9 @@ test("roster names are unique across mains and alts on create and edit, ignoring
         /already in the roster/
     );
     assert.ok(calls.every(({ sql }) => sql.startsWith("SELECT")));
-    assert.equal(await saveRaidPlayer(conn, 3, 1, [other]), 3);
+    const { playerId, previous } = await saveRaidPlayer(conn, 3, 1, [other]);
+    assert.equal(playerId, 3);
+    assert.deepEqual(previous.characters, [other]);
 });
 
 test("roster edits store Discord IDs as strings and support unlinking", async () => {
@@ -532,7 +593,8 @@ test("editing attendance notes preserves the recorded name after a character ren
     const renamed = { id: "old", playerId: 2, name: "Newname", isMain: 0 };
     for (const characters of [[main, renamed], [main]]) {
         const { conn, calls } = fixture({ characters, attendance: [{ ...entry, characterName: "Oldname" }] });
-        await saveAttendance(conn, { ...entry, note: "Updated" }, 6);
+        const { saved } = await saveAttendance(conn, { ...entry, note: "Updated" }, 6);
+        assert.deepEqual(saved, { ...entry, note: "Updated", characterName: "Oldname", revision: 6 });
         const write = calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_attendance"));
         assert.deepEqual(write.params.slice(7), ["attended", "old", "Oldname", "Updated", 6]);
     }
@@ -716,7 +778,6 @@ test("replacing a main with an alt on the bench clears the old slot in the same 
 });
 
 test("character input requires distinct spec IDs belonging to the selected class", async () => {
-    const { parseCharacter } = await loadModule("../src/server/api/routes/planner/validation.ts");
     const character = { id: "", name: "Rook", classId: 1, main: true };
     for (const specs of [undefined, [], [163, 163], [163, 201], [999], ["163"]]) {
         assert.throws(() => parseCharacter({ ...character, specs }), /main spec/);
@@ -861,7 +922,7 @@ test("a conflicting move, removed group or locked setup rejects the entire edit"
 
 test("editing a date or title keeps the slot snapshot after roster deletion", async () => {
     const { conn, calls } = fixture({ rosterDeleted: true });
-    await saveSetup(conn, setup.id, setup.revision, {
+    await saveSetup(conn, await requireSetup(conn, setup.id, setup.revision), {
         ...setup,
         title: "Updated title",
         createAttendanceDay: false,
@@ -967,7 +1028,7 @@ test("two characters from the same player cannot occupy slots in one setup", asy
     ];
     const { conn, calls } = fixture({ characters });
     await assert.rejects(
-        saveSetup(conn, setup.id, setup.revision, {
+        saveSetup(conn, await requireSetup(conn, setup.id, setup.revision), {
             ...setup,
             createAttendanceDay: true,
             slots: [

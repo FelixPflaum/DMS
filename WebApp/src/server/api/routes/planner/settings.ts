@@ -1,13 +1,14 @@
 import type express from "express";
 import { AccPermissions } from "@/shared/permissions";
-import { isDiscordPair, channelKey, roleKey } from "@/shared/planner";
+import { channelKey, roleKey } from "@/shared/planner";
 import type { PlannerChannelsResponse, PlannerRolesResponse, PlannerMembersResponse } from "@/shared/planner";
 import type { Discordbot } from "@/server/discordBot/Discordbot";
 import { getSetting, setSetting } from "@/server/database/tableFunctions/settings";
-import { getDefaultSetupTime, setupTimeSetting, PlannerError } from "@/server/database/tableFunctions/planner";
+import { PlannerError } from "@/server/database/tableFunctions/planner/common";
+import { getDefaultSetupTime, setupTimeSetting } from "@/server/database/tableFunctions/planner";
 import { getAuthFromRequest } from "../../auth";
 import { checkAuth, send500Db, sendApiResponse } from "../../util";
-import { isTime } from "./validation";
+import { isTime, parseDiscordSelection } from "./validation";
 import { auditPlanner } from "./audit";
 import { write } from "./transaction";
 import { availableChannels, loadMembers, roleSetting, channelSetting } from "./discord";
@@ -69,13 +70,12 @@ export function registerSettings(plannerRouter: express.Router): void {
         write(
             plannerRouter,
             `/${kind}`,
-            async ({ conn, body: { allowed, previous }, user, req }) => {
-                if (!Array.isArray(allowed) || !allowed.every(isDiscordPair))
-                    throw new PlannerError("Invalid Discord selection.");
+            async ({ conn, body, user, req }) => {
+                const { allowed, previous } = parseDiscordSelection(body);
                 const setting = await getSetting(key, conn);
                 if (setting.isError) throw new Error(`Could not read planner ${kind}.`);
                 const current = setting.row?.svalue ?? "";
-                if (previous !== undefined && previous !== current)
+                if (previous !== current)
                     throw new PlannerError(`Another admin changed the ${kind}. Refresh and try again.`);
                 const bot: Discordbot = req.app.locals.discordBot;
                 const available =
@@ -83,10 +83,10 @@ export function registerSettings(plannerRouter: express.Router): void {
                 const permitted = new Set([...current.split(","), ...(available ?? [])]);
                 if (allowed.some((item) => !permitted.has(item)))
                     throw new PlannerError(`Selected Discord ${kind} unavailable. Refresh and try again.`);
-                const value = [...new Set(allowed)].join(",");
+                const value = allowed.join(",");
                 if (value.length > 65535) throw new PlannerError(`Too many Discord ${kind}.`);
                 if ((await setSetting(key, value, conn)).isError) throw new Error(`Could not save planner ${kind}.`);
-                await auditPlanner(conn, user, `Updated planner ${kind}`, `Allowed ${kind}: ${new Set(allowed).size}`);
+                await auditPlanner(conn, user, `Updated planner ${kind}`, `Allowed ${kind}: ${allowed.length}`);
                 return { changes: kind === "channels" ? { channelsChanged: true } : { rolesChanged: true } };
             },
             "admin"

@@ -1,32 +1,24 @@
 import type express from "express";
 import { getSetting } from "@/server/database/tableFunctions/settings";
-import { deleteRaidPlayer, getPlayers, PlannerError, saveRaidPlayer } from "@/server/database/tableFunctions/planner";
-import { getAuthFromRequest } from "../../auth";
-import { checkAuth, send400 } from "../../util";
-import { type Body, saveVersion, existingVersion, parseCharacter } from "./validation";
+import { PlannerError } from "@/server/database/tableFunctions/planner/common";
+import { deleteRaidPlayer, getPlayers, saveRaidPlayer } from "@/server/database/tableFunctions/planner/roster";
+import { existingVersion, parseRoster } from "./validation";
 import { auditPlanner, describePlayer } from "./audit";
-import { manage, writePlannerTransaction, write } from "./transaction";
+import { registerMutation, writePlannerTransaction, write } from "./transaction";
 import { loadMembers, roleSetting } from "./discord";
 
 export function registerRoster(plannerRouter: express.Router): void {
-    plannerRouter.post("/roster/save", async (req, res) => {
-        const auth = await getAuthFromRequest(req);
-        if (!checkAuth(res, auth, manage)) return;
-        const body = req.body as Body;
-        if (!body || typeof body !== "object" || Array.isArray(body)) return send400(res, "Invalid roster request.");
-        const { discordId } = body;
+    registerMutation(plannerRouter, "/roster/save", async ({ req, body, user }, res) => {
+        const { id, revision, characters, discordId } = parseRoster(body);
         // Omitted on unchanged links. Keep Discord requests outside the planner write lock.
         let verifiedRoles: string | undefined;
         if (discordId !== undefined && discordId !== null) {
-            if (typeof discordId !== "string" || !/^[1-9]\d{0,19}$/.test(discordId))
-                return send400(res, "Invalid Discord ID.");
             const data = await loadMembers(req, res);
             if (!data) return;
             if (!data.members.some((member) => member.id === discordId))
-                return send400(res, "Select an allowed Discord member. Reload the planner to refresh members.");
+                throw new PlannerError("Select an allowed Discord member. Reload the planner to refresh members.");
             verifiedRoles = data.allowed;
         }
-        const user = auth.user;
         await writePlannerTransaction(res, async ({ conn }) => {
             if (verifiedRoles !== undefined) {
                 const setting = await getSetting(roleSetting, conn);
@@ -34,20 +26,7 @@ export function registerRoster(plannerRouter: express.Router): void {
                 if (verifiedRoles !== (setting.row?.svalue ?? ""))
                     throw new PlannerError("Discord roles changed. Reload the planner and try again.");
             }
-            const { id, revision } = saveVersion(body);
-            if (!Array.isArray(body.characters) || !body.characters.length)
-                throw new PlannerError("Add at least one character.");
-            const characters = body.characters.map(parseCharacter);
-            if (characters.filter((character) => character.main).length !== 1)
-                throw new PlannerError("Select exactly one main character.");
-            const [previous] = id === null ? [] : await getPlayers(conn, id);
-            const playerId = await saveRaidPlayer(
-                conn,
-                id,
-                revision,
-                characters,
-                discordId === undefined ? (previous?.discordId ?? null) : discordId
-            );
+            const { playerId, previous } = await saveRaidPlayer(conn, id, revision, characters, discordId);
             const [player] = await getPlayers(conn, playerId);
             const details = describePlayer(player);
             if (previous) {
