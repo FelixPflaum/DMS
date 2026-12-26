@@ -1,11 +1,9 @@
 import type { CharacterRole } from "@/shared/wow";
-import { mainCharacter, ROLE_ORDER, specRole } from "@/shared/planner";
+import { mainCharacter, specRole } from "@/shared/planner";
 import { useState } from "react";
 import type { RaidPlayer } from "@/shared/planner";
-import { RoleIcon } from "../PlannerControls";
-import { roleLabels } from "../formatting";
+import { RoleCounts } from "../PlannerControls";
 import common from "@/client/styles/planner/planner.module.css";
-import styles from "@/client/styles/planner/roster.module.css";
 import { AccPermissions } from "@/shared/permissions";
 import { useAuthContext } from "../../../AuthProvider";
 import { usePlannerDiscord } from "../usePlannerDiscord";
@@ -38,13 +36,8 @@ export default function Roster({ rolesRevision, ...props }: Props): JSX.Element 
                     </button>
                 )}
             </div>
-            <div className={styles.rosterOverview}>
-                <strong>Players: {players.length}</strong>
-                {ROLE_ORDER.map((role) => (
-                    <span key={role}>
-                        <RoleIcon role={role} /> {roleLabels[role]}: {counts.get(role) ?? 0}
-                    </span>
-                ))}
+            <div className={common.toolbar}>
+                <RoleCounts counts={counts} showTotal="Players" />
             </div>
             {canManage && directory.error && (
                 <p role="alert" className={common.warning}>

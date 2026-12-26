@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { DiscordPostAction } from "@/shared/planner";
+import { specRole, type DiscordPostAction } from "@/shared/planner";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/setups.module.css";
 
@@ -8,6 +8,8 @@ import SetupToolbar from "./SetupToolbar";
 import SetupHeader from "./SetupHeader";
 import SetupGroups from "./SetupGroups";
 import ExportSetupDialog from "./ExportSetupDialog";
+import { RoleCounts } from "../PlannerControls";
+import type { CharacterRole } from "@/shared/wow";
 
 export default function SetupEditor({
     channelWarning,
@@ -30,6 +32,12 @@ export default function SetupEditor({
         return mutate("/setup/post", { id: setup.id, revision: setup.revision, action });
     }
 
+    const counts = new Map<CharacterRole, number>();
+    for (const slot of setup.slots) {
+        const role = specRole(slot.specId);
+        counts.set(role, (counts.get(role) ?? 0) + 1);
+    }
+
     const actions = { setup, canManage, busy, mutate };
     return (
         <section className={styles.setupEditor}>
@@ -46,6 +54,9 @@ export default function SetupEditor({
                     post={post}
                     onExport={() => setExporting(true)}
                 />
+                <div className={styles.setupOverview + " " + common.toolbar}>
+                    <RoleCounts counts={counts} showTotal="In setup" />
+                </div>
                 <SetupGroups {...actions} players={players} attendance={attendance} editingHeader={!!header} />
             </fieldset>
             {exporting && <ExportSetupDialog setup={setup} close={() => setExporting(false)} />}

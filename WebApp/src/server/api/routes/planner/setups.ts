@@ -66,7 +66,10 @@ export function registerSetups(plannerRouter: express.Router): void {
         const { id, revision } = existingVersion(body);
         const { notice, deletedDay } = await deleteSetup(conn, id, revision);
         if (deletedDay) await auditPlanner(conn, user, "Deleted attendance day", `${deletedDay} | Raid setup #${id}`);
-        return { notice, changes: { deletedSetup: id, deletedDay } };
+        return {
+            notice: notice ? { type: "info", message: notice } : undefined,
+            changes: { deletedSetup: id, deletedDay },
+        };
     });
 
     write(plannerRouter, "/setup/attend", async ({ conn, body, nextRevision, user }) => {

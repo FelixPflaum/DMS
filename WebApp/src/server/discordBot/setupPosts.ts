@@ -1,6 +1,6 @@
 import type { APIEmbed, APIEmbedField, Client } from "discord.js";
 import { BENCH_START, GROUP_SIZE, getSpec } from "@/shared/planner";
-import type { DiscordPostAction, RaidSetup, RaidSlot } from "@/shared/planner";
+import type { DiscordPostAction, PlannerNotice, RaidSetup, RaidSlot } from "@/shared/planner";
 import type { SetupEmojis } from "./setupEmojis";
 
 export class SetupPostError extends Error {}
@@ -52,7 +52,7 @@ export function setupEmbed(setup: RaidSetup, icons: SetupEmojis): APIEmbed {
     return { title, description, fields };
 }
 
-export type SetupPostResult = Pick<RaidSetup, "discordChannel" | "discordPostId"> & { notice: string };
+export type SetupPostResult = Pick<RaidSetup, "discordChannel" | "discordPostId"> & { notice: PlannerNotice };
 
 export async function manageSetupPost(
     client: Client,
@@ -68,10 +68,13 @@ export async function manageSetupPost(
     if (action === "create" && postId) throw new SetupPostError("This setup already has a Discord post.");
     if (action !== "create" && !postId) throw new SetupPostError("This setup has no Discord post.");
 
-    const missingChannel = {
+    const missingChannel: SetupPostResult = {
         discordChannel: action === "delete" ? discordChannel : null,
         discordPostId: null,
-        notice: action === "delete" ? "Discord post link removed." : "Discord channel not found. Channel selection cleared.",
+        notice:
+            action === "delete"
+                ? { type: "info", message: "Discord post link removed." }
+                : { type: "warning", message: "Discord channel not found. Channel selection cleared." },
     };
     const [serverId, channelId] = discordChannel.split(":");
     const guild = client.guilds.cache.get(serverId);
@@ -87,7 +90,7 @@ export async function manageSetupPost(
         }
         if (action === "delete") {
             await channel.messages.delete(postId!);
-            return { discordChannel, discordPostId: null, notice: "Discord post deleted." };
+            return { discordChannel, discordPostId: null, notice: { type: "success", message: "Discord post deleted." } };
         }
         const icons = await preparePost();
         const embeds = [setupEmbed(setup, icons)];
@@ -102,16 +105,24 @@ export async function manageSetupPost(
                 nonce: `rs:${setup.id}:${setup.revision}`,
                 enforceNonce: true,
             });
-            return { discordChannel, discordPostId: sent.id, notice: "Setup posted to Discord." };
+            return {
+                discordChannel,
+                discordPostId: sent.id,
+                notice: { type: "success", message: "Setup posted to Discord." },
+            };
         }
         await channel.messages.edit(postId!, { embeds, content: content || null, allowedMentions: { parse: [] } });
-        return { discordChannel, discordPostId: postId, notice: "Discord post updated." };
+        return { discordChannel, discordPostId: postId, notice: { type: "success", message: "Discord post updated." } };
     } catch (error) {
         if (error instanceof SetupPostError) throw error;
         const code = error instanceof Error && "code" in error ? error.code : undefined;
         if (code === 10003 || code === 10004) return missingChannel; // Unknown channel or guild
         if ((code === 10008 && action !== "create") || (action === "delete" && (code === 50001 || code === 50013))) {
-            return { discordChannel, discordPostId: null, notice: "Discord post unavailable. Post link removed." };
+            return {
+                discordChannel,
+                discordPostId: null,
+                notice: { type: "warning", message: "Discord post unavailable. Post link removed." },
+            };
         }
         throw new SetupPostError("Discord could not complete the request. Check the channel and bot permissions.");
     }

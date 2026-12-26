@@ -25,7 +25,7 @@ export default function RaidPlannerPage(): JSX.Element {
     const editor = useMatch("/raid-planner/setup/:id");
     const setupId = editor ? Number(editor.params.id) : undefined;
     const section = editor ? "setups" : path;
-    const { data, status, mutate, busy, error, notice, clearMessages } = usePlanner(canView);
+    const { data, status, mutate, busy, error, clearError } = usePlanner(canView);
 
     if (!canView) return <p>You do not have permission to view the raid planner.</p>;
     if (!sections.some((tab) => tab.path === section) || (editor && !/^[1-9]\d*$/.test(editor.params.id ?? "")))
@@ -46,7 +46,7 @@ export default function RaidPlannerPage(): JSX.Element {
                             aria-current={section === path ? "page" : undefined}
                             onClick={() => {
                                 if (section !== path || editor) navigate(`/raid-planner/${path}`);
-                                clearMessages();
+                                clearError();
                             }}
                         >
                             {name}
@@ -59,7 +59,6 @@ export default function RaidPlannerPage(): JSX.Element {
                     {error}
                 </p>
             )}
-            {notice && <p role="status">{notice}</p>}
             {status && <p role="status">{status}</p>}
             {!data && !error && !status && <p role="status">Loading raid planner…</p>}
             {data && section === "setups" && (

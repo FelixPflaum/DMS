@@ -1,6 +1,7 @@
 .toasterArea {
     display: inline-block;
     position: fixed;
+    z-index: 20;
     right: 2em;
     top: 4em;
 }
@@ -26,6 +27,9 @@
 }
 .toasterTypeSuccess {
     border-color: #5fc13c;
+}
+.toasterTypeWarning {
+    border-color: #efb341;
 }
 .toasterTypeError {
     border-color: #fb3434;

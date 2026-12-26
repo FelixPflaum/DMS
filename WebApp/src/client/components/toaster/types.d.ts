@@ -1,4 +1,4 @@
-type ToastType = "info" | "error" | "success";
+type ToastType = "info" | "warning" | "error" | "success";
 
 type ToastData = {
     id: number;

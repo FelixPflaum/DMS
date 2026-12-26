@@ -267,3 +267,9 @@
         grid-template-columns: 1fr;
     }
 }
+
+.setupOverview {
+    padding: 0.5em 0.75em;
+    border-radius: 0.35rem;
+    border: 1px solid var(--planner-line);
+}

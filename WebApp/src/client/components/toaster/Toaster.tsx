@@ -5,6 +5,7 @@ import Toast from "./Toast";
 const durations: Record<ToastType, number> = {
     info: 7000,
     success: 7000,
+    warning: 11111,
     error: 11111,
 };
 
@@ -52,7 +53,9 @@ const Toaster = ({ children }: { children: JSX.Element[] | JSX.Element }): JSX.E
     return (
         <ToasterContext.Provider value={{ addToast }}>
             {children}
-            <div className={styles.toasterArea}>{toastElems}</div>
+            <div className={styles.toasterArea} role="status">
+                {toastElems}
+            </div>
         </ToasterContext.Provider>
     );
 };

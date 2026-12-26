@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
-import { getSpec } from "@/shared/planner";
+import { getSpec, ROLE_ORDER } from "@/shared/planner";
 import { roleLabels } from "./formatting";
 import type { CharacterRole, CharacterSpec } from "@/shared/wow";
 import common from "@/client/styles/planner/planner.module.css";
@@ -13,11 +13,7 @@ export function ClassIcon({ name }: { name: string }): JSX.Element {
 
 export function RoleIcon({ role }: { role: CharacterRole }): JSX.Element {
     const label = roleLabels[role];
-    return (
-        <span className={common.roleIcons}>
-            <img key={role} src={`/img/roleicons/role_${role}.png`} alt={label} title={label} />
-        </span>
-    );
+    return <img className={common.roleIcon} src={`/img/roleicons/role_${role}.png`} alt={label} title={label} />;
 }
 
 export function SpecIcon({ spec: { specId, name } }: { spec: CharacterSpec }): JSX.Element {
@@ -84,5 +80,26 @@ export function PlannerDialog({
             <h2>{title}</h2>
             {children}
         </dialog>
+    );
+}
+
+export function RoleCounts({ counts, showTotal }: { counts: Map<CharacterRole, number>; showTotal?: string }): JSX.Element {
+    let total = 0;
+    if (showTotal) {
+        for (const c of counts.values()) total += c;
+    }
+    return (
+        <div className={common.roleCount}>
+            {showTotal && (
+                <strong>
+                    {showTotal}: {total}
+                </strong>
+            )}
+            {ROLE_ORDER.map((role) => (
+                <span className={common.roleCountIcon} key={role}>
+                    <RoleIcon role={role} /> {counts.get(role) ?? 0}
+                </span>
+            ))}
+        </div>
     );
 }

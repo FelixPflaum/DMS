@@ -169,7 +169,8 @@ type PlannerChanges = {
     deletedSetup?: number;
 };
 export type PlannerUpdate = { revision: number; changes: PlannerChanges };
-export type PlannerResult = ApiResponse & PlannerUpdate & { notice?: string };
+export type PlannerNotice = { type: "success" | "info" | "warning"; message: string };
+export type PlannerResult = ApiResponse & PlannerUpdate & { notice?: PlannerNotice };
 
 type ExistingRecord = { id: number; revision: number };
 type SavedRecord = ExistingRecord | { id: null; revision: 0 };

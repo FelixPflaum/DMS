@@ -24,7 +24,10 @@ export function registerSettings(plannerRouter: express.Router): void {
             if ((await setSetting(setupTimeSetting, time, conn)).isError)
                 throw new Error("Could not save default setup time.");
             await auditPlanner(conn, user, "Changed default raid setup time", `${previous} -> ${time}`);
-            return { changes: { defaultSetupTime: time }, notice: "Default setup time saved." };
+            return {
+                changes: { defaultSetupTime: time },
+                notice: { type: "success", message: "Default setup time saved." },
+            };
         },
         "admin"
     );

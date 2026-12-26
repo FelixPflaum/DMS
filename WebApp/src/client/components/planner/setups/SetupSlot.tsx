@@ -57,8 +57,8 @@ export default function SetupSlot({
                             : "Drag to move or double-click to remove"
                     }
                     onContextMenu={(event) => {
-                        if (!canChangeSpec) return;
                         event.preventDefault();
+                        if (!canChangeSpec) return;
                         setSpecTarget({ slot, x: event.clientX, y: event.clientY });
                     }}
                     aria-label={slotName + ", " + slot.name}

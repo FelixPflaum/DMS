@@ -443,7 +443,9 @@ test("Discord posts refresh linked player mentions on edits and only allow pings
     await assert.rejects(manageSetupPost(client, raid, "update", async () => icons), /no Discord post/);
 
     const updatedUsers = [users[1], "345678901234567890"];
-    assert.equal((await manageSetupPost(client, posted, "update", async () => icons, updatedUsers)).discordPostId, id);
+    const updated = await manageSetupPost(client, posted, "update", async () => icons, updatedUsers);
+    assert.equal(updated.discordPostId, id);
+    assert.deepEqual(updated.notice, { type: "success", message: "Discord post updated." });
     assert.deepEqual(calls[1], {
         id,
         message: {
@@ -480,8 +482,9 @@ test("missing Discord destinations and messages clear the correct saved fields",
     const client = { isReady: () => true, guilds: { cache: guilds } };
     const raid = { ...setup, discordChannel: "111:222", slots: [] };
     const posted = { ...raid, discordPostId: "333", discordPostRevision: 1 };
-    async function run(current, action, expectedChannel) {
+    async function run(current, action, expectedChannel, noticeType = "warning") {
         const result = await manageSetupPost(client, current, action, async () => icons);
+        assert.equal(result.notice.type, noticeType);
         const { conn, calls } = fixture();
         const saved = await saveDiscordPost(conn, current, result);
         assert.deepEqual(calls[0].params, [expectedChannel, null, null, 2, setup.id, 1]);
@@ -493,11 +496,11 @@ test("missing Discord destinations and messages clear the correct saved fields",
     await run(posted, "update", raid.discordChannel);
     await run(posted, "delete", raid.discordChannel);
     guild.channels.fetch = fail(10003);
-    await run(posted, "delete", raid.discordChannel);
+    await run(posted, "delete", raid.discordChannel, "info");
     await run(posted, "update", null);
     guilds.clear();
     await run(raid, "create", null);
-    await run(posted, "delete", raid.discordChannel);
+    await run(posted, "delete", raid.discordChannel, "info");
 });
 
 test("temporary Discord failures and rejected posting permissions leave links intact", async () => {

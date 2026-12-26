@@ -1,14 +1,5 @@
 @value dialog, fieldGrid from "./planner.module.css";
 
-.rosterOverview {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 1.25rem;
-    margin-bottom: 0.75rem;
-    font-variant-numeric: tabular-nums;
-}
-
 .discordMember {
     display: inline-flex;
     align-items: center;

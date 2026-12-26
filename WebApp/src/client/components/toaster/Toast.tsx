@@ -13,6 +13,9 @@ const Toast = ({ data, onExpire }: { data: ToastData; onExpire: (id: number) => 
         case "success":
             classes.push(styles.toasterTypeSuccess);
             break;
+        case "warning":
+            classes.push(styles.toasterTypeWarning);
+            break;
         case "error":
             classes.push(styles.toasterTypeError);
             break;

@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import type { PlannerRequests, PlannerResult, PlannerUpdate } from "@/shared/planner";
+import { useToaster } from "../toaster/Toaster";
 import { apiPost } from "../../serverApi";
 
 export type PlannerActions = {
@@ -14,27 +15,23 @@ export type PlannerActions = {
 
 type Mutations = Pick<PlannerActions, "busy" | "mutate"> & {
     error: string;
-    notice: string;
-    clearMessages: () => void;
+    clearError: () => void;
 };
 
 export function usePlannerMutations(receive: React.MutableRefObject<(update: PlannerUpdate) => void>): Mutations {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
-    const [notice, setNotice] = useState("");
+    const { addToast } = useToaster();
     const inFlight = useRef(false);
 
-    const clearMessages = useCallback(() => {
-        setError("");
-        setNotice("");
-    }, []);
+    const clearError = useCallback(() => setError(""), []);
 
     const mutate = useCallback<PlannerActions["mutate"]>(
         async (path, body, onError = setError) => {
             if (inFlight.current) return;
             inFlight.current = true;
             setBusy(true);
-            clearMessages();
+            clearError();
             try {
                 const response = await apiPost<PlannerResult>("/api/planner" + path, body);
                 if (response.error) {
@@ -42,7 +39,7 @@ export function usePlannerMutations(receive: React.MutableRefObject<(update: Pla
                     return;
                 }
                 receive.current(response);
-                setNotice(response.notice ?? "");
+                if (response.notice) addToast("Raid Planner", response.notice.message, response.notice.type);
                 return response;
             } catch {
                 onError("Could not save your changes. Reload the planner to check their status.");
@@ -51,8 +48,8 @@ export function usePlannerMutations(receive: React.MutableRefObject<(update: Pla
                 setBusy(false);
             }
         },
-        [receive, clearMessages]
+        [receive, clearError, addToast]
     );
 
-    return { mutate, busy, error, notice, clearMessages };
+    return { mutate, busy, error, clearError };
 }
