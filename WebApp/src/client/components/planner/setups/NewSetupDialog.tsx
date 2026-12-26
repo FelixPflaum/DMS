@@ -1,12 +1,11 @@
 import { config } from "../../../config";
 import { useState } from "react";
-import { MAX_GROUPS } from "@/shared/planner";
+import { MAX_GROUPS, type SetupDetails } from "@/shared/planner";
 import type { PlannerActions } from "../usePlannerMutations";
 import { PlannerDialog } from "../PlannerControls";
 import { localDay } from "../formatting";
 import common from "@/client/styles/planner/planner.module.css";
 
-import type { SetupDetails } from "./types";
 import { groupOptions, SetupFields } from "./SetupFields";
 
 export default function NewSetupDialog({
@@ -44,14 +43,11 @@ export default function NewSetupDialog({
                     const fields = new FormData(event.currentTarget);
                     setError("");
                     const result = await mutate(
-                        "/setup/save",
+                        "/setup/create",
                         {
-                            id: null,
-                            revision: 0,
                             ...values,
                             groupCount: Number(fields.get("groups")),
                             createAttendanceDay: fields.has("attendance"),
-                            slots: [],
                         },
                         setError
                     );

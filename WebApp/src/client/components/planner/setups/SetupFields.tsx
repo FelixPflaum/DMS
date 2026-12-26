@@ -1,6 +1,5 @@
-import type { SetupDetails } from "./types";
 import common from "@/client/styles/planner/planner.module.css";
-import { MAX_GROUPS, MAX_SETUP_TITLE_LENGTH } from "@/shared/planner";
+import { MAX_GROUPS, MAX_SETUP_TITLE_LENGTH, type SetupDetails } from "@/shared/planner";
 
 export const groupOptions = Array.from({ length: MAX_GROUPS }, (_, index) => (
     <option key={index} value={index + 1}>

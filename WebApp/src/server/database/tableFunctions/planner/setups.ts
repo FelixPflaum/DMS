@@ -1,8 +1,16 @@
 import type { PoolConnection, ResultSetHeader } from "mysql2/promise";
-import { BENCH_START, GROUP_SIZE, mainCharacter } from "@/shared/planner";
-import type { AttendanceEntry, SetupInput, RaidSetup, RaidSlot, SlotEdit } from "@/shared/planner";
+import { BENCH_START, GROUP_SIZE } from "@/shared/planner";
+import type {
+    AttendanceEntry,
+    SetupCreation,
+    SetupDetails,
+    SlotReference,
+    RaidSetup,
+    RaidSlot,
+    SlotEdit,
+} from "@/shared/planner";
 import { PlannerError, rows } from "./common";
-import { getPlayers } from "./roster";
+import { specsFromSql } from "./roster";
 import { addAttendanceDays, deleteAttendanceDay, getAttendance } from "./attendance";
 
 type SlotRow = RaidSlot & { setupId: number };
@@ -53,12 +61,51 @@ export async function requireSetup(conn: PoolConnection, id: number, revision: n
     return setup;
 }
 
+export async function createSetup(
+    conn: PoolConnection,
+    { title, day, time, groupCount, discordChannel, createAttendanceDay }: SetupCreation
+): Promise<{ setup: RaidSetup; addedDays: string[] }> {
+    const [result] = await conn.execute<ResultSetHeader>(
+        "INSERT INTO planner_setups (title, day, start_time, group_count, discord_channel) VALUES (?, ?, ?, ?, ?)",
+        [title, day, time, groupCount, discordChannel]
+    );
+    const addedDays = createAttendanceDay ? await addAttendanceDays(conn, [day]) : [];
+    const setup: RaidSetup = {
+        id: result.insertId,
+        revision: 1,
+        title,
+        day,
+        time,
+        groupCount,
+        discordChannel,
+        locked: false,
+        discordPostId: null,
+        discordPostRevision: null,
+        slots: [],
+    };
+    return { setup, addedDays };
+}
+
+export async function updateSetupHeader(
+    conn: PoolConnection,
+    setup: RaidSetup,
+    { title, day, time, discordChannel }: SetupDetails
+): Promise<RaidSetup> {
+    if (setup.discordPostId && discordChannel !== setup.discordChannel)
+        throw new PlannerError("Delete the Discord post before changing the channel.");
+    await conn.execute(
+        "UPDATE planner_setups SET title = ?, day = ?, start_time = ?, discord_channel = ?, revision = revision + 1 WHERE id = ?",
+        [title, day, time, discordChannel, setup.id]
+    );
+    return { ...setup, title, day, time, discordChannel, revision: setup.revision + 1 };
+}
+
 export async function editSetupGroups(
     conn: PoolConnection,
     id: number,
     previousGroupCount: number,
     groupCount: number,
-    removed: SetupInput["slots"]
+    removed: SlotReference[]
 ): Promise<RaidSetup> {
     const [setup] = await getSetups(conn, id);
     if (!setup || setup.locked) throw new PlannerError("The setup was locked or deleted.");
@@ -93,113 +140,70 @@ export async function editSetupGroups(
     };
 }
 
-// The planner transaction serializes writes. Compare only the slots the editor actually touched.
+async function resolveSlot(
+    conn: PoolConnection,
+    slots: RaidSlot[],
+    { position, characterId, specId }: SlotReference
+): Promise<RaidSlot> {
+    // Moving a saved assignment must still work after a roster rename or deletion.
+    const snapshot = slots.find((slot) => slot.characterId === characterId && slot.specId === specId);
+    if (snapshot) return { ...snapshot, position };
+
+    const [character] = await rows<Pick<RaidSlot, "playerId" | "name" | "classId" | "mainName"> & { specs: string }>(
+        conn,
+        `SELECT c.player_id AS playerId, c.name, c.class_id AS classId, c.specs, IF(c.is_main, NULL, m.name) AS mainName
+        FROM planner_characters c JOIN planner_characters m ON m.player_id = c.player_id AND m.is_main = 1
+        WHERE c.id = ?`,
+        [characterId]
+    );
+    if (!character || !specsFromSql(character.specs).includes(specId))
+        throw new PlannerError("A slotted character or spec is no longer available.");
+    const { playerId, name, classId, mainName } = character;
+    return { position, characterId, specId, playerId, name, classId, mainName };
+}
+
+// Compare only touched positions so unrelated edits made by other users survive.
 export async function editSetupSlots(conn: PoolConnection, id: number, edits: SlotEdit[]): Promise<RaidSetup> {
     const [setup] = await getSetups(conn, id);
     if (!setup || setup.locked) throw new PlannerError("The setup was locked or deleted.");
-    const slots: SetupInput["slots"] = setup.slots.filter((slot) => !edits.some((edit) => edit.position === slot.position));
-    for (const { position, before, after } of edits) {
-        const current = setup.slots.find((slot) => slot.position === position);
+    const slots = new Map(setup.slots.map((slot) => [slot.position, slot]));
+    const removed: number[] = [];
+    for (const { position, before } of edits) {
+        const current = slots.get(position);
         if (
             (position >= setup.groupCount * GROUP_SIZE && position < BENCH_START) ||
             current?.characterId !== before?.characterId ||
             current?.specId !== before?.specId
         )
             throw new PlannerError("A selected slot changed. Check the latest setup and try again.");
-        if (after) slots.push({ position, characterId: after.characterId, specId: after.specId });
+        if (slots.delete(position)) removed.push(position);
     }
-    const result = await saveSetup(conn, setup, { ...setup, slots, createAttendanceDay: false });
-    return result.setup;
-}
 
-export async function saveSetup(
-    conn: PoolConnection,
-    old: RaidSetup | undefined,
-    input: SetupInput
-): Promise<{ setup: RaidSetup; addedDays: string[] }> {
-    if (old?.discordPostId && input.discordChannel !== old.discordChannel)
-        throw new PlannerError("Delete the Discord post before changing the channel.");
-    const previousByCharacter = new Map(old?.slots.map((slot) => [slot.characterId, slot]));
-    const needsRoster = input.slots.some(
-        ({ characterId, specId }) => previousByCharacter.get(characterId)?.specId !== specId
-    );
-    const players = needsRoster ? await getPlayers(conn) : [];
-    const roster = new Map(
-        players.flatMap((player) => player.characters.map((character) => [character.id, { player, character }] as const))
-    );
-    const seenPlayers = new Set<number>();
-    const slots = input.slots.map(({ position, characterId, specId }): RaidSlot => {
-        const previous = previousByCharacter.get(characterId);
-        let slot: RaidSlot;
-        if (previous?.specId === specId) {
-            slot = { ...previous, position };
-        } else {
-            const entry = roster.get(characterId);
-            if (!entry || !entry.character.specs.includes(specId))
-                throw new PlannerError("A slotted character or spec is no longer available.");
-            const { player, character } = entry;
-            slot = {
-                position,
-                characterId,
-                specId,
-                playerId: player.id,
-                name: character.name,
-                classId: character.classId,
-                mainName: character.main ? null : mainCharacter(player).name,
-            };
-        }
-        if (seenPlayers.has(slot.playerId)) throw new PlannerError("A player can occupy only one slot.");
-        seenPlayers.add(slot.playerId);
-        return slot;
-    });
+    const players = new Set(Array.from(slots.values(), (slot) => slot.playerId));
+    const replacements: RaidSlot[] = [];
+    for (const { position, after } of edits) {
+        if (!after) continue;
+        const slot = await resolveSlot(conn, setup.slots, { ...after, position });
+        if (players.has(slot.playerId)) throw new PlannerError("A player can occupy only one slot.");
+        players.add(slot.playerId);
+        replacements.push(slot);
+    }
 
-    const { title, day, time, groupCount, discordChannel } = input;
-    // A move or spec change replaces the stored slot. Delete all displaced slots before inserting swaps.
-    const unchanged = new Set<number>();
-    for (const slot of slots) {
-        const previous = previousByCharacter.get(slot.characterId);
-        if (previous?.position === slot.position && previous.specId === slot.specId) unchanged.add(slot.position);
-    }
-    let setupId: number;
-    if (!old) {
-        const [result] = await conn.execute<ResultSetHeader>(
-            "INSERT INTO planner_setups (title, day, start_time, group_count, discord_channel) VALUES (?, ?, ?, ?, ?)",
-            [title, day, time, groupCount, discordChannel]
-        );
-        setupId = result.insertId;
-    } else {
-        setupId = old.id;
-        await conn.execute(
-            "UPDATE planner_setups SET title = ?, day = ?, start_time = ?, group_count = ?, discord_channel = ?, revision = revision + 1 WHERE id = ?",
-            [title, day, time, groupCount, discordChannel, setupId]
-        );
-        const removed = old.slots.filter((slot) => !unchanged.has(slot.position)).map((slot) => slot.position);
-        if (removed.length)
-            await conn.query("DELETE FROM planner_slots WHERE setup_id = ? AND position IN (?)", [setupId, removed]);
-    }
-    const addedDays = input.createAttendanceDay ? await addAttendanceDays(conn, [day]) : [];
-    for (const slot of slots) {
-        if (unchanged.has(slot.position)) continue;
+    // Clear both sides of a swap before inserting either player.
+    if (removed.length) await conn.query("DELETE FROM planner_slots WHERE setup_id = ? AND position IN (?)", [id, removed]);
+    for (const slot of replacements) {
         await conn.execute(
             `INSERT INTO planner_slots (setup_id, position, player_id, character_id, name, class_id, main_name, spec_id)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-            [setupId, slot.position, slot.playerId, slot.characterId, slot.name, slot.classId, slot.mainName, slot.specId]
+            [id, slot.position, slot.playerId, slot.characterId, slot.name, slot.classId, slot.mainName, slot.specId]
         );
     }
-    const setup: RaidSetup = {
-        id: setupId,
-        title,
-        day,
-        time,
-        groupCount,
-        discordChannel,
-        revision: (old?.revision ?? 0) + 1,
-        locked: false,
-        discordPostId: old?.discordPostId ?? null,
-        discordPostRevision: old?.discordPostRevision ?? null,
-        slots: slots.sort((a, b) => a.position - b.position),
+    await conn.execute("UPDATE planner_setups SET revision = revision + 1 WHERE id = ?", [id]);
+    return {
+        ...setup,
+        revision: setup.revision + 1,
+        slots: [...slots.values(), ...replacements].sort((a, b) => a.position - b.position),
     };
-    return { setup, addedDays };
 }
 
 export async function saveDiscordPost(

@@ -1,5 +1,4 @@
 import { useNavigate } from "react-router-dom";
-import type { RaidSetup } from "@/shared/planner";
 import { formatDayHeader } from "../formatting";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/setups.module.css";
@@ -33,20 +32,6 @@ export default function SetupHeader({
             setup.time !== header.original.time ||
             setup.discordChannel !== header.original.discordChannel);
     const editable = canManage && !setup.locked;
-    function saveSetup({ id, revision, title, day, time, discordChannel, groupCount, slots }: RaidSetup) {
-        return mutate("/setup/save", {
-            id,
-            revision,
-            title,
-            day,
-            time,
-            discordChannel,
-            groupCount,
-            createAttendanceDay: false,
-            slots: slots.map(({ position, characterId, specId }) => ({ position, characterId, specId })),
-        });
-    }
-
     return (
         <>
             <div className={`${common.toolbar} ${styles.setupHeader}`}>
@@ -72,16 +57,16 @@ export default function SetupHeader({
                         onSubmit={async (event) => {
                             event.preventDefault();
                             if (!editable || stale || busy) return;
-                            let current = setup;
+                            let revision = setup.revision;
                             if (setup.discordPostId && header.values.discordChannel !== setup.discordChannel) {
                                 const result = await post(
                                     "delete",
                                     "Changing the channel will delete the existing Discord post. Continue?"
                                 );
                                 if (!result?.changes.setup) return;
-                                current = result.changes.setup;
+                                revision = result.changes.setup.revision;
                             }
-                            const saved = await saveSetup({ ...current, ...header.values });
+                            const saved = await mutate("/setup/header", { id: setup.id, revision, ...header.values });
                             if (saved) setHeader(undefined);
                         }}
                     >

@@ -28,13 +28,13 @@ async function loadModule(path) {
 }
 const { CharacterRole, characterSpecs } = await loadModule("../src/shared/wow.ts");
 const { benchPositions, BENCH_START, characterRoles } = await loadModule("../src/shared/planner.ts");
-const { parseCharacter, parseRoster, parseSetup, parseSlotEdits, parseGroupChange, parseAttendance, parsePost, parseDiscordSelection } =
+const { parseCharacter, parseRoster, parseSetupCreation, parseSetupDetails, parseSlotEdits, parseGroupChange, parseAttendance, parsePost, parseDiscordSelection } =
     await loadModule("../src/server/api/routes/planner/validation.ts");
 const { getDefaultSetupTime } = await loadModule("../src/server/database/tableFunctions/planner/index.ts");
 const { saveRaidPlayer } = await loadModule("../src/server/database/tableFunctions/planner/roster.ts");
 const { addAttendanceDays, saveAttendance } = await loadModule("../src/server/database/tableFunctions/planner/attendance.ts");
 const {
-    deleteSetup, editSetupGroups, editSetupSlots, recordSetupAttendance, requireSetup, saveDiscordPost, saveSetup, unlockSetup,
+    deleteSetup, editSetupGroups, editSetupSlots, recordSetupAttendance, requireSetup, saveDiscordPost, createSetup, updateSetupHeader, unlockSetup,
 } = await loadModule("../src/server/database/tableFunctions/planner/setups.ts");
 const { indexPlanner, applyPlannerUpdate } = await loadModule("../src/client/data/planner.ts");
 const { attendanceRows, sortRows, cellLabel } = await loadModule("../src/client/components/planner/attendance/attendanceRows.ts");
@@ -220,6 +220,7 @@ function fixture(options = {}) {
             },
             async execute(sql, params) {
                 calls.push({ sql, params });
+                if (sql.startsWith("INSERT INTO planner_setups")) return [{ insertId: 42 }];
                 if (!sql.startsWith("SELECT")) return [{ affectedRows: 1 }];
                 if (sql.includes("FROM planner_slots")) return [options.slots ?? [slot]];
                 if (sql.includes("FROM planner_setups WHERE day")) return [options.otherSetup ? [{ id: 3 }] : []];
@@ -228,6 +229,12 @@ function fixture(options = {}) {
                 if (sql.includes("FROM planner_players"))
                     return [options.players ?? (options.rosterDeleted ? [] : [{ id: 2, revision: 1 }])];
                 if (sql.includes("JOIN planner_slots")) return [options.rosterDeleted ? [] : [{ playerId: 2, name: "Rook" }]];
+                if (sql.includes("JOIN planner_characters m")) {
+                    const character = options.characters?.find((row) => row.id === params[0]);
+                    if (!character || options.rosterDeleted) return [[]];
+                    const main = options.characters.find((row) => row.playerId === character.playerId && row.isMain);
+                    return [[{ ...character, mainName: character.isMain ? null : main.name }]];
+                }
                 if (sql.includes("FROM planner_characters WHERE id = ? AND player_id = ?"))
                     return [options.characters.filter((row) => row.id === params[0] && row.playerId === params[1])];
                 if (sql.includes("FROM planner_characters"))
@@ -254,7 +261,7 @@ test("setup requests validate slot edits, removed groups, channels and post acti
     assert.throws(() => parseSlotEdits({ id: 1, edits: [edit, edit] }), /slot changes/);
     assert.throws(() => parseSlotEdits({ id: 1, edits: [{ ...edit, after: undefined }] }), /slot changes/);
     assert.throws(() => parsePost({ id: 1, revision: 1, action: "replace" }), /post request/);
-    assert.throws(() => parseSetup({ ...setup, discordChannel: undefined, slots: [], createAttendanceDay: false }), /channel/);
+    assert.throws(() => parseSetupDetails({ ...setup, discordChannel: undefined }), /channel/);
     assert.throws(() => parseDiscordSelection({ allowed: [] }), /Discord selection/);
 });
 
@@ -525,24 +532,39 @@ test("Discord posts track the committed setup revision until edited, refreshed o
     assert.deepEqual(calls.at(-1).params, ["111:222", null, null, 5, setup.id, 4]);
 });
 
-test("setup saves persist channels and cannot orphan an existing Discord post", async () => {
-    const raid = { ...setup, discordChannel: "111:222", slots: [], createAttendanceDay: false };
-    const { conn, calls } = fixture({ setup: { ...raid, discordPostId: "333" }, slots: [] });
+test("creation accepts only setup details, group count and the attendance option", async () => {
+    const details = { title: "Guild raid", day: setup.day, time: "19:45", discordChannel: "111:222" };
+    const input = { ...details, groupCount: 4, createAttendanceDay: true };
+    assert.deepEqual(parseSetupDetails({ ...input, slots: [slot], revision: 99 }), details);
+    assert.deepEqual(parseSetupCreation({ ...input, slots: [slot], title: " Guild raid " }), input);
+    assert.throws(() => parseSetupCreation({ ...input, groupCount: 9 }), /group count/);
+    assert.throws(() => parseSetupCreation(details), /group count/);
+    assert.throws(() => parseSetupDetails({ ...details, day: "2026-02-30" }), /date/);
+    assert.throws(() => parseSetupDetails({ ...details, time: "24:00" }), /time/);
+    for (const createAttendanceDay of [true, false]) {
+        const { conn, calls } = fixture();
+        const result = await createSetup(conn, { ...input, createAttendanceDay });
+        assert.deepEqual(result.setup, { ...setup, ...details, id: 42, slots: [], locked: false });
+        assert.deepEqual(result.addedDays, createAttendanceDay ? [setup.day] : []);
+        assert.deepEqual(calls[0].params, ["Guild raid", setup.day, "19:45", 4, "111:222"]);
+        assert.ok(!calls.some(({ sql }) => sql.includes("planner_slots")));
+        if (!createAttendanceDay) assert.equal(calls.length, 1);
+    }
+});
+
+test("header edits preserve linked Discord posts and cannot orphan them", async () => {
+    const { conn, calls } = fixture({ setup: { discordChannel: "111:222", discordPostId: "333", discordPostRevision: 1 } });
     await assert.rejects(deleteSetup(conn, 1, 1), /Delete the Discord post/);
-    await assert.rejects(saveSetup(conn, await requireSetup(conn, 1, 1), { ...raid, discordChannel: null }), /Delete the Discord post/);
-    const { setup: updated } = await saveSetup(conn, await requireSetup(conn, 1, 1), { ...raid, time: "00:00" });
+    const current = await requireSetup(conn, 1, 1);
+    await assert.rejects(updateSetupHeader(conn, current, setup), /Delete the Discord post/);
+    const updated = await updateSetupHeader(conn, current, { ...current, time: "00:00" });
     assert.equal(updated.time, "00:00");
     assert.equal(updated.discordPostId, "333");
+    assert.equal(updated.discordPostRevision, 1);
     assert.equal(updated.revision, 2);
-    assert.equal(updated.locked, false);
-    assert.ok(!("createAttendanceDay" in updated));
     const update = calls.find(({ sql }) => sql.startsWith("UPDATE planner_setups"));
-    assert.equal(update.params[2], "00:00");
-    assert.ok(update.params.includes("111:222"));
-    assert.doesNotMatch(update.sql, /discord_post_id/);
-    await saveSetup(conn, undefined, raid);
-    assert.equal(calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_setups")).params[2], "19:45");
-    assert.ok(calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_setups")).params.includes("111:222"));
+    assert.deepEqual(update.params, [setup.title, setup.day, "00:00", "111:222", 1]);
+    assert.doesNotMatch(update.sql, /discord_post_id|group_count/);
 });
 
 test("roster names are unique across mains and alts on create and edit, ignoring case", async () => {
@@ -749,7 +771,9 @@ test("assigning a character leaves another editor's slot untouched", async () =>
         players: [{ id: 3 }],
         characters: [{ id: "new", name: "Oak", playerId: 3, isMain: 1, specs: "201", classId: 5 }],
     });
-    await editSetupSlots(conn, setup.id, [{ position: 1, before: null, after: { characterId: "new", specId: 201 } }]);
+    const updated = await editSetupSlots(conn, setup.id, [{ position: 1, before: null, after: { characterId: "new", specId: 201 } }]);
+    assert.deepEqual(updated.slots.map(({ name }) => name), ["Rook", "Oak"]);
+    assert.ok(!calls.some(({ sql }) => sql.includes("FROM planner_players")));
     assert.ok(!calls.some(({ sql }) => sql.startsWith("DELETE")));
     const inserts = calls.filter(({ sql }) => sql.startsWith("INSERT INTO planner_slots"));
     assert.deepEqual(
@@ -775,6 +799,7 @@ test("replacing a main with an alt on the bench clears the old slot in the same 
         inserts.map(({ params }) => params.slice(1, 5)),
         [[BENCH_START, 2, "alt", "Finch"]]
     );
+    assert.equal(inserts[0].params[6], "Rook");
 });
 
 test("character input requires distinct spec IDs belonging to the selected class", async () => {
@@ -896,7 +921,9 @@ test("swapping slots writes both positions and preserves historical characters",
     const other = { ...slot, position: 1, playerId: 3, characterId: "other", name: "Other" };
     const { conn, calls } = fixture({ slots: [slot, other], rosterDeleted: true });
     const slots = new Map([[0, slot], [1, other]]);
-    await editSetupSlots(conn, setup.id, moveCharacter(slots, clearSlot(0, slot), 1));
+    const updated = await editSetupSlots(conn, setup.id, moveCharacter(slots, clearSlot(0, slot), 1));
+    assert.deepEqual(updated.slots.map(({ position, name }) => [position, name]), [[0, "Other"], [1, "Rook"]]);
+    assert.ok(!calls.some(({ sql }) => sql.includes("planner_characters")));
     assert.deepEqual(calls.find(({ sql }) => sql.startsWith("DELETE FROM planner_slots")).params, [1, [0, 1]]);
     const inserts = calls.filter(({ sql }) => sql.startsWith("INSERT INTO planner_slots"));
     assert.deepEqual(
@@ -906,6 +933,15 @@ test("swapping slots writes both positions and preserves historical characters",
             [1, 2],
         ]
     );
+});
+
+test("clearing a slot only deletes its position and preserves the other assignments", async () => {
+    const other = { ...slot, position: 2, playerId: 3, characterId: "other" };
+    const { conn, calls } = fixture({ slots: [slot, other] });
+    const updated = await editSetupSlots(conn, setup.id, [clearSlot(0, slot)]);
+    assert.deepEqual(updated.slots.map(({ position }) => position), [2]);
+    assert.deepEqual(calls.find(({ sql }) => sql.startsWith("DELETE FROM planner_slots")).params, [1, [0]]);
+    assert.ok(!calls.some(({ sql }) => sql.startsWith("INSERT") || sql.includes("planner_characters")));
 });
 
 test("a conflicting move, removed group or locked setup rejects the entire edit", async () => {
@@ -920,18 +956,36 @@ test("a conflicting move, removed group or locked setup rejects the entire edit"
     assert.ok(calls.every(({ sql }) => sql.startsWith("SELECT")));
 });
 
-test("editing a date or title keeps the slot snapshot after roster deletion", async () => {
+test("header edits leave historical slots and group counts untouched after roster deletion", async () => {
     const { conn, calls } = fixture({ rosterDeleted: true });
-    await saveSetup(conn, await requireSetup(conn, setup.id, setup.revision), {
-        ...setup,
-        title: "Updated title",
-        createAttendanceDay: false,
-        slots: [{ position: 7, characterId: slot.characterId, specId: slot.specId }],
+    const current = await requireSetup(conn, setup.id, setup.revision);
+    const updated = await updateSetupHeader(conn, current, {
+        ...setup, title: "Updated title", day: "2026-12-25", groupCount: 1, slots: [], createAttendanceDay: true,
     });
-    const savedSlot = calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_slots"));
-    assert.doesNotMatch(savedSlot.sql, /\bspecs\b/);
-    assert.deepEqual(savedSlot.params, [1, 7, 2, slot.characterId, "Rook", 1, null, 163]);
-    assert.ok(!calls.some(({ sql }) => sql.startsWith("INSERT INTO planner_days")));
+    assert.deepEqual(updated, { ...current, title: "Updated title", day: "2026-12-25", revision: 2 });
+    assert.equal(calls.filter(({ sql }) => !sql.startsWith("SELECT")).length, 1);
+    assert.ok(!calls.some(({ sql }) => /planner_days|planner_characters|planner_players/.test(sql)));
+    assert.match(calls.at(-1).sql, /^UPDATE planner_setups SET title/);
+});
+
+test("moving a deleted character preserves its snapshot and only increments the setup revision", async () => {
+    const { conn, calls } = fixture({ rosterDeleted: true });
+    const updated = await editSetupSlots(conn, setup.id, moveCharacter(new Map([[0, slot]]), clearSlot(0, slot), 7));
+    assert.equal(updated.revision, 2);
+    assert.equal(updated.slots[0].position, 7);
+    assert.deepEqual(calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_slots")).params,
+        [1, 7, 2, slot.characterId, "Rook", 1, null, 163]);
+    assert.equal(calls.at(-1).sql, "UPDATE planner_setups SET revision = revision + 1 WHERE id = ?");
+    assert.ok(!calls.some(({ sql }) => /planner_characters|planner_players/.test(sql)));
+});
+
+test("a failed replacement keeps both original positions intact", async () => {
+    const { conn, calls } = fixture({ rosterDeleted: true });
+    await assert.rejects(editSetupSlots(conn, setup.id, [
+        { position: 0, before: slot, after: null },
+        { position: 1, before: null, after: { characterId: "missing", specId: 163 } },
+    ]), /no longer available/);
+    assert.ok(calls.every(({ sql }) => sql.startsWith("SELECT")));
 });
 
 test("the bench exposes exactly one empty position after additions and removals", () => {
@@ -1028,14 +1082,7 @@ test("two characters from the same player cannot occupy slots in one setup", asy
     ];
     const { conn, calls } = fixture({ characters });
     await assert.rejects(
-        saveSetup(conn, await requireSetup(conn, setup.id, setup.revision), {
-            ...setup,
-            createAttendanceDay: true,
-            slots: [
-                { position: 0, characterId: slot.characterId, specId: 163 },
-                { position: 1, characterId: "alt-id", specId: 361 },
-            ],
-        }),
+        editSetupSlots(conn, setup.id, [{ position: 1, before: null, after: { characterId: "alt-id", specId: 361 } }]),
         /only one slot/i
     );
     assert.ok(calls.every(({ sql }) => sql.startsWith("SELECT")));

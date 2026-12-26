@@ -1,5 +1,4 @@
 import {
-    BENCH_START,
     GROUP_SIZE,
     MAX_CHARACTER_NAME_LENGTH,
     MAX_GROUPS,
@@ -10,7 +9,7 @@ import {
     isDiscordPair,
     specsById,
 } from "@/shared/planner";
-import type { RaidCharacter, SetupInput, PlannerRequests, SlotEdit } from "@/shared/planner";
+import type { RaidCharacter, SetupDetails, SetupCreation, PlannerRequests, SlotEdit } from "@/shared/planner";
 import { PlannerError } from "@/server/database/tableFunctions/planner/common";
 
 export type Body = Record<string, unknown>;
@@ -62,37 +61,23 @@ export function isTime(value: unknown): value is string {
     return typeof value === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
 }
 
-export function parseSetup(body: Body): SetupInput {
-    const { title, day, time, groupCount, slots, createAttendanceDay, discordChannel } = body;
+export function parseSetupDetails(body: Body): SetupDetails {
+    const { title, day, time, discordChannel } = body;
+    if (!isText(title, MAX_SETUP_TITLE_LENGTH) || !title.trim() || !isDay(day))
+        throw new PlannerError("Enter a title and a valid date.");
     if (!isTime(time)) throw new PlannerError("Enter a valid setup time.");
     if (discordChannel !== null && !isDiscordPair(discordChannel)) throw new PlannerError("Invalid Discord channel.");
-    if (
-        !isText(title, MAX_SETUP_TITLE_LENGTH) ||
-        !title.trim() ||
-        !isDay(day) ||
-        !isInteger(groupCount, 1, MAX_GROUPS) ||
-        typeof createAttendanceDay !== "boolean" ||
-        !Array.isArray(slots) ||
-        slots.length > groupCount * GROUP_SIZE + MAX_SLOT_POSITION + 1 - BENCH_START
-    ) {
-        throw new PlannerError("Enter a title, a valid date, and between one and eight groups.");
-    }
-    const positions = new Set<number>();
-    for (const slot of slots) {
-        if (
-            !slot ||
-            !isInteger(slot.position, 0, MAX_SLOT_POSITION) ||
-            (slot.position >= groupCount * GROUP_SIZE && slot.position < BENCH_START) ||
-            !isAssignment(slot) ||
-            positions.has(slot.position)
-        )
-            throw new PlannerError("Invalid raid slots.");
-        positions.add(slot.position);
-    }
-    return { title: title.trim(), day, time, groupCount, slots, createAttendanceDay, discordChannel };
+    return { title: title.trim(), day, time, discordChannel };
 }
 
-export function saveVersion(body: Body): { id: null; revision: 0 } | { id: number; revision: number } {
+export function parseSetupCreation(body: Body): SetupCreation {
+    const { groupCount, createAttendanceDay } = body;
+    if (!isInteger(groupCount, 1, MAX_GROUPS) || typeof createAttendanceDay !== "boolean")
+        throw new PlannerError("Select a valid group count and attendance option.");
+    return { ...parseSetupDetails(body), groupCount, createAttendanceDay };
+}
+
+function saveVersion(body: Body): { id: null; revision: 0 } | { id: number; revision: number } {
     if (body.id === null && body.revision === 0) return { id: null, revision: 0 };
     return existingVersion(body);
 }

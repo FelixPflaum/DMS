@@ -174,10 +174,9 @@ export type PlannerResult = ApiResponse & PlannerUpdate & { notice?: string };
 type ExistingRecord = { id: number; revision: number };
 type SavedRecord = ExistingRecord | { id: null; revision: 0 };
 type DiscordSelection = { allowed: string[]; previous: string };
-export type SetupInput = Pick<RaidSetup, "title" | "day" | "time" | "groupCount" | "discordChannel"> & {
-    createAttendanceDay: boolean;
-    slots: Pick<RaidSlot, "position" | "characterId" | "specId">[];
-};
+export type SetupDetails = Pick<RaidSetup, "title" | "day" | "time" | "discordChannel">;
+export type SetupCreation = SetupDetails & { groupCount: number; createAttendanceDay: boolean };
+export type SlotReference = Pick<RaidSlot, "position" | "characterId" | "specId">;
 
 export type PlannerRequests = {
     "/roster/save": SavedRecord & { characters: RaidCharacter[]; discordId?: string | null };
@@ -185,9 +184,10 @@ export type PlannerRequests = {
     "/day/add": { days: string[] };
     "/day/delete": { day: string };
     "/attendance/save": Omit<AttendanceEntry, "characterName">;
-    "/setup/save": SavedRecord & SetupInput;
+    "/setup/create": SetupCreation;
+    "/setup/header": ExistingRecord & SetupDetails;
     "/setup/slots": { id: number; edits: SlotEdit[] };
-    "/setup/groups": { id: number; previousGroupCount: number; groupCount: number; removed: SetupInput["slots"] };
+    "/setup/groups": { id: number; previousGroupCount: number; groupCount: number; removed: SlotReference[] };
     "/setup/post": ExistingRecord & { action: DiscordPostAction };
     "/setup/delete": ExistingRecord;
     "/setup/attend": ExistingRecord;

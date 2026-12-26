@@ -5,7 +5,7 @@ import { PlannerError, rows } from "./common";
 
 type CharacterRow = Omit<RaidCharacter, "main" | "specs"> & { playerId: number; isMain: number; specs: string };
 
-function specsFromSql(specs: string): CharacterSpecs {
+export function specsFromSql(specs: string): CharacterSpecs {
     return specs.split(",").map(Number) as CharacterSpecs;
 }
 

@@ -1,4 +1,12 @@
-import type { RaidCharacter, RaidSetup, RaidSlot, SlotEdit, DiscordPostAction, PlannerResult } from "@/shared/planner";
+import type {
+    RaidCharacter,
+    RaidSetup,
+    SetupDetails,
+    RaidSlot,
+    SlotEdit,
+    DiscordPostAction,
+    PlannerResult,
+} from "@/shared/planner";
 import type { PlannerActions } from "../usePlannerMutations";
 
 import type { LivePlanner } from "../../../data/planner";
@@ -27,5 +35,4 @@ export type PostAction = (
 ) => Promise<PlannerResult | undefined> | undefined;
 
 export type SetupActions = PlannerActions & { setup: RaidSetup };
-export type SetupDetails = Pick<RaidSetup, "title" | "day" | "time" | "discordChannel">;
 export type HeaderDraft = { original: SetupDetails; values: SetupDetails };

@@ -6,10 +6,18 @@ import {
     requireSetup,
     recordSetupAttendance,
     saveDiscordPost,
-    saveSetup,
+    createSetup,
+    updateSetupHeader,
     unlockSetup,
 } from "@/server/database/tableFunctions/planner/setups";
-import { saveVersion, existingVersion, parseSetup, parseGroupChange, parseSlotEdits, parsePost } from "./validation";
+import {
+    existingVersion,
+    parseSetupDetails,
+    parseSetupCreation,
+    parseGroupChange,
+    parseSlotEdits,
+    parsePost,
+} from "./validation";
 import { auditPlanner, auditAttendanceChange } from "./audit";
 import { registerMutation, writePlannerTransaction, write } from "./transaction";
 import { manageSetupPost, checkPostChannel } from "./discord";
@@ -35,16 +43,23 @@ export function registerSetups(plannerRouter: express.Router): void {
         }));
     });
 
-    write(plannerRouter, "/setup/save", async ({ conn, body, user, req }) => {
-        const { id, revision } = saveVersion(body);
-        const input = parseSetup(body);
-        const previous = id === null ? undefined : await requireSetup(conn, id, revision);
-        if (input.discordChannel && previous?.discordChannel !== input.discordChannel)
-            await checkPostChannel(req, input.discordChannel, conn);
-        const { setup, addedDays } = await saveSetup(conn, previous, input);
+    write(plannerRouter, "/setup/create", async ({ conn, body, user, req }) => {
+        const input = parseSetupCreation(body);
+        if (input.discordChannel) await checkPostChannel(req, input.discordChannel, conn);
+        const { setup, addedDays } = await createSetup(conn, input);
         if (addedDays.length)
             await auditPlanner(conn, user, "Added attendance day", `${setup.day} | Raid setup #${setup.id}`);
         return { changes: { setup, addedDays } };
+    });
+
+    write(plannerRouter, "/setup/header", async ({ conn, body, req }) => {
+        const { id, revision } = existingVersion(body);
+        const details = parseSetupDetails(body);
+        const current = await requireSetup(conn, id, revision);
+        if (details.discordChannel && current.discordChannel !== details.discordChannel)
+            await checkPostChannel(req, details.discordChannel, conn);
+        const setup = await updateSetupHeader(conn, current, details);
+        return { changes: { setup } };
     });
 
     write(plannerRouter, "/setup/delete", async ({ conn, body, user }) => {
