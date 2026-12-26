@@ -1,6 +1,6 @@
 import { Navigate } from "react-router-dom";
 import { channelKey } from "@/shared/planner";
-import { usePlannerChannels } from "../usePlannerDiscord";
+import { usePlannerDiscord } from "../usePlannerDiscord";
 import type { PlannerActions } from "../usePlannerMutations";
 import common from "@/client/styles/planner/planner.module.css";
 
@@ -27,7 +27,12 @@ export default function RaidSetups({
     selectedId,
 }: Props): JSX.Element {
     const selected = setups.find((item) => item.id === selectedId);
-    const { data: destinations, error: channelError, loading, reload } = usePlannerChannels(channelsRevision, canManage);
+    const {
+        data: destinations,
+        error: channelError,
+        loading,
+        reload,
+    } = usePlannerDiscord("channels", channelsRevision, canManage);
     const channels = new Map<string, string>();
     for (const channel of destinations?.channels ?? []) {
         const key = channelKey(channel);

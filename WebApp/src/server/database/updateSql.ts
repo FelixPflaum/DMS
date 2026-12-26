@@ -1,6 +1,6 @@
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import type { SettingsRow } from "./types";
-import { migratePlannerSpecs, migrateSlotRoles, migrateSlotSpecs, plannerTables } from "./plannerSchema";
+import { migratePlannerSpecs, plannerTables } from "./plannerSchema";
 
 export const updateDatabase = async (
     conn: PoolConnection
@@ -90,18 +90,7 @@ export const updateDatabase = async (
     }
     if (dbVersion < 8) {
         await migratePlannerSpecs(conn);
-    }
-    if (dbVersion < 9) {
-        await migrateSlotRoles(conn);
-    }
-    if (dbVersion < 10) {
-        await migrateSlotSpecs(conn);
-    }
-    if (dbVersion < 11) {
-        // Earlier upgrades need the snapshot to resolve the selected spec first.
-        const [columns] = await conn.query<RowDataPacket[]>("SHOW COLUMNS FROM planner_slots LIKE 'specs'");
-        if (columns.length) await conn.query("ALTER TABLE planner_slots DROP COLUMN specs");
-        newDbVersion = 11;
+        newDbVersion = 8;
     }
 
     if (dbVersion !== newDbVersion) {

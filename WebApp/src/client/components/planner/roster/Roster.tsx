@@ -8,7 +8,7 @@ import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/roster.module.css";
 import { AccPermissions } from "@/shared/permissions";
 import { useAuthContext } from "../../../AuthProvider";
-import { usePlannerMembers } from "../usePlannerDiscord";
+import { usePlannerDiscord } from "../usePlannerDiscord";
 import { usePlayerSuggestions } from "./usePlayerSuggestions";
 import type { PlannerActions } from "../usePlannerMutations";
 import RosterTable from "./RosterTable";
@@ -20,7 +20,7 @@ export default function Roster({ rolesRevision, ...props }: Props): JSX.Element 
     const [editing, setEditing] = useState<RaidPlayer | null>();
     const { canManage, busy, players } = props;
     const { hasPermission } = useAuthContext();
-    const directory = usePlannerMembers(rolesRevision, canManage);
+    const directory = usePlannerDiscord("members", rolesRevision, canManage);
     const suggestions = usePlayerSuggestions(canManage && hasPermission(AccPermissions.DATA_VIEW));
     const counts = new Map<CharacterRole, number>();
     for (const player of players) {

@@ -1,15 +1,23 @@
 import { useState } from "react";
 import { channelKey, roleKey } from "@/shared/planner";
-import { usePlannerChannels, usePlannerRoles } from "./usePlannerDiscord";
+import { usePlannerDiscord } from "./usePlannerDiscord";
 import type { PlannerActions } from "./usePlannerMutations";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/plannerSettings.module.css";
 
-type Props = Pick<PlannerActions, "busy" | "mutate"> & { revision: number; rolesRevision: number; defaultSetupTime: string };
+type Props = Pick<PlannerActions, "busy" | "mutate"> & {
+    channelsRevision: number;
+    rolesRevision: number;
+    defaultSetupTime: string;
+};
 
-export default function PlannerSettings({ busy, mutate, revision, rolesRevision, defaultSetupTime }: Props): JSX.Element {
-    const channels = usePlannerChannels(revision);
-    const roles = usePlannerRoles(rolesRevision);
+export default function PlannerSettings({
+    busy,
+    mutate,
+    channelsRevision,
+    rolesRevision,
+    defaultSetupTime,
+}: Props): JSX.Element {
     return (
         <>
             <section>
@@ -34,16 +42,16 @@ export default function PlannerSettings({ busy, mutate, revision, rolesRevision,
                 </form>
                 <p>Applies to new setups only. Times use the server’s local time zone.</p>
             </section>
-            <DiscordSettings busy={busy} mutate={mutate} kind="channels" {...channels} />
-            <DiscordSettings busy={busy} mutate={mutate} kind="roles" {...roles} />
+            <DiscordSettings busy={busy} mutate={mutate} kind="channels" revision={channelsRevision} />
+            <DiscordSettings busy={busy} mutate={mutate} kind="roles" revision={rolesRevision} />
         </>
     );
 }
 
-type SettingsProps = Pick<Props, "busy" | "mutate"> &
-    (ReturnType<typeof usePlannerChannels> | ReturnType<typeof usePlannerRoles>) & { kind: "channels" | "roles" };
+type SettingsProps = Pick<Props, "busy" | "mutate"> & { kind: "channels" | "roles"; revision: number };
 
-function DiscordSettings({ busy, mutate, kind, data, loading, error, reload }: SettingsProps): JSX.Element {
+function DiscordSettings({ busy, mutate, kind, revision }: SettingsProps): JSX.Element {
+    const { data, loading, error, reload } = usePlannerDiscord(kind, revision);
     const [search, setSearch] = useState("");
     const singular = kind === "channels" ? "channel" : "role";
     const items = !data

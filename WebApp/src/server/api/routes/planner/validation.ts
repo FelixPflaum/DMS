@@ -36,7 +36,7 @@ function isCharacterId(value: unknown): value is string {
     return typeof value === "string" && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(value);
 }
 
-export function parseCharacter(value: unknown): RaidCharacter {
+function parseCharacter(value: unknown): RaidCharacter {
     const char = value as Partial<RaidCharacter> | null;
     if (
         !char ||

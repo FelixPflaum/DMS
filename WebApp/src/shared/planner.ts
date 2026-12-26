@@ -155,7 +155,7 @@ export type PlannerData = ApiResponse & {
     attendance: AttendanceEntry[];
     setups: RaidSetup[];
 };
-export type PlannerChanges = {
+type PlannerChanges = {
     defaultSetupTime?: string;
     channelsChanged?: boolean;
     rolesChanged?: boolean;

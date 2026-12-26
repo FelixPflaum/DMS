@@ -2,31 +2,21 @@ import { useEffect, useState } from "react";
 import type { PlannerChannelsResponse, PlannerRolesResponse, PlannerMembersResponse } from "@/shared/planner";
 import { apiGet } from "../../serverApi";
 
-export type DiscordList<T> = {
-    data?: T;
+type Responses = {
+    channels: PlannerChannelsResponse;
+    roles: PlannerRolesResponse;
+    members: PlannerMembersResponse;
+};
+
+export type DiscordList<K extends keyof Responses> = {
+    data?: Responses[K];
     loading: boolean;
     error: string;
     reload: () => void;
 };
 
-export function usePlannerChannels(revision: number, enabled = true): DiscordList<PlannerChannelsResponse> {
-    return useDiscordList<PlannerChannelsResponse>("channels", revision, enabled);
-}
-
-export function usePlannerRoles(revision: number): DiscordList<PlannerRolesResponse> {
-    return useDiscordList<PlannerRolesResponse>("roles", revision);
-}
-
-export function usePlannerMembers(revision: number, enabled: boolean): DiscordList<PlannerMembersResponse> {
-    return useDiscordList<PlannerMembersResponse>("members", revision, enabled);
-}
-
-function useDiscordList<T extends PlannerChannelsResponse | PlannerRolesResponse | PlannerMembersResponse>(
-    kind: string,
-    revision: number,
-    enabled = true
-): DiscordList<T> {
-    const [data, setData] = useState<T>();
+export function usePlannerDiscord<K extends keyof Responses>(kind: K, revision: number, enabled = true): DiscordList<K> {
+    const [data, setData] = useState<Responses[K]>();
     const [refresh, setRefresh] = useState(0);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -36,7 +26,7 @@ function useDiscordList<T extends PlannerChannelsResponse | PlannerRolesResponse
         let active = true;
         setLoading(true);
         setError("");
-        apiGet<T>("/api/planner/" + kind)
+        apiGet<Responses[K]>("/api/planner/" + kind)
             .then((response) => {
                 if (!active) return;
                 if (response.error) setError(response.error);

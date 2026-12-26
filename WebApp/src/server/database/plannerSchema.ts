@@ -1,6 +1,5 @@
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
-import { CharacterRole } from "@/shared/wow";
-import { specRole, specsById } from "@/shared/planner";
+import { CharacterRole, characterSpecs, type CharacterSpec } from "@/shared/wow";
 
 export const plannerTables = [
     // A shared row serializes planner writes, including decisions based on the absence of a date or setup.
@@ -72,87 +71,61 @@ function matchesLegacyRole(role: CharacterRole, legacy: string): boolean {
     return legacy === "dps" && (role === CharacterRole.Range || role === CharacterRole.Melee);
 }
 
+// Version 7 only stored roles. Use definition order when more than one spec fits.
+function legacySpecs(table: string, classId: number, roles: string): CharacterSpec[] {
+    return roles.split(",").map((role) => {
+        const match = characterSpecs.find((spec) => spec.class === classId && matchesLegacyRole(spec.role, role));
+        if (!match) throw new Error(`Cannot migrate ${table}: class_id=${classId}, roles=${roles}.`);
+        return match;
+    });
+}
+
 export async function migratePlannerSpecs(conn: PoolConnection): Promise<void> {
-    // Preflight both tables before changing either. MySQL commits DDL even on a failed upgrade.
-    const pending = [];
-    for (const table of ["planner_characters", "planner_slots"]) {
-        const [columns] = await conn.query<RowDataPacket[]>(`SHOW COLUMNS FROM ${table}`);
-        if (!columns.some((column) => column.Field === "roles")) continue;
-        const [rows] = await conn.query<RowDataPacket[]>(`SELECT DISTINCT class_id, roles FROM ${table}`);
-        const mappings = rows.map(({ class_id, roles }) => {
-            // Legacy roles cannot distinguish e.g. Arms from Fury. Use definition order for ties.
-            const specs = roles.split(",").map((role: string) => {
-                const match = [...specsById.values()].find(
-                    (spec) => spec.class === class_id && matchesLegacyRole(spec.role, role)
-                );
-                if (!match)
-                    throw new Error(
-                        `Cannot migrate ${table}: correct class_id=${class_id}, roles=${roles} before retrying.`
-                    );
-                return match.specId;
-            });
-            return [specs.join(","), class_id, roles];
-        });
-        pending.push({ table, mappings, hasSpecs: columns.some((column) => column.Field === "specs") });
-    }
+    // Preflight both tables before writing. MySQL commits DDL, so a retry may find either table complete.
+    const [characters] = await conn.query<RowDataPacket[]>("SHOW COLUMNS FROM planner_characters");
+    const [slots] = await conn.query<RowDataPacket[]>("SHOW COLUMNS FROM planner_slots");
+    const characterColumns = new Set(characters.map((column) => column.Field));
+    const slotColumns = new Set(slots.map((column) => column.Field));
 
-    for (const { table, mappings, hasSpecs } of pending) {
-        if (!hasSpecs) await conn.query(`ALTER TABLE ${table} ADD COLUMN specs VARCHAR(32) NULL`);
-        for (const values of mappings) {
-            await conn.query(`UPDATE ${table} SET specs = ? WHERE class_id = ? AND roles = ?`, values);
+    const characterUpdates: [string, number, string][] = [];
+    if (characterColumns.has("roles")) {
+        const [rows] = await conn.query<RowDataPacket[]>("SELECT DISTINCT class_id, roles FROM planner_characters");
+        for (const { class_id, roles } of rows) {
+            const specs = legacySpecs("planner_characters", class_id, roles);
+            characterUpdates.push([specs.map((spec) => spec.specId).join(","), class_id, roles]);
         }
-        await conn.query(`ALTER TABLE ${table} MODIFY COLUMN specs VARCHAR(32) NOT NULL, DROP COLUMN roles`);
     }
-}
 
-export async function migrateSlotRoles(conn: PoolConnection): Promise<void> {
-    const [columns] = await conn.query<RowDataPacket[]>("SHOW COLUMNS FROM planner_slots");
-    if (!columns.some((column) => column.Field === "role" && column.Type.startsWith("enum"))) return;
-
-    // A legacy DPS assignment may match both ranged and melee. Prefer the main spec, then offspec order.
-    const [rows] = await conn.query<RowDataPacket[]>("SELECT DISTINCT specs, role FROM planner_slots");
-    const assignments = rows.map(({ specs, role }) => {
-        const assigned = specs
-            .split(",")
-            .map(Number)
-            .map(specRole)
-            .find((value: CharacterRole) => matchesLegacyRole(value, role));
-        if (assigned === undefined) throw new Error(`Cannot migrate planner_slots: specs=${specs}, role=${role}.`);
-        return [assigned, specs, role];
-    });
-
-    // Keep the original enum until all values have been converted so interrupted upgrades can retry.
-    if (!columns.some((column) => column.Field === "assigned_role"))
-        await conn.query("ALTER TABLE planner_slots ADD COLUMN assigned_role TINYINT UNSIGNED NULL");
-    for (const values of assignments) {
-        await conn.query("UPDATE planner_slots SET assigned_role = ? WHERE specs = ? AND role = ?", values);
+    const slotUpdates: [number, number, string, string][] = [];
+    if (slotColumns.has("roles")) {
+        const [rows] = await conn.query<RowDataPacket[]>("SELECT DISTINCT class_id, roles, role FROM planner_slots");
+        for (const { class_id, roles, role } of rows) {
+            // Use the saved slot snapshot, even if the player has since left the roster.
+            const specs = legacySpecs("planner_slots", class_id, roles);
+            const specId = specs.find((spec) => matchesLegacyRole(spec.role, role))?.specId;
+            if (specId === undefined)
+                throw new Error(`Cannot migrate planner_slots: class_id=${class_id}, roles=${roles}, role=${role}.`);
+            slotUpdates.push([specId, class_id, roles, role]);
+        }
     }
-    await conn.query(
-        "ALTER TABLE planner_slots DROP COLUMN role, CHANGE COLUMN assigned_role role TINYINT UNSIGNED NOT NULL"
-    );
-}
 
-export async function migrateSlotSpecs(conn: PoolConnection): Promise<void> {
-    const [columns] = await conn.query<RowDataPacket[]>("SHOW COLUMNS FROM planner_slots");
-    if (!columns.some((column) => column.Field === "role")) return;
-
-    // Match the old display, using the snapshot even if the player has since left the roster.
-    const [rows] = await conn.query<(RowDataPacket & { specs: string; role: CharacterRole })[]>(
-        "SELECT DISTINCT specs, role FROM planner_slots"
-    );
-    const assignments = rows.map(({ specs, role }) => {
-        const specId = specs
-            .split(",")
-            .map(Number)
-            .find((id) => specRole(id) === role);
-        if (specId === undefined) throw new Error(`Cannot migrate planner_slots: specs=${specs}, role=${role}.`);
-        return [specId, specs, role];
-    });
-
-    if (!columns.some((column) => column.Field === "spec_id"))
-        await conn.query("ALTER TABLE planner_slots ADD COLUMN spec_id SMALLINT UNSIGNED NULL");
-    for (const values of assignments) {
-        await conn.query("UPDATE planner_slots SET spec_id = ? WHERE specs = ? AND role = ?", values);
+    if (characterColumns.has("roles")) {
+        if (!characterColumns.has("specs"))
+            await conn.query("ALTER TABLE planner_characters ADD COLUMN specs VARCHAR(32) NULL");
+        for (const values of characterUpdates) {
+            await conn.query("UPDATE planner_characters SET specs = ? WHERE class_id = ? AND roles = ?", values);
+        }
+        await conn.query("ALTER TABLE planner_characters MODIFY COLUMN specs VARCHAR(32) NOT NULL, DROP COLUMN roles");
     }
-    await conn.query("ALTER TABLE planner_slots MODIFY COLUMN spec_id SMALLINT UNSIGNED NOT NULL, DROP COLUMN role");
+
+    if (slotColumns.has("roles")) {
+        if (!slotColumns.has("spec_id"))
+            await conn.query("ALTER TABLE planner_slots ADD COLUMN spec_id SMALLINT UNSIGNED NULL");
+        for (const values of slotUpdates) {
+            await conn.query("UPDATE planner_slots SET spec_id = ? WHERE class_id = ? AND roles = ? AND role = ?", values);
+        }
+        await conn.query(
+            "ALTER TABLE planner_slots MODIFY COLUMN spec_id SMALLINT UNSIGNED NOT NULL, DROP COLUMN role, DROP COLUMN roles"
+        );
+    }
 }

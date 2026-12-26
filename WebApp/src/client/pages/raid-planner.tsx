@@ -81,7 +81,7 @@ export default function RaidPlannerPage(): JSX.Element {
                     defaultSetupTime={data.defaultSetupTime}
                     busy={busy}
                     mutate={mutate}
-                    revision={data.channelsRevision}
+                    channelsRevision={data.channelsRevision}
                     rolesRevision={data.rolesRevision}
                 />
             )}

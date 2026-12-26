@@ -28,7 +28,7 @@ async function loadModule(path) {
 }
 const { CharacterRole, characterSpecs } = await loadModule("../src/shared/wow.ts");
 const { benchPositions, BENCH_START, characterRoles } = await loadModule("../src/shared/planner.ts");
-const { parseCharacter, parseRoster, parseSetupCreation, parseSetupDetails, parseSlotEdits, parseGroupChange, parseAttendance, parsePost, parseDiscordSelection } =
+const { parseRoster, parseSetupCreation, parseSetupDetails, parseSlotEdits, parseGroupChange, parseAttendance, parsePost, parseDiscordSelection } =
     await loadModule("../src/server/api/routes/planner/validation.ts");
 const { getDefaultSetupTime } = await loadModule("../src/server/database/tableFunctions/planner/index.ts");
 const { saveRaidPlayer } = await loadModule("../src/server/database/tableFunctions/planner/roster.ts");
@@ -804,72 +804,90 @@ test("replacing a main with an alt on the bench clears the old slot in the same 
 
 test("character input requires distinct spec IDs belonging to the selected class", async () => {
     const character = { id: "", name: "Rook", classId: 1, main: true };
+    const parse = (specs) => parseRoster({ id: null, revision: 0, characters: [{ ...character, specs }] }).characters[0];
     for (const specs of [undefined, [], [163, 163], [163, 201], [999], ["163"]]) {
-        assert.throws(() => parseCharacter({ ...character, specs }), /main spec/);
+        assert.throws(() => parse(specs), /main spec/);
     }
     for (const specs of [[163], [164, 161, 163]]) {
-        assert.deepEqual(parseCharacter({ ...character, specs }), { ...character, specs });
+        assert.deepEqual(parse(specs), { ...character, specs });
     }
 });
 
-test("migration checks both tables before writing and preserves main and offspec roles", async () => {
-    const { migratePlannerSpecs } = await loadModule("../src/server/database/plannerSchema.ts");
+const { updateDatabase } = await loadModule("../src/server/database/updateSql.ts");
+
+function migrationFixture(version, { characters = ["roles"], slots = ["roles", "role"], assignments = [] } = {}) {
     const writes = [];
-    let slotClass = 8;
     const conn = {
         async query(sql, values) {
-            if (sql.startsWith("SHOW")) return [[{ Field: "roles" }]];
-            if (sql.startsWith("SELECT")) {
-                return [[sql.includes("planner_slots")
-                    ? { class_id: slotClass, roles: "heal,dps" }
-                    : { class_id: 1, roles: "dps,tank" }]];
+            if (sql.startsWith("SELECT * FROM settings")) return [[{ svalue: String(version) }]];
+            if (sql.startsWith("SHOW COLUMNS")) {
+                const columns = sql.includes("planner_slots") ? slots : characters;
+                return [columns.map((Field) => ({ Field }))];
             }
+            if (sql.startsWith("SELECT DISTINCT class_id, roles FROM planner_characters"))
+                return [[{ class_id: 1, roles: "dps,tank" }]];
+            if (sql.startsWith("SELECT DISTINCT class_id, roles, role FROM planner_slots")) return [assignments];
             writes.push({ sql, values });
         },
     };
-    await assert.rejects(migratePlannerSpecs(conn), /planner_slots/);
-    assert.deepEqual(writes, []);
-    slotClass = 5;
-    await migratePlannerSpecs(conn);
+    return { conn, writes };
+}
+
+test("version 7 upgrades directly to 8, preserving character order and each slot's assigned role", async () => {
+    const { conn, writes } = migrationFixture(7, { assignments: [
+        { class_id: 5, roles: "heal,dps", role: "dps" },
+        { class_id: 5, roles: "heal,dps", role: "heal" },
+        { class_id: 11, roles: "tank,dps", role: "dps" },
+        { class_id: 11, roles: "tank,dps", role: "tank" },
+    ] });
+    assert.deepEqual(await updateDatabase(conn), {
+        wasUpdated: true, oldVersion: 7, newVersion: 8, refreshProfessionData: false,
+    });
     assert.deepEqual(writes.filter(({ sql }) => sql.startsWith("UPDATE")).map(({ values }) => values), [
         ["161,163", 1, "dps,tank"],
-        ["201,203", 5, "heal,dps"],
+        [203, 5, "heal,dps", "dps"],
+        [201, 5, "heal,dps", "heal"],
+        [281, 11, "tank,dps", "dps"],
+        [284, 11, "tank,dps", "tank"],
+        [8],
     ]);
+    assert.ok(!writes.some(({ sql }) => /assigned_role|planner_slots ADD COLUMN specs/.test(sql)));
+    assert.match(writes.at(-2).sql, /spec_id SMALLINT UNSIGNED NOT NULL, DROP COLUMN role, DROP COLUMN roles/);
+    assert.match(writes.at(-1).sql, /database_version/);
 });
 
-test("legacy DPS assignments use the first matching spec in each slot snapshot", async () => {
-    const { migrateSlotRoles } = await loadModule("../src/server/database/plannerSchema.ts");
-    const updates = [];
-    await migrateSlotRoles({
-        async query(sql, values) {
-            if (sql.startsWith("SHOW")) return [[{ Field: "role", Type: "enum('tank','dps','heal')" }]];
-            if (sql.startsWith("SELECT")) return [[
-                { specs: "284,281,283", role: "dps" },
-                { specs: "283,281", role: "dps" },
-                { specs: "283,284", role: "tank" },
-            ]];
-            if (sql.startsWith("UPDATE")) updates.push(values[0]);
-        },
-    });
-    assert.deepEqual(updates, [CharacterRole.Melee, CharacterRole.Range, CharacterRole.Tank]);
+test("invalid legacy slot data stops migration before either table changes", async () => {
+    for (const assignment of [
+        { class_id: 8, roles: "heal,dps", role: "dps" },
+        { class_id: 1, roles: "dps", role: "tank" },
+    ]) {
+        const { conn, writes } = migrationFixture(7, { assignments: [assignment] });
+        await assert.rejects(updateDatabase(conn), /planner_slots/);
+        assert.deepEqual(writes, []);
+    }
 });
 
-test("slot migration picks the first saved spec matching each assigned role", async () => {
-    const { migrateSlotSpecs } = await loadModule("../src/server/database/plannerSchema.ts");
-    const writes = [];
-    await migrateSlotSpecs({
-        async query(sql, values) {
-            if (sql.startsWith("SHOW")) return [[{ Field: "role" }, { Field: "spec_id" }]];
-            if (sql.startsWith("SELECT")) return [[
-                { specs: "164,161,163", role: CharacterRole.Melee },
-                { specs: "164,161,163", role: CharacterRole.Tank },
-                { specs: "281,283", role: CharacterRole.Range },
-            ]];
-            assert.ok(!sql.includes("ADD COLUMN"));
-            if (sql.startsWith("UPDATE")) writes.push(values[0]);
-        },
+test("version 8 migration resumes after partially committed schema changes", async () => {
+    const { conn, writes } = migrationFixture(7, {
+        characters: ["specs"], slots: ["roles", "role", "spec_id"],
+        assignments: [{ class_id: 1, roles: "tank,dps", role: "tank" }],
     });
-    assert.deepEqual(writes, [164, 163, 283]);
+    await updateDatabase(conn);
+    assert.ok(!writes.some(({ sql }) => /ADD COLUMN|planner_characters/.test(sql)));
+    assert.deepEqual(writes[0].values, [163, 1, "tank,dps", "tank"]);
+    assert.deepEqual(writes.at(-1).values, [8]);
+});
+
+test("new planner tables already have the final schema and current or newer databases are untouched", async () => {
+    const { conn, writes } = migrationFixture(6, { characters: ["specs"], slots: ["spec_id"] });
+    assert.equal((await updateDatabase(conn)).newVersion, 8);
+    assert.ok(!writes.some(({ sql }) => sql.startsWith("ALTER")));
+    assert.deepEqual(writes.at(-1).values, [8]);
+    for (const version of [8, 11]) {
+        const current = migrationFixture(version);
+        assert.equal((await updateDatabase(current.conn)).wasUpdated, false);
+        assert.deepEqual(current.writes, []);
+    }
 });
 
 test("slot changes persist a same-role offspec and reject stale or unlisted specs", async () => {
