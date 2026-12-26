@@ -12,6 +12,7 @@ type Props = SetupActions & {
     admin: boolean;
     loading: boolean;
     botReady: boolean;
+    onLog: () => void;
     onExport: () => void;
     post: PostAction;
 };
@@ -24,6 +25,7 @@ export default function SetupToolbar({
     mutate,
     loading,
     botReady,
+    onLog,
     onExport,
     post,
 }: Props): JSX.Element {
@@ -72,6 +74,20 @@ export default function SetupToolbar({
                 <button className="button" type="button" onClick={onExport}>
                     Export
                 </button>
+                {canManage && (
+                    <button
+                        className={styles.setupIcon}
+                        type="button"
+                        onClick={onLog}
+                        title="View setup log"
+                        aria-label="View setup log"
+                        aria-haspopup="dialog"
+                    >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M3 4v5h5M3.5 9a9 9 0 1 1 0 6M12 7v5l3 2" />
+                        </svg>
+                    </button>
+                )}
                 {setup.locked ? (
                     <>
                         <span>Locked</span>

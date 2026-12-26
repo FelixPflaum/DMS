@@ -273,3 +273,74 @@
     border-radius: 0.35rem;
     border: 1px solid var(--planner-line);
 }
+
+dialog:has(> .setupLog) {
+    width: min(64rem, calc(100vw - 3.5rem));
+    overflow-wrap: anywhere;
+}
+
+.setupLog {
+    display: grid;
+    grid-template-columns: max-content max-content minmax(0, 1fr);
+    column-gap: 1rem;
+    margin: 1rem 0;
+    max-height: 65vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-block: 1px solid var(--planner-line);
+}
+
+.setupLog > * {
+    grid-column: 1 / -1;
+}
+
+.setupLog > button {
+    justify-self: start;
+}
+
+.logEntry {
+    display: grid;
+    grid-template-columns: subgrid;
+    padding: 0.25rem 0.4rem;
+    line-height: 1.45;
+}
+
+.logEntry + .logEntry {
+    border-top: 1px solid var(--planner-line);
+}
+
+.logEntry time {
+    color: var(--planner-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.logSpec {
+    white-space: nowrap;
+}
+
+.logSpec img {
+    width: 1.15em;
+    height: 1.15em;
+    vertical-align: middle;
+    margin-right: 0.25em;
+}
+
+.logEntry strong {
+    color: #91c7ff;
+}
+
+@media (max-width: 48rem) {
+    .setupLog {
+        display: block;
+    }
+
+    .logEntry {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.3rem 1rem;
+    }
+
+    .logEntry > span {
+        width: 100%;
+    }
+}

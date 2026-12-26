@@ -1,6 +1,17 @@
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { CharacterRole, characterSpecs, type CharacterSpec } from "@/shared/wow";
 
+export const setupLogTable = `CREATE TABLE IF NOT EXISTS planner_setup_log (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    setup_id INT UNSIGNED NOT NULL,
+    timestamp BIGINT UNSIGNED NOT NULL,
+    login_id VARCHAR(20) NOT NULL,
+    user_name VARCHAR(32) NOT NULL,
+    event JSON NOT NULL,
+    INDEX (setup_id, id),
+    FOREIGN KEY (setup_id) REFERENCES planner_setups(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`;
+
 export const plannerTables = [
     // A shared row serializes planner writes, including decisions based on the absence of a date or setup.
     `CREATE TABLE IF NOT EXISTS planner_write_lock (

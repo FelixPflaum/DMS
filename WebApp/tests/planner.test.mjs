@@ -524,7 +524,7 @@ test("Discord posts track the committed setup revision until edited, refreshed o
     const posted = await saveDiscordPost(conn, { ...setup, slots: [] }, link);
     assert.deepEqual(calls[0].params, ["111:222", "333", 2, 2, setup.id, 1]);
     assert.equal(posted.discordPostRevision, posted.revision);
-    const edited = await editSetupGroups(fixture({ setup: posted, slots: [] }).conn, setup.id, 4, 5, []);
+    const { setup: edited } = await editSetupGroups(fixture({ setup: posted, slots: [] }).conn, setup.id, 4, 5, []);
     assert.equal(edited.discordPostRevision, 2);
     assert.equal(edited.revision, 3);
     const updated = await saveDiscordPost(conn, edited, link);
@@ -748,7 +748,7 @@ test("live group changes retain concurrent assignments and remove only confirmed
         attendance: [],
         setups: [{ ...setup, slots: [last] }],
     });
-    const updated = await editSetupGroups(conn, setup.id, 4, 3, [last]);
+    const { setup: updated } = await editSetupGroups(conn, setup.id, 4, 3, [last]);
     const next = applyPlannerUpdate(viewer, { revision: 11, changes: { setup: updated } });
     assert.equal(next.setups[0].groupCount, 3);
     assert.equal(next.setups[0].revision, 2);
@@ -757,7 +757,7 @@ test("live group changes retain concurrent assignments and remove only confirmed
         [slot.characterId]
     );
     assert.deepEqual(calls.find(({ sql }) => sql.startsWith("DELETE")).params, [setup.id, 15, BENCH_START]);
-    const expanded = await editSetupGroups(fixture().conn, setup.id, 4, 8, []);
+    const { setup: expanded } = await editSetupGroups(fixture().conn, setup.id, 4, 8, []);
     assert.equal(applyPlannerUpdate(viewer, { revision: 11, changes: { setup: expanded } }).setups[0].groupCount, 8);
 });
 
@@ -774,7 +774,7 @@ test("assigning a character leaves another editor's slot untouched", async () =>
         players: [{ id: 3 }],
         characters: [{ id: "new", name: "Oak", playerId: 3, isMain: 1, specs: "201", classId: 5 }],
     });
-    const updated = await editSetupSlots(conn, setup.id, [{ position: 1, before: null, after: { characterId: "new", specId: 201 } }]);
+    const { setup: updated } = await editSetupSlots(conn, setup.id, [{ position: 1, before: null, after: { characterId: "new", specId: 201 } }]);
     assert.deepEqual(updated.slots.map(({ name }) => name), ["Rook", "Oak"]);
     assert.ok(!calls.some(({ sql }) => sql.includes("FROM planner_players")));
     assert.ok(!calls.some(({ sql }) => sql.startsWith("DELETE")));
@@ -817,6 +817,105 @@ test("character input requires distinct spec IDs belonging to the selected class
 });
 
 const { updateDatabase } = await loadModule("../src/server/database/updateSql.ts");
+const { assignmentEvents, headerEvents, postEvents } = await loadModule("../src/server/api/routes/planner/setupLog.ts");
+const { logPosition, logTimestamp } = await loadModule("../src/client/components/planner/setups/setupLogFormatting.ts");
+const { logSetupChanges, getSetupLog } = await loadModule("../src/server/database/tableFunctions/planner/setupLog.ts");
+
+test("upgrading version 8 adds only setup history with cascading deletion", async () => {
+    const { conn, writes } = migrationFixture(8);
+    assert.deepEqual(await updateDatabase(conn), {
+        wasUpdated: true, oldVersion: 8, newVersion: 9, refreshProfessionData: false,
+    });
+    assert.equal(writes.length, 2);
+    assert.match(writes[0].sql, /CREATE TABLE IF NOT EXISTS planner_setup_log/);
+    assert.match(writes[0].sql, /REFERENCES planner_setups\(id\) ON DELETE CASCADE/);
+    assert.deepEqual(writes[1].values, [9]);
+});
+
+test("header edits produce separate entries and use historical channel labels", () => {
+    const old = { title: "Raid", day: "2027-11-12", time: "19:00", discordChannel: null };
+    const next = { title: "Farm", day: "2027-11-13", time: "20:00", discordChannel: "1:2" };
+    const label = () => "#raids";
+    assert.deepEqual(headerEvents(old, old, label), []);
+    assert.deepEqual(headerEvents(old, next, label), [
+        { action: "title", from: "Raid", to: "Farm" },
+        { action: "day", from: old.day, to: next.day },
+        { action: "time", from: old.time, to: next.time },
+        { action: "channel", from: "none", to: "#raids" },
+    ]);
+    assert.equal(logTimestamp(new Date(2027, 10, 15, 9, 8, 7).getTime()), "Mo. 15.11.2027 09:08:07");
+});
+
+test("Discord log distinguishes successful actions from clearing stale references", () => {
+    const posted = { discordChannel: "1:2", discordPostId: "123" };
+    const cleared = { ...posted, discordPostId: null };
+    const label = () => "#raids";
+    for (const [action, expected] of [["create", "posted"], ["update", "updated"], ["delete", "deleted"]]) {
+        assert.deepEqual(postEvents(action === "create" ? cleared : posted, action === "delete" ? cleared : posted,
+            action, { type: "success" }, label), [{ action: expected, channel: "#raids" }]);
+    }
+    assert.deepEqual(postEvents(posted, cleared, "delete", { type: "info" }, label),
+        [{ action: "unlinked", channel: "#raids" }]);
+    assert.deepEqual(postEvents(posted, { ...cleared, discordChannel: null }, "update", { type: "warning" }, label)
+        .map(event => event.action), ["channel", "unlinked"]);
+});
+
+test("setup log tracks assignments by character across groups, bench, swaps and replacements", () => {
+    const a = { characterId: "1", name: "One", classId: 1, position: 8, specId: 161 };
+    const b = { characterId: "2", name: "Two", classId: 5, position: 10, specId: 201 };
+    const old = { groupCount: 3, slots: [a, b] };
+    const changes = (slots, groupCount = 3) => assignmentEvents(old, { groupCount, slots });
+    assert.deepEqual(changes([b, a]), []);
+    assert.deepEqual(changes([{ ...b, position: 8 }, { ...a, position: 10 }]), [
+        { action: "swapped", name: "One", classId: 1, other: "Two", otherClassId: 5, from: 8, to: 10 },
+    ]);
+    assert.deepEqual(changes([{ ...a, position: BENCH_START + 1 }, b]), [
+        { action: "moved", name: "One", classId: 1, from: 8, to: BENCH_START + 1 },
+    ]);
+    assert.equal(logPosition(8), "group 2 position 4");
+    assert.equal(logPosition(BENCH_START + 1), "bench position 2");
+    assert.deepEqual(changes([a], 2).map(event => event.action), ["groups", "removed"]);
+    assert.deepEqual(changes([a, { ...b, characterId: "3" }]), [
+        { action: "removed", name: "Two", classId: 5, position: 10 },
+        { action: "added", name: "Two", classId: 5, position: 10 },
+    ]);
+    assert.deepEqual(changes([{ ...a, specId: 163 }, b]), [{ action: "spec", classId: 1, name: "One", from: 161, to: 163 }]);
+});
+
+test("log batches attribute all events to the manager and propagate transaction failures", async () => {
+    const user = { loginId: "123", userName: "Manager" };
+    const events = [{ action: "added", name: "One", classId: 1, position: 0 }, { action: "locked" }];
+    const writes = [];
+    const conn = { query: async (sql, [values]) => writes.push(values) };
+    await logSetupChanges(conn, 4, user, []);
+    await logSetupChanges(conn, 4, user, events);
+    assert.equal(writes.length, 1);
+    const timestamp = writes[0][0][1];
+    assert.ok(Number.isInteger(timestamp));
+    assert.deepEqual(writes[0], events.map(event => [4, timestamp, "123", "Manager", JSON.stringify(event)]));
+    await assert.rejects(logSetupChanges({ query: async () => { throw Error("insert failed"); } }, 4, user, events), /insert failed/);
+});
+
+test("setup history pages by descending ID within the requested setup", async () => {
+    const records = Array.from({ length: 101 }, (_, index) => ({ id: 101 - index, event: '{"action":"locked"}' }));
+    const conn = { execute: async (sql, params) => {
+        assert.match(sql, /WHERE setup_id = \?/);
+        assert.match(sql, /ORDER BY id DESC LIMIT 101/);
+        if (params.length === 1) {
+            assert.deepEqual(params, [4]);
+            return [records];
+        }
+        assert.match(sql, /AND id < \?/);
+        assert.deepEqual(params, [4, 2]);
+        return [records.slice(100)];
+    }};
+    const page = await getSetupLog(conn, 4);
+    assert.equal(page.entries.length, 100);
+    assert.equal(page.hasMore, true);
+    assert.deepEqual(await getSetupLog(conn, 4, page.entries.at(-1).id), {
+        entries: [{ id: 1, event: { action: "locked" } }], hasMore: false,
+    });
+});
 
 function migrationFixture(version, { characters = ["roles"], slots = ["roles", "role"], assignments = [] } = {}) {
     const writes = [];
@@ -836,7 +935,7 @@ function migrationFixture(version, { characters = ["roles"], slots = ["roles", "
     return { conn, writes };
 }
 
-test("version 7 upgrades directly to 8, preserving character order and each slot's assigned role", async () => {
+test("version 7 upgrades directly to 9, preserving character order and each slot's assigned role", async () => {
     const { conn, writes } = migrationFixture(7, { assignments: [
         { class_id: 5, roles: "heal,dps", role: "dps" },
         { class_id: 5, roles: "heal,dps", role: "heal" },
@@ -844,7 +943,7 @@ test("version 7 upgrades directly to 8, preserving character order and each slot
         { class_id: 11, roles: "tank,dps", role: "tank" },
     ] });
     assert.deepEqual(await updateDatabase(conn), {
-        wasUpdated: true, oldVersion: 7, newVersion: 8, refreshProfessionData: false,
+        wasUpdated: true, oldVersion: 7, newVersion: 9, refreshProfessionData: false,
     });
     assert.deepEqual(writes.filter(({ sql }) => sql.startsWith("UPDATE")).map(({ values }) => values), [
         ["161,163", 1, "dps,tank"],
@@ -852,10 +951,10 @@ test("version 7 upgrades directly to 8, preserving character order and each slot
         [201, 5, "heal,dps", "heal"],
         [281, 11, "tank,dps", "dps"],
         [284, 11, "tank,dps", "tank"],
-        [8],
+        [9],
     ]);
     assert.ok(!writes.some(({ sql }) => /assigned_role|planner_slots ADD COLUMN specs/.test(sql)));
-    assert.match(writes.at(-2).sql, /spec_id SMALLINT UNSIGNED NOT NULL, DROP COLUMN role, DROP COLUMN roles/);
+    assert.match(writes.at(-3).sql, /spec_id SMALLINT UNSIGNED NOT NULL, DROP COLUMN role, DROP COLUMN roles/);
     assert.match(writes.at(-1).sql, /database_version/);
 });
 
@@ -878,15 +977,15 @@ test("version 8 migration resumes after partially committed schema changes", asy
     await updateDatabase(conn);
     assert.ok(!writes.some(({ sql }) => /ADD COLUMN|planner_characters/.test(sql)));
     assert.deepEqual(writes[0].values, [163, 1, "tank,dps", "tank"]);
-    assert.deepEqual(writes.at(-1).values, [8]);
+    assert.deepEqual(writes.at(-1).values, [9]);
 });
 
 test("new planner tables already have the final schema and current or newer databases are untouched", async () => {
     const { conn, writes } = migrationFixture(6, { characters: ["specs"], slots: ["spec_id"] });
-    assert.equal((await updateDatabase(conn)).newVersion, 8);
+    assert.equal((await updateDatabase(conn)).newVersion, 9);
     assert.ok(!writes.some(({ sql }) => sql.startsWith("ALTER")));
-    assert.deepEqual(writes.at(-1).values, [8]);
-    for (const version of [8, 11]) {
+    assert.deepEqual(writes.at(-1).values, [9]);
+    for (const version of [9, 11]) {
         const current = migrationFixture(version);
         assert.equal((await updateDatabase(current.conn)).wasUpdated, false);
         assert.deepEqual(current.writes, []);
@@ -942,7 +1041,7 @@ test("swapping slots writes both positions and preserves historical characters",
     const other = { ...slot, position: 1, playerId: 3, characterId: "other", name: "Other" };
     const { conn, calls } = fixture({ slots: [slot, other], rosterDeleted: true });
     const slots = new Map([[0, slot], [1, other]]);
-    const updated = await editSetupSlots(conn, setup.id, moveCharacter(slots, clearSlot(0, slot), 1));
+    const { setup: updated } = await editSetupSlots(conn, setup.id, moveCharacter(slots, clearSlot(0, slot), 1));
     assert.deepEqual(updated.slots.map(({ position, name }) => [position, name]), [[0, "Other"], [1, "Rook"]]);
     assert.ok(!calls.some(({ sql }) => sql.includes("planner_characters")));
     assert.deepEqual(calls.find(({ sql }) => sql.startsWith("DELETE FROM planner_slots")).params, [1, [0, 1]]);
@@ -959,7 +1058,7 @@ test("swapping slots writes both positions and preserves historical characters",
 test("clearing a slot only deletes its position and preserves the other assignments", async () => {
     const other = { ...slot, position: 2, playerId: 3, characterId: "other" };
     const { conn, calls } = fixture({ slots: [slot, other] });
-    const updated = await editSetupSlots(conn, setup.id, [clearSlot(0, slot)]);
+    const { setup: updated } = await editSetupSlots(conn, setup.id, [clearSlot(0, slot)]);
     assert.deepEqual(updated.slots.map(({ position }) => position), [2]);
     assert.deepEqual(calls.find(({ sql }) => sql.startsWith("DELETE FROM planner_slots")).params, [1, [0]]);
     assert.ok(!calls.some(({ sql }) => sql.startsWith("INSERT") || sql.includes("planner_characters")));
@@ -991,7 +1090,7 @@ test("header edits leave historical slots and group counts untouched after roste
 
 test("moving a deleted character preserves its snapshot and only increments the setup revision", async () => {
     const { conn, calls } = fixture({ rosterDeleted: true });
-    const updated = await editSetupSlots(conn, setup.id, moveCharacter(new Map([[0, slot]]), clearSlot(0, slot), 7));
+    const { setup: updated } = await editSetupSlots(conn, setup.id, moveCharacter(new Map([[0, slot]]), clearSlot(0, slot), 7));
     assert.equal(updated.revision, 2);
     assert.equal(updated.slots[0].position, 7);
     assert.deepEqual(calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_slots")).params,
@@ -1027,7 +1126,7 @@ test("players can move to the bench and remain there when groups shrink", async 
     ]);
     assert.equal(calls.find(({ sql }) => sql.startsWith("INSERT INTO planner_slots")).params[1], BENCH_START);
     const bench = { ...slot, position: BENCH_START };
-    const resized = await editSetupGroups(fixture({ slots: [bench] }).conn, setup.id, 4, 1, []);
+    const { setup: resized } = await editSetupGroups(fixture({ slots: [bench] }).conn, setup.id, 4, 1, []);
     assert.equal(resized.slots[0].position, BENCH_START);
     await assert.rejects(
         editSetupSlots(conn, setup.id, [{ position: BENCH_START, before: null, after: slot }]),

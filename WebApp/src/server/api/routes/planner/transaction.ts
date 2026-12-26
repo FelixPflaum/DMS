@@ -8,6 +8,7 @@ import { getConnection } from "@/server/database/database";
 import type { RequestAuth } from "../../auth";
 import { publishPlannerUpdate } from "../../plannerEvents";
 import { PlannerError } from "@/server/database/tableFunctions/planner/common";
+import { getSetupLog } from "@/server/database/tableFunctions/planner/setupLog";
 import { getPlannerData, getRevision } from "@/server/database/tableFunctions/planner";
 import { getAuthFromRequest } from "../../auth";
 import { checkAuth, send400, send500Db, sendApiResponse } from "../../util";
@@ -67,6 +68,25 @@ export async function writePlannerTransaction(
 }
 
 const manage = AccPermissions.PLANNER_VIEW | AccPermissions.PLANNER_MANAGE;
+export function registerSetupLog(router: express.Router): void {
+    router.get("/setup/:id/log", async (req, res) => {
+        const auth = await getAuthFromRequest(req);
+        if (!checkAuth(res, auth, manage)) return;
+        const id = Number(req.params.id);
+        const cursor = req.query.before;
+        const before = cursor === undefined ? undefined : Number(cursor);
+        if (!isInteger(id, 1) || (cursor !== undefined && (typeof cursor !== "string" || !isInteger(before, 1))))
+            return send400(res, "Invalid setup log request.");
+        res.set("Cache-Control", "no-store");
+        try {
+            const page = await withTransaction((conn) => getSetupLog(conn, id, before), "snapshot");
+            sendApiResponse(res, page);
+        } catch (error) {
+            handleFailure(res, error);
+        }
+    });
+}
+
 // Keep Discord I/O outside the global planner transaction while serializing changes to this setup.
 const setupWrites = new Map<number, Promise<void>>();
 

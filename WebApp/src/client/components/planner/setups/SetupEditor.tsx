@@ -4,6 +4,7 @@ import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/setups.module.css";
 
 import type { EditorProps, HeaderDraft } from "./types";
+import SetupLogDialog from "./SetupLogDialog";
 import SetupToolbar from "./SetupToolbar";
 import SetupHeader from "./SetupHeader";
 import SetupGroups from "./SetupGroups";
@@ -25,6 +26,7 @@ export default function SetupEditor({
     botReady,
 }: EditorProps): JSX.Element {
     const [header, setHeader] = useState<HeaderDraft>();
+    const [logOpen, setLogOpen] = useState(false);
     const [exporting, setExporting] = useState(false);
     function post(action: DiscordPostAction, confirmation = "Delete this setup’s Discord post?") {
         if (!canManage || busy) return;
@@ -52,6 +54,7 @@ export default function SetupEditor({
                     loading={loading}
                     botReady={botReady}
                     post={post}
+                    onLog={() => setLogOpen(true)}
                     onExport={() => setExporting(true)}
                 />
                 <div className={styles.setupOverview + " " + common.toolbar}>
@@ -59,6 +62,7 @@ export default function SetupEditor({
                 </div>
                 <SetupGroups {...actions} players={players} attendance={attendance} editingHeader={!!header} />
             </fieldset>
+            {canManage && logOpen && <SetupLogDialog key={setup.id} setup={setup} close={() => setLogOpen(false)} />}
             {exporting && <ExportSetupDialog setup={setup} close={() => setExporting(false)} />}
         </section>
     );

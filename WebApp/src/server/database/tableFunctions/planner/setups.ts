@@ -106,7 +106,7 @@ export async function editSetupGroups(
     previousGroupCount: number,
     groupCount: number,
     removed: SlotReference[]
-): Promise<RaidSetup> {
+): Promise<{ previous: RaidSetup; setup: RaidSetup }> {
     const [setup] = await getSetups(conn, id);
     if (!setup || setup.locked) throw new PlannerError("The setup was locked or deleted.");
     const limit = groupCount * GROUP_SIZE;
@@ -133,10 +133,13 @@ export async function editSetupGroups(
             BENCH_START,
         ]);
     return {
-        ...setup,
-        revision: setup.revision + 1,
-        groupCount,
-        slots: setup.slots.filter(({ position }) => position < limit || position >= BENCH_START),
+        previous: setup,
+        setup: {
+            ...setup,
+            revision: setup.revision + 1,
+            groupCount,
+            slots: setup.slots.filter(({ position }) => position < limit || position >= BENCH_START),
+        },
     };
 }
 
@@ -163,7 +166,11 @@ async function resolveSlot(
 }
 
 // Compare only touched positions so unrelated edits made by other users survive.
-export async function editSetupSlots(conn: PoolConnection, id: number, edits: SlotEdit[]): Promise<RaidSetup> {
+export async function editSetupSlots(
+    conn: PoolConnection,
+    id: number,
+    edits: SlotEdit[]
+): Promise<{ previous: RaidSetup; setup: RaidSetup }> {
     const [setup] = await getSetups(conn, id);
     if (!setup || setup.locked) throw new PlannerError("The setup was locked or deleted.");
     const slots = new Map(setup.slots.map((slot) => [slot.position, slot]));
@@ -200,9 +207,12 @@ export async function editSetupSlots(conn: PoolConnection, id: number, edits: Sl
     }
     await conn.execute("UPDATE planner_setups SET revision = revision + 1 WHERE id = ?", [id]);
     return {
-        ...setup,
-        revision: setup.revision + 1,
-        slots: [...slots.values(), ...replacements].sort((a, b) => a.position - b.position),
+        previous: setup,
+        setup: {
+            ...setup,
+            revision: setup.revision + 1,
+            slots: [...slots.values(), ...replacements].sort((a, b) => a.position - b.position),
+        },
     };
 }
 
