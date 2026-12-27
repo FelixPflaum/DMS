@@ -1,4 +1,5 @@
 import { BENCH_START, GROUP_SIZE, type RaidSetup } from "@/shared/planner";
+import { formatDayHeader } from "../formatting";
 
 type Props = {
     setup: RaidSetup;
@@ -13,7 +14,7 @@ export default function SetupListItem({ setup, busy, select, children }: Props):
         <li>
             <button type="button" disabled={busy} onClick={select}>
                 <time dateTime={`${setup.day}T${setup.time}`}>
-                    {setup.day} {setup.time}
+                    {formatDayHeader(setup.day)} {setup.time}
                 </time>
                 <strong>
                     {setup.title}
