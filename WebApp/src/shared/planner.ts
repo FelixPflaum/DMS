@@ -188,6 +188,7 @@ export type PlannerRequests = {
     "/setup/create": SetupCreation;
     "/setup/header": ExistingRecord & SetupDetails;
     "/setup/slots": { id: number; edits: SlotEdit[] };
+    "/setup/fill": ExistingRecord & { sourceId: number; sourceRevision: number };
     "/setup/groups": { id: number; previousGroupCount: number; groupCount: number; removed: SlotReference[] };
     "/setup/post": ExistingRecord & { action: DiscordPostAction };
     "/setup/delete": ExistingRecord;

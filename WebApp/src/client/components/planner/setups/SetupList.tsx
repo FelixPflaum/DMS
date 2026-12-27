@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { GROUP_SIZE, BENCH_START } from "@/shared/planner";
+import SetupListItem from "./SetupListItem";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/setups.module.css";
 
@@ -40,31 +40,18 @@ export default function SetupList({
                         const warning = rosterWarning(setup, attendance, charactersById);
                         const postWarning = discordWarning(setup);
                         return (
-                            <li key={setup.id}>
-                                <button type="button" disabled={busy} onClick={() => open(setup.id)}>
-                                    <time dateTime={`${setup.day}T${setup.time}`}>
-                                        {setup.day} {setup.time}
-                                    </time>
-                                    <strong>
-                                        {setup.title}
-                                        {warning && (
-                                            <span className={styles.rosterWarning}>
-                                                <span aria-hidden="true">⚠︎</span> {warning}
-                                            </span>
-                                        )}
-                                        {postWarning && (
-                                            <span className={styles.postWarning}>
-                                                <span aria-hidden="true">⚠︎</span> {postWarning}
-                                            </span>
-                                        )}
-                                    </strong>
-                                    <span>
-                                        {setup.slots.filter((slot) => slot.position < BENCH_START).length}/
-                                        {setup.groupCount * GROUP_SIZE} players
+                            <SetupListItem key={setup.id} setup={setup} busy={busy} select={() => open(setup.id)}>
+                                {warning && (
+                                    <span className={styles.rosterWarning}>
+                                        <span aria-hidden="true">⚠︎</span> {warning}
                                     </span>
-                                    {setup.locked && <span>Locked</span>}
-                                </button>
-                            </li>
+                                )}
+                                {postWarning && (
+                                    <span className={styles.postWarning}>
+                                        <span aria-hidden="true">⚠︎</span> {postWarning}
+                                    </span>
+                                )}
+                            </SetupListItem>
                         );
                     })}
                 </ul>

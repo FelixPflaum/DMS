@@ -26,7 +26,7 @@ type SetupView = PlannerActions & {
 export type SetupListProps = SetupView & Pick<LivePlanner, "attendance" | "setups" | "defaultSetupTime">;
 
 export type EditorProps = SetupView &
-    Pick<LivePlanner, "attendance" | "players"> & {
+    Pick<LivePlanner, "attendance" | "players" | "setups"> & {
         admin: boolean;
         setup: RaidSetup;
         loading: boolean;

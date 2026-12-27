@@ -143,6 +143,37 @@ export async function editSetupGroups(
     };
 }
 
+export async function fillSetupSlots(
+    conn: PoolConnection,
+    setup: RaidSetup,
+    sourceId: number,
+    sourceRevision: number
+): Promise<RaidSetup> {
+    if (sourceId === setup.id) throw new PlannerError("Select another setup.");
+    const [source] = await getSetups(conn, sourceId);
+    if (!source || source.revision !== sourceRevision)
+        throw new PlannerError("The selected setup changed. Check the latest setup and try again.");
+    if (!source.slots.length) throw new PlannerError("The selected setup is empty.");
+
+    let groupCount = setup.groupCount;
+    for (const { position } of source.slots) {
+        if (position < BENCH_START) groupCount = Math.max(groupCount, Math.floor(position / GROUP_SIZE) + 1);
+    }
+
+    await conn.execute("DELETE FROM planner_slots WHERE setup_id = ?", [setup.id]);
+    await conn.execute(
+        `INSERT INTO planner_slots (setup_id, position, player_id, character_id, name, class_id, main_name, spec_id)
+        SELECT ?, position, player_id, character_id, name, class_id, main_name, spec_id
+        FROM planner_slots WHERE setup_id = ?`,
+        [setup.id, sourceId]
+    );
+    await conn.execute("UPDATE planner_setups SET group_count = ?, revision = revision + 1 WHERE id = ?", [
+        groupCount,
+        setup.id,
+    ]);
+    return { ...setup, revision: setup.revision + 1, groupCount, slots: source.slots };
+}
+
 async function resolveSlot(
     conn: PoolConnection,
     slots: RaidSlot[],

@@ -34,7 +34,7 @@ const { getDefaultSetupTime } = await loadModule("../src/server/database/tableFu
 const { saveRaidPlayer } = await loadModule("../src/server/database/tableFunctions/planner/roster.ts");
 const { addAttendanceDays, saveAttendance } = await loadModule("../src/server/database/tableFunctions/planner/attendance.ts");
 const {
-    deleteSetup, editSetupGroups, editSetupSlots, recordSetupAttendance, requireSetup, saveDiscordPost, createSetup, updateSetupHeader, unlockSetup,
+    deleteSetup, editSetupGroups, editSetupSlots, fillSetupSlots, recordSetupAttendance, requireSetup, saveDiscordPost, createSetup, updateSetupHeader, unlockSetup,
 } = await loadModule("../src/server/database/tableFunctions/planner/setups.ts");
 const { indexPlanner, applyPlannerUpdate } = await loadModule("../src/client/data/planner.ts");
 const { attendanceRows, sortRows, cellLabel } = await loadModule("../src/client/components/planner/attendance/attendanceRows.ts");
@@ -250,6 +250,37 @@ function fixture(options = {}) {
         },
     };
 }
+
+test("filling from a locked setup replaces the bench and expands only to the last occupied group", async () => {
+    const target = { ...setup, id: 2, revision: 5, title: "Next raid", groupCount: 1, locked: false, slots: [slot] };
+    const raid = { ...slot, position: 10 };
+    const bench = { ...slot, position: BENCH_START + 2, playerId: 3, characterId: "deleted" };
+    const { conn, calls } = fixture({ locked: 1, slots: [raid, bench] });
+    const filled = await fillSetupSlots(conn, target, setup.id, setup.revision);
+    assert.deepEqual(filled, {
+        ...target,
+        revision: 6,
+        groupCount: 3,
+        slots: [raid, bench].map(({ setupId, ...assignment }) => assignment),
+    });
+    assert.deepEqual(calls.filter(({ sql }) => !sql.startsWith("SELECT")).map(({ params }) => params), [
+        [target.id], [target.id, setup.id], [3, target.id],
+    ]);
+
+    const benchOnly = fixture({ slots: [bench] });
+    const copied = await fillSetupSlots(benchOnly.conn, target, setup.id, setup.revision);
+    assert.equal(copied.groupCount, target.groupCount);
+    assert.deepEqual(copied.slots.map(({ position }) => position), [bench.position]);
+});
+
+test("filling rejects stale, empty or identical sources before clearing any slots", async () => {
+    const target = { ...setup, id: 2, slots: [slot] };
+    const { conn, calls } = fixture({ slots: [] });
+    await assert.rejects(fillSetupSlots(conn, target, setup.id, 2), /changed/);
+    await assert.rejects(fillSetupSlots(conn, target, setup.id, 1), /empty/);
+    await assert.rejects(fillSetupSlots(conn, target, target.id, 1), /another setup/);
+    assert.ok(calls.every(({ sql }) => sql.startsWith("SELECT")));
+});
 
 test("setup requests validate slot edits, removed groups, channels and post actions", () => {
     const assignment = { characterId: "12345678-1234-1234-1234-123456789abc", specId: 163 };

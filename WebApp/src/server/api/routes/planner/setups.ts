@@ -3,6 +3,7 @@ import {
     deleteSetup,
     editSetupGroups,
     editSetupSlots,
+    fillSetupSlots,
     requireSetup,
     recordSetupAttendance,
     saveDiscordPost,
@@ -44,6 +45,15 @@ export function registerSetups(plannerRouter: express.Router): void {
     write(plannerRouter, "/setup/slots", async ({ conn, body, user }) => {
         const { id, edits } = parseSlotEdits(body);
         const { previous, setup } = await editSetupSlots(conn, id, edits);
+        await logSetupChanges(conn, id, user, assignmentEvents(previous, setup));
+        return { changes: { setup } };
+    });
+
+    write(plannerRouter, "/setup/fill", async ({ conn, body, user }) => {
+        const { id, revision } = existingVersion(body);
+        const source = existingVersion({ id: body.sourceId, revision: body.sourceRevision });
+        const previous = await requireSetup(conn, id, revision);
+        const setup = await fillSetupSlots(conn, previous, source.id, source.revision);
         await logSetupChanges(conn, id, user, assignmentEvents(previous, setup));
         return { changes: { setup } };
     });

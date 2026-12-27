@@ -14,6 +14,7 @@ type Props = SetupActions & {
     botReady: boolean;
     onLog: () => void;
     onExport: () => void;
+    onFill: () => void;
     post: PostAction;
 };
 
@@ -27,6 +28,7 @@ export default function SetupToolbar({
     botReady,
     onLog,
     onExport,
+    onFill,
     post,
 }: Props): JSX.Element {
     const navigate = useNavigate();
@@ -75,18 +77,23 @@ export default function SetupToolbar({
                     Export
                 </button>
                 {canManage && (
-                    <button
-                        className={styles.setupIcon}
-                        type="button"
-                        onClick={onLog}
-                        title="View setup log"
-                        aria-label="View setup log"
-                        aria-haspopup="dialog"
-                    >
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M3 4v5h5M3.5 9a9 9 0 1 1 0 6M12 7v5l3 2" />
-                        </svg>
-                    </button>
+                    <>
+                        <button type="button" className="button" aria-haspopup="dialog" onClick={onFill}>
+                            Fill slots from setup
+                        </button>
+                        <button
+                            className={styles.setupIcon}
+                            type="button"
+                            onClick={onLog}
+                            title="View setup log"
+                            aria-label="View setup log"
+                            aria-haspopup="dialog"
+                        >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M3 4v5h5M3.5 9a9 9 0 1 1 0 6M12 7v5l3 2" />
+                            </svg>
+                        </button>
+                    </>
                 )}
                 {setup.locked ? (
                     <>
@@ -118,7 +125,7 @@ export default function SetupToolbar({
                                     }
                                 }}
                             >
-                                Set attendance from setup
+                                Set attendance and lock
                             </button>
                             <button type="button" className={`button ${common.dangerButton}`} onClick={deleteSetup}>
                                 Delete setup

@@ -58,6 +58,7 @@ export default function RaidSetups({
         <SetupEditor
             {...actions}
             setup={selected}
+            setups={setups}
             admin={admin}
             players={players}
             loading={loading}

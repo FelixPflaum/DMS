@@ -9,12 +9,14 @@ import SetupToolbar from "./SetupToolbar";
 import SetupHeader from "./SetupHeader";
 import SetupGroups from "./SetupGroups";
 import ExportSetupDialog from "./ExportSetupDialog";
+import FillSetupDialog from "./FillSetupDialog";
 import { RoleCounts } from "../PlannerControls";
 import type { CharacterRole } from "@/shared/wow";
 
 export default function SetupEditor({
     channelWarning,
     setup,
+    setups,
     channels,
     admin,
     players,
@@ -27,8 +29,9 @@ export default function SetupEditor({
     botReady,
 }: EditorProps): JSX.Element {
     const [header, setHeader] = useState<HeaderDraft>();
-    const [logOpen, setLogOpen] = useState(false);
-    const [exporting, setExporting] = useState(false);
+    const [dialog, setDialog] = useState<"log" | "export" | "fill">();
+    const closeDialog = () => setDialog(undefined);
+
     function post(action: DiscordPostAction, confirmation = "Delete this setup’s Discord post?") {
         if (!canManage || busy) return;
         if (action === "delete" && !confirm(confirmation)) return;
@@ -55,8 +58,9 @@ export default function SetupEditor({
                     loading={loading}
                     botReady={botReady}
                     post={post}
-                    onLog={() => setLogOpen(true)}
-                    onExport={() => setExporting(true)}
+                    onLog={() => setDialog("log")}
+                    onExport={() => setDialog("export")}
+                    onFill={() => setDialog("fill")}
                 />
                 <div className={styles.setupOverview + " " + common.toolbar}>
                     <RoleCounts counts={counts} showTotal="In setup" />
@@ -69,8 +73,11 @@ export default function SetupEditor({
                     editingHeader={!!header}
                 />
             </fieldset>
-            {canManage && logOpen && <SetupLogDialog key={setup.id} setup={setup} close={() => setLogOpen(false)} />}
-            {exporting && <ExportSetupDialog setup={setup} close={() => setExporting(false)} />}
+            {canManage && dialog === "log" && <SetupLogDialog key={setup.id} setup={setup} close={closeDialog} />}
+            {dialog === "export" && <ExportSetupDialog setup={setup} close={closeDialog} />}
+            {canManage && !setup.locked && dialog === "fill" && (
+                <FillSetupDialog setup={setup} setups={setups} busy={busy} mutate={mutate} close={closeDialog} />
+            )}
         </section>
     );
 }
