@@ -3,12 +3,14 @@ import type { RaidSetup } from "@/shared/planner";
 import { PlannerDialog } from "../PlannerControls";
 import common from "@/client/styles/planner/planner.module.css";
 
-import { setupSheetText } from "./setupExport";
+import { setupExportText, type ExportFormat } from "./setupExport";
 
 export default function ExportSetupDialog({ setup, close }: { setup: RaidSetup; close: () => void }): JSX.Element {
     const area = useRef<HTMLTextAreaElement>(null);
     const [status, setStatus] = useState("");
-    const text = setupSheetText(setup);
+    const [format, setFormat] = useState<ExportFormat>("sheet");
+    const [includeBench, setIncludeBench] = useState(false);
+    const text = setupExportText(setup, format, includeBench);
 
     async function copy() {
         try {
@@ -23,9 +25,34 @@ export default function ExportSetupDialog({ setup, close }: { setup: RaidSetup; 
     return (
         <PlannerDialog title="Export setup" close={close}>
             <div className={common.formFields}>
+                <label>
+                    Export format{" "}
+                    <select
+                        value={format}
+                        onChange={(event) => {
+                            setFormat(event.currentTarget.value as ExportFormat);
+                            setStatus("");
+                        }}
+                    >
+                        <option value="sheet">Google Sheets</option>
+                        <option value="comma">Comma-separated names</option>
+                        <option value="lines">One name per line</option>
+                    </select>
+                </label>
+                <label>
+                    <input
+                        type="checkbox"
+                        checked={includeBench}
+                        onChange={(event) => {
+                            setIncludeBench(event.currentTarget.checked);
+                            setStatus("");
+                        }}
+                    />{" "}
+                    Include bench
+                </label>
                 <textarea
                     ref={area}
-                    aria-label="Setup for Google Sheets"
+                    aria-label="Setup export"
                     readOnly
                     wrap="off"
                     rows={7}
