@@ -1,7 +1,7 @@
 ---@class AddonEnv
 local Env = select(2, ...)
 
-local UnitName = Env.UnitNameForever
+local UnitNameForever = Env.UnitNameForever
 
 local function LogDebug(...)
     Env:PrintDebug("Trade:", ...)
@@ -22,7 +22,7 @@ local itemList = {}
 Trade.OnItemsChanged = Env:NewEventEmitter()
 
 Env:OnAddonLoaded(function()
-    local charName = UnitName("player") ---@type string -- This can't fail for player.
+    local charName = UnitNameForever("player") ---@type string -- This can't fail for player.
     if DMS_Trades == nil then
         ---@type table<string,AwardedItem[]>
         DMS_Trades = {}
@@ -61,7 +61,7 @@ end
 ---@param itemId integer
 ---@param receiver string
 function Trade:AddItem(itemId, receiver)
-    if receiver == UnitName("player") then return end
+    if receiver == UnitNameForever("player") then return end
     table.insert(itemList, {
         itemId = itemId,
         receiver = receiver,
@@ -94,6 +94,7 @@ local PUT_IN_TRADE_DELAY = 0.15 -- No clue if needed, just went with something s
 
 local currentTrade = nil ---@type {target:string, items:integer[]}|nil
 local tradeOpen = false
+local placementTimers = {} ---@type FunctionContainer[]
 
 ---Get list of tradable (BoE or trade timer remaining) items from bags.
 ---@param receiver string Name of the receiving player.
@@ -150,26 +151,49 @@ function Trade:InitiateTrade(unit)
     end
 end
 
-Env:RegisterEvent("TRADE_SHOW", function()
-    LogDebug("Trade opened")
-    tradeOpen = true
+local function StopTrade()
+    for _, v in ipairs(placementTimers) do
+        v:Cancel()
+    end
+    wipe(placementTimers)
+end
 
-    if #itemList == 0 then
-        return
+---@return string?
+local function GetTradeTarget()
+    if Env.IS_FOREVER then
+        -- During a trade, NPC is the partner regardless of who initiated it.
+        local first, last = UnitName("NPC")
+        if not issecretvalue(first) and not issecretvalue(last)
+            and first and first ~= "" and last and last ~= "" then
+            return first .. " " .. last
+        end
     end
 
-    if issecrettable(TradeFrameRecipientNameText) then
+    if not TradeFrameRecipientNameText then return end
+    if issecrettable and issecrettable(TradeFrameRecipientNameText) then
         LogDebug("Trade is secret!")
         return
     end
 
     local target = TradeFrameRecipientNameText:GetText()
 
-    if issecretvalue(target) then
+    if issecretvalue and issecretvalue(target) then
         LogDebug("Trade target is secret!")
         return
     end
+    return target
+end
 
+Env:RegisterEvent("TRADE_SHOW", function()
+    LogDebug("Trade opened")
+    tradeOpen = true
+    StopTrade()
+
+    if #itemList == 0 then
+        return
+    end
+
+    local target = GetTradeTarget()
     if not target or target == "" then
         LogDebug("No trade target!")
         return
@@ -190,7 +214,7 @@ Env:RegisterEvent("TRADE_SHOW", function()
     -- Put items into trade window.
     for i = 1, #containerItemsToTrade do
         local thisItem = containerItemsToTrade[i]
-        C_Timer.NewTimer(PUT_IN_TRADE_DELAY * i, function(t)
+        local placementTimer = C_Timer.NewTimer(PUT_IN_TRADE_DELAY * i, function(t)
             local containerInfo = C_Container.GetContainerItemInfo(thisItem.bag, thisItem.slot)
             if not currentTrade then
                 LogDebug("Trade was canceled, not adding item to trade.")
@@ -203,12 +227,14 @@ Env:RegisterEvent("TRADE_SHOW", function()
                 ClickTradeButton(i)
             end
         end)
+        table.insert(placementTimers, placementTimer)
     end
 end)
 
 Env:RegisterEvent("TRADE_CLOSED", function()
     LogDebug("Trade closed")
     tradeOpen = false
+    StopTrade()
 end)
 
 -- If trade accept state changes to accept (for any party) record items currently in trade window.

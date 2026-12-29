@@ -34,6 +34,23 @@ do
 
     local timeRemainingPattern = BIND_TRADE_TIME_REMAINING:gsub("%%s", ".*")
 
+    local function GetForeverTradeTimer(bagID, slot)
+        local data = C_TooltipInfo.GetBagItem(bagID, slot)
+        if not data or issecrettable(data) or not data.lines or issecrettable(data.lines) then
+            return
+        end
+
+        for _, line in ipairs(data.lines) do
+            if not issecrettable(line) and not issecretvalue(line.type)
+                and line.type == Enum.TooltipDataLineType.TradeTimeRemaining then
+                local seconds = line.secondsLeft
+                if not issecretvalue(seconds) and type(seconds) == "number" and seconds > 0 then
+                    return seconds
+                end
+            end
+        end
+    end
+
     ---Check the trade timer on an item in bags.
     ---@param bagID integer
     ---@param slot integer
@@ -45,6 +62,10 @@ do
             return
         end
         if containerItemInfo.quality and containerItemInfo.quality >= minQuality then
+            if Env.IS_FOREVER then
+                return GetForeverTradeTimer(bagID, slot)
+            end
+
             scanTip:ClearLines()
             scanTip:SetBagItem(bagID, slot)
 
