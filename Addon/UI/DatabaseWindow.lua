@@ -1156,11 +1156,13 @@ end)
 --- API
 ---------------------------------------------------------------------------
 
-Env:RegisterSlashCommand("db", L["Show database window."], function(args)
+function Env.UI.ShowDatabaseWindow()
     if state == "none" then
         SwitchTab("player")
     else
         SwitchTab(state)
     end
     mainWindow:Show()
-end)
+end
+
+Env:RegisterSlashCommand("db", L["Show database window."], Env.UI.ShowDatabaseWindow)

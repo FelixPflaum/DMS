@@ -433,11 +433,13 @@ end)
 --- Slash command
 ---------------------------------------------------------------------------
 
-Env:RegisterSlashCommand("dist", L["Show point distribution window."], function(args)
+function Env.UI.ShowDistributionWindow()
     if currentTab == "none" then
         SwitchTab("ready")
     else
         SwitchTab(currentTab)
     end
     mainWindow:Show()
-end)
+end
+
+Env:RegisterSlashCommand("dist", L["Show point distribution window."], Env.UI.ShowDistributionWindow)

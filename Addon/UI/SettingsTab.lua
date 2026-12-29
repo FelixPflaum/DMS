@@ -768,6 +768,12 @@ Env:OnAddonLoaded(function()
     settingsCategoryId = id
 end)
 
-Env:RegisterSlashCommand("config", L["Opens the config window."], function()
-    C_SettingsUtil.OpenSettingsPanel(settingsCategoryId)
-end)
+function Env.UI.ShowConfigWindow()
+    if C_SettingsUtil and C_SettingsUtil.OpenSettingsPanel then
+        C_SettingsUtil.OpenSettingsPanel(settingsCategoryId)
+    else
+        Settings.OpenToCategory(settingsCategoryId)
+    end
+end
+
+Env:RegisterSlashCommand("config", L["Opens the config window."], Env.UI.ShowConfigWindow)

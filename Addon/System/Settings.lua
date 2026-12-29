@@ -48,6 +48,7 @@ local defaultSettings = {
     moreInfoItemCount = 8,
     moreInfoTimeframe = 60 * 86400, -- 60 days
     UI = {
+        MinimapButton = {},
         SessionWindow = {},
         LootWindow = {},
         ResponseWindow = {},

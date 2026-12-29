@@ -1091,12 +1091,18 @@ end)
 --- Slash Commands
 ---------------------------------------------------------------------------
 
-Env:RegisterSlashCommand("open", L["Opens session window if a session is running."], function(args)
-    if not Client.isRunning then
-        Env:PrintError(L["No session is running!"])
-        return
+function Env.UI.ShowSessionWindow()
+    if Client.isRunning then
+        frame:Show()
+        return true
     end
-    frame:Show()
+    return false
+end
+
+Env:RegisterSlashCommand("open", L["Opens session window if a session is running."], function()
+    if not Env.UI.ShowSessionWindow() then
+        Env:PrintError(L["No session is running!"])
+    end
 end)
 
 Env.UI:RegisterOnReset(function()
