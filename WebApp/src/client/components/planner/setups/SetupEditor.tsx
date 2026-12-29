@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { specRole, type DiscordPostAction } from "@/shared/planner";
+import { BENCH_START, specRole, type DiscordPostAction } from "@/shared/planner";
 import common from "@/client/styles/planner/planner.module.css";
 import styles from "@/client/styles/planner/setups.module.css";
 
@@ -40,6 +40,7 @@ export default function SetupEditor({
 
     const counts = new Map<CharacterRole, number>();
     for (const slot of setup.slots) {
+        if (slot.position >= BENCH_START) continue;
         const role = specRole(slot.specId);
         counts.set(role, (counts.get(role) ?? 0) + 1);
     }
