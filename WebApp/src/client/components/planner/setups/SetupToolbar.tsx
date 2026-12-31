@@ -161,7 +161,14 @@ export default function SetupToolbar({
                                 className="button"
                                 type="button"
                                 disabled={loading || !botReady}
-                                onClick={() => post("create")}
+                                onClick={() => {
+                                    const channelName = setup.discordChannel
+                                        ? (channels.get(setup.discordChannel) ?? setup.discordChannel)
+                                        : "?";
+                                    if (confirm(`Create discord post in ${channelName}}?`)) {
+                                        post("create");
+                                    }
+                                }}
                             >
                                 Post setup
                             </button>
