@@ -72,6 +72,13 @@ export function PlannerDialog({
             ref={ref}
             className={common.dialog}
             aria-label={title}
+            onClick={(event) => {
+                if (event.target !== event.currentTarget) return;
+                // Backdrop clicks and clicks on the dialog's padding both target the dialog.
+                const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
+                const { clientX, clientY } = event;
+                if (clientX < left || clientX >= right || clientY < top || clientY >= bottom) close();
+            }}
             onCancel={(event) => {
                 event.preventDefault();
                 close();
