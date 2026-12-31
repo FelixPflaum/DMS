@@ -18,11 +18,17 @@ export function cellLabel(entry?: AttendanceEntry): string {
 export const sortableColumns = ["Class", "Player", "Attendance", "Bench"] as const;
 export type Sort = SortState<(typeof sortableColumns)[number]>;
 
+/** Gets attendance counts up to and including today. */
 function getAttendanceCounts(entries?: ReadonlyMap<string, AttendanceEntry>) {
     let total = 0;
     let benched = 0;
     let attended = 0;
-    for (const { status } of entries?.values() ?? []) {
+    const curDay = new Date();
+    curDay.setHours(23, 59, 59, 999);
+    const currentDayEnd = curDay.getTime();
+    for (const { status, day } of entries?.values() ?? []) {
+        const thisDay = new Date(day);
+        if (thisDay.getTime() > currentDayEnd) continue;
         if (status === "none") continue;
         total++;
         if (status === "attended") attended++;
