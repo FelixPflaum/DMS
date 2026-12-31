@@ -1,6 +1,16 @@
 .headerWrap {
     background-color: #324053;
-    position: relative;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+}
+
+.navigation {
+    min-width: 0;
+}
+
+.headerButton svg {
+    display: block;
 }
 
 .headerButton {
@@ -27,9 +37,11 @@
 }
 
 .headerUserInfo {
-    display: inline-block;
-    position: absolute;
-    right: 0;
+    display: flex;
+    align-items: center;
+    white-space: nowrap;
+    min-width: 0;
+    flex-shrink: 0;
 }
 
 .headerUserLabel,
@@ -45,4 +57,96 @@
     background-color: #c4c4c4;
     vertical-align: middle;
     margin: 0 0.5em;
+}
+
+.headerWrap:has(.menu) .headerUserInfo {
+    flex-shrink: 1;
+}
+
+.headerWrap:has(.menu) .headerUserName {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #fff;
+}
+
+@media (max-width: 24rem) {
+    .headerUserLabel {
+        display: none;
+    }
+}
+
+html:has(.menu[open]) {
+    overflow: hidden;
+}
+
+.menu {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    max-width: none;
+    max-height: none;
+    height: 100dvh;
+}
+
+.menu[open] {
+    display: flex;
+    align-items: flex-start;
+}
+
+.menu::backdrop {
+    background: rgb(0 0 0 / 60%);
+}
+
+.menu .navigation {
+    width: min(20rem, 80vw, 100vw - 3rem);
+    height: 100%;
+    background: #324053;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.menu .headerButton {
+    display: block;
+}
+
+.menu .headerSpacer,
+.menu .headerOwnChars {
+    display: block;
+    margin: 0.25rem 0;
+    padding: 0;
+    border: none;
+    border-top: 1px solid #536278;
+}
+
+.menu .headerSpacer {
+    width: auto;
+    height: 0;
+}
+
+.menu .headerSpacer:has(+ .headerSpacer),
+.menu .headerSpacer:last-child {
+    display: none;
+}
+
+.closeButton {
+    width: 3rem;
+    height: 3rem;
+    border: none;
+    background: transparent;
+    color: white;
+    font-size: 2rem;
+    cursor: pointer;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .menu[open] {
+        animation: slideIn 200ms ease-out;
+    }
+}
+
+@keyframes slideIn {
+    from {
+        transform: translateX(-100%);
+    }
 }
